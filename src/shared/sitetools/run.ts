@@ -6,6 +6,7 @@ import { EPIC_FREE_PAGE, fetchEpicFreeGames } from "../features/games";
 import { describeWeather, getWeather } from "../features/weather";
 import { loadSettings } from "../settings";
 import { type ExtractedPage, extractPage } from "./extract";
+import { CAPABILITY_BUILTINS } from "./capabilities";
 import { runIloveimg } from "./iloveimg";
 import type { SiteResultItem, SiteTool, SiteToolResult } from "./types";
 
@@ -443,9 +444,12 @@ export async function runSiteTool(tool: SiteTool, rawArgs: Record<string, unknow
 	}
 	let partial: ToolOutput;
 	if (tool.mode === "builtin") {
-		const handler = BUILTINS[tool.builtin ?? ""];
-		if (!handler) throw new Error(`未知的内置工具 ${tool.builtin}`);
-		partial = await handler(tool, args, ctx);
+		const key = tool.builtin ?? "";
+		const handler = BUILTINS[key];
+		const capability = CAPABILITY_BUILTINS[key];
+		if (handler) partial = await handler(tool, args, ctx);
+		else if (capability) partial = await capability(tool, args, ctx.signal, { blobToDataUrl, kb });
+		else throw new Error(`未知的内置工具 ${tool.builtin}`);
 	} else {
 		if (!tool.url) throw new Error("工具缺少网址模板");
 		const url = fillTemplate(tool.url, args);

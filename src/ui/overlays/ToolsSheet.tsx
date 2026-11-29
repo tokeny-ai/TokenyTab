@@ -50,6 +50,33 @@ const FEATURED: { id: string; title: string; tagline: string; icon: string; bran
 		ask: "黑神话：悟空现在多少钱？是不是史低？",
 		steps: ["国区价格", "史低对比", "愿望单折扣"],
 	},
+	{
+		id: "quickchart",
+		title: "QuickChart 图表",
+		tagline: "一句话把数据画成 2x 高清统计图",
+		icon: "QC",
+		brand: "#10b981",
+		ask: "把 2026 年 Q1-Q4 营收 120、165、210、290 万画成柱状图",
+		steps: ["整理数据", "云端渲染 PNG", "直接下载或再修图"],
+	},
+	{
+		id: "kroki-diagram",
+		title: "Kroki 架构图",
+		tagline: "PlantUML / D2 / Graphviz / C4 专业出图",
+		icon: "Kr",
+		brand: "#7c3aed",
+		ask: "用 D2 画一张前端、API 网关、Redis 与数据库的架构图",
+		steps: ["生成架构源码", "Kroki 渲染", "高清图回对话"],
+	},
+	{
+		id: "code-run",
+		title: "代码沙箱运行",
+		tagline: "真跑 Python / JS / Go / Rust / SQLite 验证结果",
+		icon: "▶",
+		brand: "#16a34a",
+		ask: "用 Python 算一下 2026 年所有 13 号星期五分别是哪几天",
+		steps: ["编写代码", "云端沙箱实跑", "真实输出验证"],
+	},
 ];
 
 function ToolCard({ tool, on }: { tool: SiteTool; on: boolean }) {
