@@ -19,25 +19,134 @@ function fromDataUrl(dataUrl: string, name: string): PendingImage {
 }
 
 const ALL_SITES: chrome.permissions.Permissions = { origins: ["<all_urls>"] };
+const RESTRICTED_CAPTURE_PAGE = /^(?:chrome|edge|about|devtools|view-source|chrome-extension):|^https?:\/\/(?:chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)/i;
+const PERMISSION_OR_RESTRICTED_ERR = /activeTab|permission|chrome:\/\/|chrome-extension:|webstore|Cannot access/i;
+
+// Keep `<all_urls>` state cached so we can call `chrome.permissions.request()` synchronously on click
+// without losing the user gesture to an intervening `await chrome.permissions.contains()`.
+let hasAllSitesCache: boolean | undefined;
+if (typeof chrome !== "undefined" && chrome.permissions) {
+	const syncAllSites = () => {
+		void chrome.permissions
+			.contains(ALL_SITES)
+			.then((ok) => {
+				hasAllSitesCache = ok;
+			})
+			.catch(() => undefined);
+	};
+	syncAllSites();
+	chrome.permissions.onAdded.addListener(syncAllSites);
+	chrome.permissions.onRemoved.addListener(syncAllSites);
+}
+
+function screenshotName(): string {
+	return `截图 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+async function grabFrameFromStream(stream: MediaStream): Promise<string> {
+	const video = document.createElement("video");
+	video.muted = true;
+	video.playsInline = true;
+	video.srcObject = stream;
+	try {
+		await new Promise<void>((resolve, reject) => {
+			video.onloadedmetadata = () => resolve();
+			video.onerror = () => reject(new Error("无法读取截屏画面"));
+		});
+		await video.play();
+		// Wait for a decoded video frame so the first capture is never blank.
+		if ("requestVideoFrameCallback" in video) {
+			await new Promise<void>((resolve) => {
+				(video as HTMLVideoElement & { requestVideoFrameCallback: (cb: () => void) => number }).requestVideoFrameCallback(() => resolve());
+			});
+		} else {
+			await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+		}
+		const width = video.videoWidth;
+		const height = video.videoHeight;
+		if (!width || !height) throw new Error("无法获取截屏画面尺寸");
+		const canvas = document.createElement("canvas");
+		canvas.width = width;
+		canvas.height = height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("无法创建画布");
+		ctx.drawImage(video, 0, 0, width, height);
+		return canvas.toDataURL("image/png");
+	} finally {
+		video.pause();
+		video.srcObject = null;
+	}
+}
 
 /**
- * The visible tab of the last focused browser window. Capturing needs site access, which Chrome lets users withhold
- * (扩展程序 → 网站访问权限：点击时 / 仅限特定网站); then it is asked for again. Call from a click: the permission
- * prompt needs the user's gesture.
+ * Ask the browser for screen/window/tab capture permission via getDisplayMedia and grab a single PNG frame.
+ * Works on chrome://newtab and any restricted page where `captureVisibleTab` cannot run.
+ * Returns `undefined` when the user cancels the picker.
  */
-export async function captureScreenshot(): Promise<PendingImage> {
-	if (!(await chrome.permissions.contains(ALL_SITES)) && !(await chrome.permissions.request(ALL_SITES))) {
-		throw new Error("需要允许 TokenyTab 读取网页内容才能截图");
+async function captureViaDisplayMedia(): Promise<PendingImage | undefined> {
+	if (!navigator.mediaDevices?.getDisplayMedia) {
+		throw new Error("当前浏览器环境不支持选择屏幕或标签页截图");
 	}
-	const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+	let stream: MediaStream;
 	try {
-		const dataUrl = await chrome.tabs.captureVisibleTab(win.id, { format: "png" });
-		return fromDataUrl(dataUrl, `截图 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`);
+		stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
 	} catch (err) {
-		// chrome://, the Web Store and other extensions' pages cannot be captured by any extension.
-		if (/chrome:\/\/|chrome-extension:|webstore|Cannot access/i.test((err as Error).message)) throw new Error("浏览器内置页面和其他扩展的页面不能截图，请切换到普通网页再试");
+		const name = (err as DOMException)?.name;
+		if (name === "NotAllowedError" || name === "AbortError") return undefined;
 		throw err;
 	}
+	try {
+		const dataUrl = await grabFrameFromStream(stream);
+		return fromDataUrl(dataUrl, screenshotName());
+	} finally {
+		for (const track of stream.getTracks()) track.stop();
+	}
+}
+
+/**
+ * Capture a screenshot for the composer.
+ * - From the side panel (`preferCurrentTab: true`): requests `<all_urls>` synchronously if missing, then captures
+ *   the active normal web tab directly; falls back to the browser's screen/tab picker on restricted pages or if
+ *   Chrome withholds site access (`activeTab` not invoked).
+ * - From the new tab page (`preferCurrentTab: false`): `chrome://newtab` cannot be captured by `captureVisibleTab`,
+ *   so open the browser's screen/window/tab picker directly to request permission and grab one frame.
+ * Must be called from a click handler (user gesture). Returns `undefined` if the user cancels.
+ */
+export async function captureScreenshot(options: { preferCurrentTab?: boolean } = {}): Promise<PendingImage | undefined> {
+	if (!options.preferCurrentTab) {
+		return captureViaDisplayMedia();
+	}
+
+	let siteAccessGranted = hasAllSitesCache;
+	if (siteAccessGranted === false) {
+		siteAccessGranted = await chrome.permissions.request(ALL_SITES);
+		hasAllSitesCache = siteAccessGranted;
+	}
+
+	if (siteAccessGranted !== false) {
+		const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+		const url = activeTab?.url ?? "";
+		const canCaptureTab = !!activeTab?.windowId && /^https?:\/\//i.test(url) && !RESTRICTED_CAPTURE_PAGE.test(url);
+
+		if (canCaptureTab) {
+			if (siteAccessGranted === undefined) {
+				const granted = (await chrome.permissions.contains(ALL_SITES)) || (await chrome.permissions.request(ALL_SITES));
+				hasAllSitesCache = granted;
+				siteAccessGranted = granted;
+			}
+			if (siteAccessGranted) {
+				try {
+					const dataUrl = await chrome.tabs.captureVisibleTab(activeTab.windowId, { format: "png" });
+					return fromDataUrl(dataUrl, screenshotName());
+				} catch (err) {
+					if (!PERMISSION_OR_RESTRICTED_ERR.test((err as Error).message)) throw err;
+					// Fall through to the interactive display picker when Chrome enforces per-click host access.
+				}
+			}
+		}
+	}
+
+	return captureViaDisplayMedia();
 }
 
 /** Images become attachments, text files become references; anything else is rejected. */

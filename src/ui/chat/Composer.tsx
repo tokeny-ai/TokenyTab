@@ -413,7 +413,8 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 
 	const attachScreenshot = async () => {
 		try {
-			const img = await captureScreenshot();
+			const img = await captureScreenshot({ preferCurrentTab: variant === "side" });
+			if (!img) return;
 			setImages((list) => [...list, img]);
 			setMode("ai");
 			focusInput();
@@ -573,7 +574,12 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 				<Icon name="at" size="s" />
 				{variant !== "side" && "网站 / 标签"}
 			</button>
-			<button type="button" className="tb" title="截图提问（当前窗口的可见页面）" onClick={() => void attachScreenshot()}>
+			<button
+				type="button"
+				className="tb"
+				title={variant === "side" ? "截图提问（当前网页，无权限时将请求授权）" : "截图提问（选择标签页、窗口或屏幕）"}
+				onClick={() => void attachScreenshot()}
+			>
 				<Icon name="camera" size="s" />
 				{variant !== "side" && "截图"}
 			</button>
