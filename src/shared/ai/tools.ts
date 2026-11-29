@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { arr, bool, int, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
+import { arr, bool, int, obj, oneOf, opt, str, unknown } from "./schema";
 import {
 	closeTabs,
 	discardIdleTabs,

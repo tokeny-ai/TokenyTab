@@ -3,7 +3,7 @@
 // the editor while it is active; these tools only see the PhotopeaSession contract below.
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import { bool, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import { bool, int, obj, oneOf, opt, str } from "./schema";
 import { blobToDataUrl } from "../sitetools/run";
 import type { BrowserStepDetails, WebToolHost } from "./webTools";
 

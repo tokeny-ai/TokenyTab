@@ -42,10 +42,18 @@ export async function pingModel(settings: Settings, provider: string, modelId: s
 	const reply = await models.completeSimple(
 		model,
 		{ systemPrompt: "简短回答。", messages: [{ role: "user", content: "用一句话打个招呼，并说出你是什么模型。", timestamp: Date.now() }] },
-		{ apiKey: apiKeyFor(settings, provider) ?? (provider === "custom" ? "local" : undefined), signal, maxTokens: 120 },
+		{
+			apiKey: apiKeyFor(settings, provider) ?? (provider === "custom" ? "local" : undefined),
+			signal,
+			maxTokens: Math.min(1024, model.maxTokens || 1024),
+		},
 	);
 	if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new Error(reply.errorMessage ?? `模型调用失败（${reply.stopReason}）`);
-	return assistantText(reply);
+	const text = assistantText(reply);
+	if (text) return text;
+	const hasThinking = reply.content.some((b) => b.type === "thinking" && b.thinking.trim().length > 0);
+	if (hasThinking) return "连接成功（模型仅返回了思考过程，未输出正文）";
+	throw new Error("模型返回了空回复，请检查模型 ID 或服务端配置。");
 }
 
 /** Pull the first JSON object/array out of a model reply (tolerates ```json fences and prose). */

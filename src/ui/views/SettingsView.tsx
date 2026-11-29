@@ -185,7 +185,7 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 				)}
 				{providers.length > 0 && (
 					<Row label="连接测试" hint="用默认模型发一句话">
-						<TestButton draft={draft} provider={draft.provider} modelId={draft.modelId} />
+						<TestButton draft={draft} provider={draft.provider} modelId={draft.provider === CUSTOM_PROVIDER ? draft.custom.modelId : draft.modelId} />
 					</Row>
 				)}
 			</Section>

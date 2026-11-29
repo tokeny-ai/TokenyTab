@@ -4,7 +4,7 @@
 // Every page action reports whether its effect was verified (navigated, DOM changed, value read
 // back) or unverifiable, so the model re-observes instead of repeating side-effecting actions.
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { arr, bool, int, num, obj, oneOf, opt, str, union } from "@earendil-works/pi-schema";
+import { arr, bool, int, num, obj, oneOf, opt, str, union } from "./schema";
 import { type ActionResult, type ActionTarget, AGENT_TAB_GROUP, BrowserDriver, type FillResult, type FormField, type FormSchema, type Screenshot, type Snapshot } from "../browserOps";
 import type { CardSpec } from "../cards";
 import { loadSettings } from "../settings";
