@@ -65,6 +65,14 @@ html[data-theme="dark"] .prov-ico img[src*="moonshot"] { filter: invert(1); }
 .st-note { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 4px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); font-size: var(--fs-xs); color: var(--fg-2); line-height: var(--lh); }
 .st-note svg { margin-top: 2px; color: var(--muted); }
 
+/* 数据备份: the chosen backup, before it replaces the current data */
+.st-restore { display: grid; gap: 6px; margin: 4px 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.st-restore-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.st-restore-head > svg { color: var(--accent); flex-shrink: 0; }
+.st-restore-counts { font-size: var(--fs-xs); color: var(--fg-2); line-height: var(--lh); }
+.st-restore .st-note { margin: 4px 0 2px; }
+.st-restore-acts { justify-content: flex-end; gap: 8px; }
+
 .st-state { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 .st-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--border-2); }
 .st-state.on { background: color-mix(in srgb, var(--green) 11%, var(--surface)); color: color-mix(in srgb, var(--green) 85%, var(--fg)); }

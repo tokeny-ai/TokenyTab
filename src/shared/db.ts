@@ -33,6 +33,9 @@ export type StoreName =
 	| "siteTools"
 	| "kv";
 type RecordStore = Exclude<StoreName, "kv">;
+/** Every record store (keyPath "id"); "kv" is keyed separately. */
+export const RECORD_STORES: readonly RecordStore[] = ["notes", "tasks", "workspaces", "briefs", "widgets", "skills", "conversations", "focusSessions", "board", "siteTools"];
+const ALL_STORES: StoreName[] = [...RECORD_STORES, "kv"];
 type StoreValue<S extends RecordStore> = TokenyDB[S]["value"];
 
 let dbPromise: Promise<IDBPDatabase<TokenyDB>> | undefined;
@@ -161,6 +164,47 @@ export async function seedOnce<S extends RecordStore>(flag: string, store: S, va
 	await tx.done;
 	notify(store);
 	localListeners.get(store)?.forEach((fn) => fn());
+}
+
+export interface StoreDump {
+	records: Record<RecordStore, unknown[]>;
+	kv: [string, unknown][];
+}
+
+/** Every record of every store and every kv entry with its key, read in one transaction (a consistent snapshot). */
+export async function dumpStores(): Promise<StoreDump> {
+	const tx = (await db()).transaction(ALL_STORES);
+	const records = {} as StoreDump["records"];
+	for (const store of RECORD_STORES) records[store] = await tx.objectStore(store).getAll();
+	const kvStore = tx.objectStore("kv");
+	const [keys, values] = await Promise.all([kvStore.getAllKeys(), kvStore.getAll()]);
+	await tx.done;
+	return { records, kv: keys.map((k, i) => [String(k), values[i]]) };
+}
+
+/**
+ * Replace the contents of every store with `dump` in one transaction: it applies whole or not at all. kv entries for
+ * which `keep` returns true stay (things a backup cannot carry, like the local folder handle). Every view is notified.
+ */
+export async function replaceStores(dump: StoreDump, keep: (value: unknown) => boolean): Promise<void> {
+	const tx = (await db()).transaction(ALL_STORES, "readwrite");
+	for (const store of RECORD_STORES) {
+		const os = tx.objectStore(store);
+		void os.clear();
+		for (const value of dump.records[store] ?? []) void os.put(value as never);
+	}
+	const kvStore = tx.objectStore("kv");
+	let cursor = await kvStore.openCursor();
+	while (cursor) {
+		if (!keep(cursor.value)) void cursor.delete();
+		cursor = await cursor.continue();
+	}
+	for (const [key, value] of dump.kv) void kvStore.put(value, key);
+	await tx.done;
+	for (const store of ALL_STORES) {
+		notify(store);
+		localListeners.get(store)?.forEach((fn) => fn());
+	}
 }
 
 const localListeners = new Map<StoreName, Set<() => void>>();

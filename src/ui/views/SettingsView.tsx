@@ -2,6 +2,7 @@
 // Changes save automatically.
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { backupFileName, exportBackup, type ParsedBackup, readBackup, restoreBackup } from "../../shared/backup";
 import { pingModel } from "../../shared/ai/complete";
 import { apiKeyFor, CUSTOM_PROVIDER, listModels, listProviders } from "../../shared/ai/models";
 import { PROVIDER_ORDER, providerMeta } from "../../shared/ai/providerMeta";
@@ -508,6 +509,133 @@ function Privacy() {
 	);
 }
 
+// ── 数据备份 ────────────────────────────────────────────────────────
+
+const STORE_LABELS: [key: string, label: string][] = [
+	["conversations", "对话"],
+	["notes", "笔记"],
+	["tasks", "任务"],
+	["workspaces", "工作区"],
+	["briefs", "简报"],
+	["board", "首页卡片"],
+	["siteTools", "自建网站工具"],
+	["skills", "技能"],
+	["focusSessions", "专注记录"],
+	["widgets", "小组件"],
+	["files", "图片文件"],
+];
+
+const countsText = (counts: Record<string, number>) =>
+	STORE_LABELS.filter(([k]) => counts[k])
+		.map(([k, label]) => `${label} ${counts[k]}`)
+		.join(" · ") || "没有记录";
+
+const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+function Backup() {
+	const [secrets, setSecrets] = useState(true);
+	const [exported, setExported] = useState<string>();
+	const [pending, setPending] = useState<{ name: string; backup: ParsedBackup }>();
+	const exporting = useAsyncAction();
+	const restoring = useAsyncAction();
+	const fileInput = useRef<HTMLInputElement>(null);
+
+	const download = () =>
+		exporting.run(async () => {
+			setExported(undefined);
+			const { zip, manifest } = await exportBackup(secrets);
+			const name = backupFileName(new Date(manifest.exportedAt));
+			const url = URL.createObjectURL(zip);
+			const a = document.createElement("a");
+			a.href = url;
+			a.download = name;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 60_000);
+			setExported(`已导出 ${name}（${fileSize(zip.size)}）：${countsText(manifest.counts)}`);
+		});
+
+	const choose = (file: File | undefined) => {
+		if (!file) return;
+		setPending(undefined);
+		void restoring.run(async () => {
+			setPending({ name: file.name, backup: await readBackup(file) });
+		});
+	};
+
+	const restore = (backup: ParsedBackup) =>
+		restoring.run(async () => {
+			await restoreBackup(backup);
+			// Every view of this page holds state read before the restore: start over from the restored data.
+			location.reload();
+		});
+
+	const m = pending?.backup.manifest;
+	return (
+		<>
+			<PageHead
+				icon={<span className="st-page-ico"><Icon name="download" /></span>}
+				title="数据备份"
+				hint="TokenyTab 的数据只保存在这个浏览器里。导出成一个 zip 包留作备份，换电脑、重装浏览器或误删后可以从它恢复。"
+			/>
+			<Section title="导出" hint="包含对话、笔记、任务、工作区、简报、技能、首页卡片与导航网站、自建网站工具、设置和外观（含自定义壁纸）。">
+				<Row label="包含 API Key" hint={secrets ? "备份文件没有加密：请妥善保管，不要发给别人" : "恢复时保留那台电脑上已有的 API Key"}>
+					<button type="button" role="switch" aria-checked={secrets} aria-label="包含 API Key" className={`switch${secrets ? " on" : ""}`} onClick={() => setSecrets(!secrets)} />
+				</Row>
+				<Row label="导出备份" hint={exported ?? "生成 zip 包并下载"}>
+					<button type="button" className="btn sm" disabled={exporting.busy} onClick={download}>
+						<Icon name="download" size="s" />
+						{exporting.busy ? "导出中…" : "导出 zip"}
+					</button>
+				</Row>
+				<Status action={exporting} label="正在打包…" />
+			</Section>
+			<Section title="恢复" hint="用备份里的数据替换当前的全部数据。本地文件夹授权和浏览器权限不在备份里，恢复后保持不变。">
+				<Row label="备份文件" hint="选择之前导出的 tokenytab-backup-….zip，确认后才会恢复">
+					<input
+						ref={fileInput}
+						type="file"
+						accept=".zip,application/zip"
+						hidden
+						onChange={(e) => {
+							choose(e.target.files?.[0]);
+							e.target.value = "";
+						}}
+					/>
+					<button type="button" className="btn sm" disabled={restoring.busy} onClick={() => fileInput.current?.click()}>
+						<Icon name="folder" size="s" />
+						选择文件
+					</button>
+				</Row>
+				{pending && m && (
+					<div className="st-restore">
+						<div className="st-restore-head">
+							<Icon name="file" size="s" />
+							<b className="grow ellipsis">{pending.name}</b>
+						</div>
+						<div className="meta">
+							导出于 {new Date(m.exportedAt).toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" })} · TokenyTab {m.appVersion} · {m.secrets ? "包含 API Key" : "不含 API Key"}
+						</div>
+						<div className="st-restore-counts">{countsText(m.counts)}</div>
+						<p className="st-note">
+							<Icon name="shield" size="s" />
+							恢复后，当前所有的对话、笔记、任务、设置等都会被这个备份替换，无法撤销。需要的话，先在上面导出一份当前数据。
+						</p>
+						<div className="row st-restore-acts">
+							<button type="button" className="btn sm ghost" disabled={restoring.busy} onClick={() => setPending(undefined)}>
+								取消
+							</button>
+							<button type="button" className="btn sm danger" disabled={restoring.busy} onClick={() => restore(pending.backup)}>
+								{restoring.busy ? "恢复中…" : "替换为备份数据"}
+							</button>
+						</div>
+					</div>
+				)}
+				<Status action={restoring} label="正在读取备份…" />
+			</Section>
+		</>
+	);
+}
+
 function SkillEditor({ skill }: { skill: Skill }) {
 	const [draft, setDraft] = useState(skill);
 	useEffect(() => setDraft(skill), [skill]);
@@ -570,7 +698,7 @@ function Skills() {
 
 // ── shell ───────────────────────────────────────────────────────────
 
-type Page = { kind: "global" } | { kind: "channel"; id: string } | { kind: "general" | "brief" | "focus" | "skills" | "privacy" };
+type Page = { kind: "global" } | { kind: "channel"; id: string } | { kind: "general" | "brief" | "focus" | "skills" | "privacy" | "backup" };
 
 const GENERAL_PAGES: { kind: Exclude<Page["kind"], "global" | "channel">; label: string; icon: IconName }[] = [
 	{ kind: "general", label: "个人与偏好", icon: "pin" },
@@ -578,6 +706,7 @@ const GENERAL_PAGES: { kind: Exclude<Page["kind"], "global" | "channel">; label:
 	{ kind: "focus", label: "专注", icon: "target" },
 	{ kind: "skills", label: "技能", icon: "wand" },
 	{ kind: "privacy", label: "隐私与权限", icon: "shield" },
+	{ kind: "backup", label: "数据备份", icon: "download" },
 ];
 
 const LINKS: { view: "tools" | "appearance" | "customize"; label: string; icon: IconName }[] = [
@@ -665,6 +794,7 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 				{page.kind === "focus" && <Focus draft={draft} set={set} />}
 				{page.kind === "skills" && <Skills />}
 				{page.kind === "privacy" && <Privacy />}
+				{page.kind === "backup" && <Backup />}
 			</div>
 		</div>
 	);
