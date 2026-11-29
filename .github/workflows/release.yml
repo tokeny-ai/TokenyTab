@@ -1,0 +1,138 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (leave empty to use v<package.json version>)"
+        required: false
+        type: string
+      prerelease:
+        description: "Mark as prerelease"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve version and validate tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          MANIFEST_VERSION=$(node -p "require('./public/manifest.json').version")
+
+          if [ "$PKG_VERSION" != "$MANIFEST_VERSION" ]; then
+            echo "::error::Version mismatch: package.json ($PKG_VERSION) != public/manifest.json ($MANIFEST_VERSION)"
+            exit 1
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="v${PKG_VERSION}"
+          fi
+
+          if [[ "$TAG" != v* ]]; then
+            echo "::error::Release tag must start with 'v' (got: $TAG)"
+            exit 1
+          fi
+
+          TAG_BASE="${TAG#v}"
+          TAG_BASE="${TAG_BASE%%-*}"
+          if [ "$TAG_BASE" != "$PKG_VERSION" ]; then
+            echo "::error::Tag version ($TAG -> $TAG_BASE) does not match package.json/manifest.json ($PKG_VERSION)"
+            exit 1
+          fi
+
+          PRERELEASE="false"
+          if [ "$INPUT_PRERELEASE" = "true" ] || [[ "$TAG" == *-* ]]; then
+            PRERELEASE="true"
+          fi
+
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=tokenytab-${PKG_VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run check
+
+      - name: Build and package extension
+        run: npm run package
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: tokenytab-${{ steps.meta.outputs.tag }}
+          path: |
+            release/${{ steps.meta.outputs.zip_name }}
+            release/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          ZIP_NAME: ${{ steps.meta.outputs.zip_name }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          ZIP_PATH="release/${ZIP_NAME}"
+          CHECKSUM_PATH="release/SHA256SUMS.txt"
+          SHA256=$(awk '{print $1}' "$CHECKSUM_PATH")
+
+          NOTES=$(cat <<EOF
+          ## 安装方式（Chrome / Edge）
+
+          1. 下载下方附件 \`${ZIP_NAME}\` 并解压到本地目录。
+          2. 打开 \`chrome://extensions\`（Edge 打开 \`edge://extensions\`）并开启右上角 **开发者模式**。
+          3. 点击 **加载已解压的扩展程序**，选择解压后的目录即可使用。
+
+          ## 校验信息
+
+          - 文件：\`${ZIP_NAME}\`
+          - SHA-256：\`${SHA256}\`
+          EOF
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_PATH" "$CHECKSUM_PATH" --clobber
+          else
+            ARGS=(
+              "$TAG"
+              "$ZIP_PATH"
+              "$CHECKSUM_PATH"
+              --title "TokenyTab ${TAG}"
+              --target "$GITHUB_SHA"
+              --notes "$NOTES"
+              --generate-notes
+            )
+            if [ "$PRERELEASE" = "true" ]; then
+              ARGS+=(--prerelease)
+            fi
+            gh release create "${ARGS[@]}"
+          fi

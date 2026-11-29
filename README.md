@@ -21,17 +21,29 @@ AI 原生的新标签页：把浏览器上下文（标签页、历史、书签�
   </tr>
 </table>
 
-## 开发
+## 安装
+
+### 方式一：下载发行版（推荐）
+
+1. 前往 [Releases](https://github.com/tokeny-ai/TokenyTab/releases) 页面下载最新版本的 `tokenytab-x.y.z.zip` 并解压到本地目录。
+2. Chrome 打开 `chrome://extensions`（Edge 打开 `edge://extensions`）→ 开启「开发者模式」→「加载已解压的扩展程序」→ 选择解压后的目录。
+3. 打开新标签页，点右上角设置图标进入「模型」：左侧选择渠道（DeepSeek、Kimi、智谱、Claude、OpenAI…或自定义 OpenAI 兼容端点）填写 API Key，再在「全局设置」里选默认模型。改动自动保存。
+
+### 方式二：从源码构建
 
 ```bash
 npm install
 npm run dev      # vite build --watch，输出到 dist/
-npm run build    # 生产构建
+npm run build    # 生产构建，输出到 dist/
 npm run check    # 类型检查
+npm run package  # 生产构建并打包到 release/tokenytab-<version>.zip
 ```
 
-Chrome 打开 `chrome://extensions` → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择 `dist/`。
-打开新标签页，点右上角设置图标进入「模型」：左侧选择渠道（DeepSeek、Kimi、智谱、Claude、OpenAI…或自定义 OpenAI 兼容端点）填写 API Key，再在「全局设置」里选默认模型。改动自动保存。
+在 `chrome://extensions` 开启「开发者模式」后加载 `dist/` 目录即可。
+
+### 发布新版本
+
+同步更新 `package.json` 与 `public/manifest.json` 的 `version` 后，推送 `v*` 标签（例如 `git tag v0.1.0 && git push origin v0.1.0`）或在 GitHub Actions 手动触发 **Release** 工作流，会自动完成类型检查、构建、打包并创建 GitHub Release。
 
 ## 界面
 

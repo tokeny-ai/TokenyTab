@@ -12,7 +12,8 @@
 	"scripts": {
 		"dev": "vite build --watch --mode development",
 		"build": "vite build",
-		"check": "tsc --noEmit"
+		"check": "tsc --noEmit",
+		"package": "npm run build && node scripts/package.mjs"
 	},
 	"dependencies": {
 		"@earendil-works/pi-agent-core": "1.6.1",
