@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 隐私政策 / Privacy Policy
+    url: https://github.com/tokeny-ai/TokenyTab/blob/main/PRIVACY.md
+    about: 查看 TokenyTab 的本地存储与权限使用说明
+  - name: 贡献指南 / Contributing Guide
+    url: https://github.com/tokeny-ai/TokenyTab/blob/main/CONTRIBUTING.md
+    about: 了解如何开发、提交 PR 或新增一个网站工具

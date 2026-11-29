@@ -1,0 +1,27 @@
+name: ✨ 功能建议 (Feature Request)
+description: 提出新功能、新卡片小组件或交互体验改进想法
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么场景或痛点？(Use case / Problem)
+      description: 描述在什么日常使用场景下你会需要这个功能
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的实现方式 (Proposed solution)
+      description: 你希望它长什么样、怎么交互？如果有参考截图或草图也可以直接粘贴
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: willing
+    attributes:
+      label: 参与意愿（可选）
+      options:
+        - label: 如果方案确认，我愿意尝试提交 PR 实现它

@@ -1,0 +1,63 @@
+name: ⚡ 请求 / 提交网站工具 (Site Tool)
+description: 希望 TokenyTab 内置某个网站的 AI 工具？或者分享你已经配好的网站工具！
+title: "[Site Tool] "
+labels: ["site-tool", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        网站工具可以把任意网站变成 AI 能直接调用的能力（无需额外 API Key）。
+        如果你已经写好配置，也非常欢迎直接向 `src/shared/sitetools/catalog.ts` 提交 PR！
+
+  - type: input
+    id: site_name
+    attributes:
+      label: 网站名称与网址 (Website & URL)
+      description: 想要适配的网站名称及首页 / 搜索页链接
+      placeholder: 例如：豆瓣电影 https://search.douban.com/movie/subject_search?search_text=
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 所属分类 (Category)
+      options:
+        - 搜索资讯
+        - 创作设计
+        - 文档效率
+        - 开发
+        - 游戏娱乐
+        - 学习研究
+        - 生活出行
+        - 购物比价
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: 期望 AI 做什么？(Desired Action & Example Prompt)
+      description: 描述你想让 AI 在这个网站上查什么或操作什么，以及一句示例提问
+      placeholder: |
+        功能：搜索电影评分、年份和简介
+        示例提问：帮我查一下《星际穿越》的豆瓣评分
+    validations:
+      required: true
+
+  - type: dropdown
+    id: login_required
+    attributes:
+      label: 是否需要登录态？(Requires Login?)
+      options:
+        - 不需要（公开页面或公开接口）
+        - 需要（复用浏览器登录状态）
+        - 不确定
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息（可选）
+      description: 公开 JSON 接口、CSS 选择器、或你在 TokenyTab 里导出的自定义工具配置
