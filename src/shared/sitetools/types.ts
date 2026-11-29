@@ -81,6 +81,8 @@ export interface SiteTool {
 	defaultOn?: boolean;
 	/** Created by the user (stored in IndexedDB) rather than shipped in the catalog. */
 	custom?: boolean;
+	/** Saved by the AI from a task it did (save_site_tool), not written by hand. */
+	learned?: boolean;
 	createdAt?: number;
 }
 

@@ -47,6 +47,8 @@ export type CardSpec =
 	// Snapshots: produced by tools / AI
 	| { kind: "web"; toolId: string; title: string; url: string; items: SiteResultItem[]; excerpt?: string; durationMs?: number; layout?: MediaLayout }
 	| { kind: "image"; src: string; title?: string; download?: string }
+	/** A website tool the AI saved from its own work (save_site_tool): the live tool, read from the store by id. */
+	| { kind: "site-tool"; id: string }
 	| { kind: "tab-plan"; plan: TabClusterPlan; tabs: CardTab[] }
 	| { kind: "history"; query: string; results: { url: string; title: string; lastVisitTime: number; reason?: string }[] }
 	| { kind: "pages"; pages: { tabId?: number; title: string; url: string; chars: number }[] }
@@ -223,6 +225,7 @@ export const CARD_TITLES: Partial<Record<CardKind, string>> = {
 	calculator: "计算器",
 	"rmb-upper": "金额大写",
 	incense: "上香",
+	"site-tool": "网站工具",
 };
 
 /** One-line description used for the model's context and for quoting a card into the composer. */

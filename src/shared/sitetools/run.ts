@@ -112,8 +112,30 @@ async function runApi(tool: SiteTool, url: string, signal?: AbortSignal): Promis
 	}
 	const text = items.length
 		? items.map((i, n) => `${n + 1}. ${i.title}${i.badge ? ` [${i.badge}]` : ""}${i.meta?.length ? ` (${i.meta.join(" · ")})` : ""}${i.url ? ` ${i.url}` : ""}${i.snippet ? `\n   ${i.snippet}` : ""}`).join("\n")
-		: JSON.stringify(data).slice(0, MAX_TEXT);
+		: JSON.stringify(compactJson(data));
 	return { url, title: `${tool.site} · ${tool.action}`, items, text: text.slice(0, MAX_TEXT) };
+}
+
+/**
+ * A JSON response shrunk to what fits the model's budget without losing its shape: long strings (READMEs, HTML) are
+ * cut, long lists keep their first items, objects with many keys (one per release, per date…) keep their first and last.
+ * Cutting the serialized text instead would drop whole fields that come after one long value.
+ */
+function compactJson(value: unknown, depth = 0): unknown {
+	if (typeof value === "string") return value.length > 300 ? `${value.slice(0, 300)}…（共 ${value.length} 字）` : value;
+	if (Array.isArray(value)) {
+		const head = value.slice(0, depth ? 5 : 12).map((v) => compactJson(v, depth + 1));
+		return value.length > head.length ? [...head, `…共 ${value.length} 项`] : head;
+	}
+	if (value && typeof value === "object") {
+		if (depth > 5) return "{…}";
+		const entries = Object.entries(value);
+		const keep = entries.length > 30 ? [...entries.slice(0, 20), ...entries.slice(-5)] : entries;
+		const out: Record<string, unknown> = Object.fromEntries(keep.map(([k, v]) => [k, compactJson(v, depth + 1)]));
+		if (keep.length < entries.length) out["…"] = `共 ${entries.length} 个键，只列出前 20 个和最后 5 个`;
+		return out;
+	}
+	return value;
 }
 
 /** "//i0.hdslb.com/x.jpg" and "http://" covers would be blocked or mixed content in extension pages. */

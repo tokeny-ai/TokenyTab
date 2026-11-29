@@ -89,7 +89,7 @@ function ToolCard({ tool, on }: { tool: SiteTool; on: boolean }) {
 				)}
 				{tool.login && <span className="tag ok">需要登录</span>}
 				{tool.free && <span className="tag">免费</span>}
-				{tool.custom && <span className="tag local">我创建的</span>}
+				{tool.custom && <span className="tag local">{tool.learned ? "AI 总结" : "我创建的"}</span>}
 				{tool.custom && (
 					<span className="tool-actions">
 						<button type="button" className="ib sm" title="编辑" onClick={() => editTool(tool)}>

@@ -49,6 +49,7 @@ const KIND_ICONS: Record<CardKind, IconName> = {
 	calculator: "calculator",
 	"rmb-upper": "banknote",
 	incense: "incense",
+	"site-tool": "zap",
 };
 
 function chipTitle(card: CardSpec): string {

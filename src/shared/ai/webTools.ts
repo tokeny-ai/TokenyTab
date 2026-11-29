@@ -9,7 +9,8 @@ import { type ActionResult, type ActionTarget, AGENT_TAB_GROUP, BrowserDriver, t
 import type { CardSpec } from "../cards";
 import { loadSettings } from "../settings";
 import { blobToDataUrl, type PhotopeaRequest, runSiteTool } from "../sitetools/run";
-import { agentToolName } from "../sitetools/store";
+import { learnedTool } from "../sitetools/learn";
+import { agentToolName, listSiteTools, saveCustomTool } from "../sitetools/store";
 import type { SiteTool, SiteToolParam } from "../sitetools/types";
 import { type PhotopeaSession, photopeaTools } from "./photopeaTools";
 
@@ -491,5 +492,56 @@ export function createWebTools(host: WebToolHost): AgentTool<any, Details>[] {
 		runs.set(run.id, { abort: run.abort, returnToChat: run.returnToChat, driver });
 		listenForStop();
 	}
-	return [...host.siteTools.map((t) => siteAgentTool(t, host, driver)), ...browserTools(host, driver), ...photopeaTools(host)];
+	return [...host.siteTools.map((t) => siteAgentTool(t, host, driver)), saveSiteTool(), ...browserTools(host, driver), ...photopeaTools(host)];
+}
+
+/** save_site_tool: what the agent worked out on a site, kept as a website tool it (and the user) can call next time. */
+function saveSiteTool(): AgentTool<any, Details> {
+	const param = obj({
+		name: str({ description: "参数名，英文字母，如 query、city、date" }),
+		description: str({ description: "这个参数填什么" }),
+		required: opt(bool()),
+		default: opt(str()),
+	});
+	const items = obj({
+		path: opt(str({ description: "列表在 JSON 里的点路径，如 data.items；返回本身就是列表时留空" })),
+		title: str({ description: "每一项的标题模板，如 {name}" }),
+		url: opt(str({ description: "每一项的链接模板，如 https://x.com/item/{id}" })),
+		snippet: opt(str({ description: "摘要模板，如 {summary}" })),
+		meta: opt(arr(str(), { description: "附加信息模板，如 [\"{version}\", \"{date}\"]" })),
+	});
+	return {
+		name: "save_site_tool",
+		label: "存为网站工具",
+		description:
+			"把在某个网站上摸索出来的做法存成网站工具（自动启用，下次对话就能直接调用 site_* 工具）。how=url：结果页的网址能直接带上输入（如搜索结果、查询结果页），url 写成带 {参数} 的模板，调用时在后台标签页打开并读取结果；" +
+			"how=api：网站背后有返回 JSON 的公开接口（用 fetch_url 试过能用），url 写成带 {参数} 的接口地址；返回的是一组条目时用 items 说明列表在哪、每条显示什么，否则返回整份 JSON（长字段会被截短）；" +
+			"how=steps：要在页面里点选、输入才能完成，url 写起始页，steps 写一步步怎么做（点哪个按钮/输入框——写它上面的文字、输入什么——用 {参数名}、怎么判断完成、遇到过的弹窗或坑），调用时打开起始页并把步骤交给你照着做。" +
+			"会修改网站上内容的（发帖、下单、提交）设 changes=true，运行前会请用户确认。改进已有的自建工具用 replace 传它的工具名。不要把账号、密码、手机号等个人信息写进工具。",
+		parameters: obj({
+			site: str({ description: "网站名，如「12306」「中国天气网」" }),
+			action: str({ description: "动作，四到八个字，如「查余票」「查空气质量」" }),
+			description: str({ description: "什么时候用、返回什么（AI 选工具时看的就是这句）" }),
+			example: opt(str({ description: "一句用户会说的话，如「明天北京到上海的高铁票」" })),
+			how: oneOf(["url", "api", "steps"]),
+			url: str({ description: "how=url：带 {参数} 的结果页网址；how=api：带 {参数} 的 JSON 接口地址；how=steps：起始页网址" }),
+			params: opt(arr(param)),
+			linkPattern: opt(str({ description: "how=url：结果链接要匹配的正则（可选），如 item\\.jd\\.com/\\d+" })),
+			items: opt(items),
+			waitFor: opt(str({ description: "how=url：页面靠脚本渲染时，等这个 CSS 选择器出现再读（可选）" })),
+			steps: opt(arr(str(), { description: "how=steps：每一步一句" })),
+			changes: opt(bool({ description: "会修改网站上的内容" })),
+			replace: opt(str({ description: "要更新的自建工具名（site_…）" })),
+		}),
+		execute: async (_id, p) => {
+			const tool = learnedTool(p, await listSiteTools());
+			await saveCustomTool(tool);
+			const steps = tool.instructions ? tool.instructions.split("\n").length - 1 : 0;
+			const how = steps ? `打开 ${tool.domain} 后按 ${steps} 步操作` : tool.mode === "api" ? `请求接口 ${tool.url}` : `直接打开 ${tool.url} 读取结果`;
+			return text(
+				`已保存并启用网站工具 ${agentToolName(tool)}「${tool.site} · ${tool.action}」（${how}）。用户的下一条消息起可以直接调用；用户能在「网站工具 → 我创建的」里查看、修改或删除。回复里用一句话告诉用户存了什么。`,
+				{ card: { kind: "site-tool", id: tool.id } },
+			);
+		},
+	};
 }

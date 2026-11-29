@@ -142,6 +142,8 @@ export class ChatSession {
 	private naming = false;
 	private agent?: Agent;
 	private unsubscribe?: () => void;
+	/** Settings or tools changed while a run was going: the agent is rebuilt once the run ends. */
+	private stale = false;
 	private confirmQueue: PendingConfirmation[] = [];
 
 	constructor(
@@ -245,6 +247,7 @@ export class ChatSession {
 	};
 
 	private dropAgent(): void {
+		this.stale = false;
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
 		this.dropQueue();
@@ -253,9 +256,10 @@ export class ChatSession {
 		this.denyAll();
 	}
 
-	/** Settings or website tools changed: an idle conversation builds a new agent on its next send. */
+	/** Settings or website tools changed: the conversation builds a new agent on its next send (after a running answer). */
 	dropIdleAgent(): void {
-		if (!this.agent?.state.isStreaming) this.dropAgent();
+		if (this.agent?.state.isStreaming) this.stale = true;
+		else this.dropAgent();
 	}
 
 	/** The conversation is let go (closed, deleted, the page unloading): stop its run. It is saved as it goes. */
@@ -332,6 +336,8 @@ export class ChatSession {
 					endBrowserRuns(this.id, finished, !aborted);
 					await this.persist();
 					if (finished) void this.autoName();
+					// A tool saved during the run (save_site_tool) or a setting changed mid-run reaches the next answer.
+					if (this.stale) this.dropAgent();
 					return;
 				}
 			}

@@ -407,6 +407,7 @@ const OP_STEPS_FOLD = 5;
 const OP_STEPS_TAIL = 3;
 
 function BrowserRun({ calls, state, confirmation }: { calls: ToolCall[]; state: ToolState; confirmation?: PendingConfirmation }) {
+	const { ask } = useShell();
 	const [showAll, setShowAll] = useState(false);
 	let page: PageInfo | undefined;
 	let shot: string | undefined;
@@ -449,12 +450,25 @@ function BrowserRun({ calls, state, confirmation }: { calls: ToolCall[]; state: 
 						{total > 0 && !busy ? ` · ${formatMs(total)}` : ""} · AI 专用标签页
 					</div>
 				</div>
-				{page && (
+				{(page || (!busy && host && calls.length >= 2)) && (
 					<div className="acts">
-						<button type="button" className="btn ghost sm" onClick={() => void showTab(url)}>
-							<Icon name="ext" size="s" />
-							查看标签页
-						</button>
+						{!busy && host && calls.length >= 2 && (
+							<button
+								type="button"
+								className="btn ghost sm"
+								title="让 AI 把这次在网页上的做法总结成网站工具，以后直接调用"
+								onClick={() => ask(`把刚才在 ${host} 上的操作存成网站工具，下次直接用`)}
+							>
+								<Icon name="zap" size="s" />
+								存为网站工具
+							</button>
+						)}
+						{page && (
+							<button type="button" className="btn ghost sm" onClick={() => void showTab(url)}>
+								<Icon name="ext" size="s" />
+								查看标签页
+							</button>
+						)}
 					</div>
 				)}
 			</div>

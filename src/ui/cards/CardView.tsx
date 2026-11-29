@@ -23,6 +23,7 @@ import { AmountCard, CalculatorCard, IncenseCard } from "./tools";
 import { CalendarCard, CountdownDaysCard, HabitsCard, MemoCard, WorldClockCard } from "./planner";
 import { ChartCard, EntityCard, MediaCard, ProsConsCard, TimelineCard } from "./rich";
 import { SitesCard } from "./sites";
+import { SiteToolCard } from "./siteTool";
 import { WidgetCard } from "./widgets";
 
 function CardBody({ card }: { card: CardSpec }) {
@@ -111,6 +112,8 @@ function CardBody({ card }: { card: CardSpec }) {
 			return <AmountCard />;
 		case "incense":
 			return <IncenseCard />;
+		case "site-tool":
+			return <SiteToolCard card={card} />;
 	}
 }
 
