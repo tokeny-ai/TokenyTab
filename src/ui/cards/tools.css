@@ -1,0 +1,240 @@
+/* 工具 cards: 计算器, 金额大写, 上香. Column layout (.fun-col / .fun-scroll) lives in fun.css. Tiles have a fixed
+   height and the frame body is a size container (`card`, see fun.css), so each card adapts to its tile (2×1 default,
+   1×1, the pinned row, tall tiles); in chat and 放大 it gets an explicit height. */
+
+/* ── 计算器: screen + history beside the keypad when wide; screen over keypad when narrow ── */
+.fun-col > .calc { flex: 1 1 auto; min-height: 0; }
+.calc { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "screen" "keys"; gap: 8px; outline: none; }
+.card-body .calc { height: 300px; }
+.w-zoom .calc { height: min(420px, calc(56vh / var(--zoom, 1))); }
+.w-zoom .calc.sci { height: min(480px, calc(62vh / var(--zoom, 1))); }
+.calc-screen { grid-area: screen; display: grid; gap: 0; min-width: 0; padding: 6px 12px 4px; border: 1px solid transparent; border-radius: var(--r-md); background: var(--surface-2); outline: none; transition: border-color .15s; }
+.calc:focus-within .calc-screen { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+/* the expression keeps its end in view: overflow is clipped on the left */
+.calc-expr { display: flex; justify-content: flex-end; min-width: 0; overflow: hidden; height: 1.4em; font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.calc-expr span { flex-shrink: 0; }
+.calc-result { justify-self: end; max-width: 100%; padding: 0; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: copy; }
+.calc-result.final { color: var(--fg); font-size: var(--fs-2xl); font-weight: 700; }
+.calc-result:not(:disabled):hover { color: var(--accent); }
+.calc-result:disabled { cursor: default; color: var(--muted); }
+.calc-result.err { color: var(--red); font-size: var(--fs-sm); font-weight: 500; line-height: 1.95; }
+.calc-result.shake { animation: calc-shake .32s ease; }
+@keyframes calc-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+
+.calc-hist { grid-area: hist; display: none; align-content: start; }
+.calc-hist > .meta { padding: 6px 2px; }
+.calc-hist-row { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0; padding: 4px 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); text-align: left; font-variant-numeric: tabular-nums; }
+.calc-hist-row > span { flex: 1; min-width: 0; }
+.calc-hist-row b { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-weight: 600; }
+.calc-hist-row:hover { background: var(--surface-2); }
+.calc-hist-row:hover b { color: var(--accent); }
+
+.calc-keys { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 4px; min-height: 0; }
+.calc-key { min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg); font: inherit; font-size: var(--fs-md); font-weight: 500; font-variant-numeric: tabular-nums; transition: background-color .12s, transform .1s, color .12s; }
+.calc-key.wide { grid-column: span 2; }
+.calc-key:hover { background: var(--surface-3); }
+.calc-key:active, .calc-key.hit { transform: scale(.94); background: var(--surface-3); }
+.calc-key.k-fn { color: var(--fg-2); background: color-mix(in srgb, var(--surface-3) 70%, var(--surface-2)); }
+.calc-key.k-op { color: var(--accent); background: var(--accent-soft); font-size: var(--fs-lg); font-weight: 600; }
+.calc-key.k-op:hover, .calc-key.k-op.hit { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+.calc-key.k-eq { background: var(--accent); color: #fff; font-size: var(--fs-lg); font-weight: 600; }
+.calc-key.k-eq:hover, .calc-key.k-eq.hit { background: color-mix(in srgb, var(--accent) 86%, #000); }
+html[data-card="glass"] .calc-key:not(.k-eq), html[data-card="glass"] .calc-screen { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+html[data-card="glass"] .calc-key.k-op { background: color-mix(in srgb, var(--accent) 26%, transparent); color: color-mix(in srgb, var(--accent) 55%, var(--fg)); }
+html[data-card="glass"] .calc-key:not(.k-eq):hover { background: color-mix(in srgb, var(--surface) 85%, transparent); }
+
+/* wide (2×1, chat, 放大): screen and history on the left, keypad on the right */
+@container card (min-width: 440px) {
+	.calc { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "screen keys" "hist keys"; column-gap: 14px; }
+	.calc-hist { display: grid; }
+}
+/* narrow but tall (1×2): history between screen and keypad */
+@container card (max-width: 439px) and (min-height: 380px) {
+	.calc { grid-template-rows: auto minmax(0, 132px) minmax(0, 1fr); grid-template-areas: "screen" "hist" "keys"; }
+	.calc-hist { display: grid; }
+}
+/* the pinned row: one-line screen */
+@container card (max-height: 170px) {
+	.calc { gap: 5px; }
+	.calc-screen { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 2px 10px; }
+	.calc-result, .calc-result.final { font-size: var(--fs-md); }
+	.calc-keys { gap: 3px; }
+	.calc-key { font-size: var(--fs-sm); }
+}
+@container card (min-height: 250px) {
+	.calc-result.final { font-size: var(--fs-display); }
+	.calc-result { font-size: var(--fs-2xl); }
+	.calc-key { font-size: var(--fs-lg); }
+}
+
+/* 放大: a bar on top switches 标准 / 科学; 科学 adds a 5 × 5 function pad left of the number pad, history on the right.
+   The .calc.zoomed rules come after the container queries above so they win in the zoomed view. */
+.calc-bar { grid-area: bar; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.calc-seg button { height: 26px; padding: 0 14px; font-size: var(--fs-xs); }
+.calc-flags { display: flex; gap: 6px; margin-left: auto; }
+.calc-flag { height: 26px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .02em; transition: color .12s, border-color .12s, background-color .12s; }
+.calc-flag:hover { color: var(--fg); border-color: var(--border-2); }
+.calc-flag.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.calc-sci { grid-area: sci; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 4px; min-height: 0; }
+.calc-key.k-sci { color: var(--fg-2); background: color-mix(in srgb, var(--surface-3) 55%, var(--surface-2)); font-size: var(--fs-sm); font-weight: 500; letter-spacing: -.01em; }
+.calc-key.k-sci:hover { color: var(--fg); }
+.calc-key:disabled { opacity: .45; cursor: default; transform: none; }
+.calc.zoomed { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "bar bar" "screen keys" "hist keys"; column-gap: 14px; row-gap: 10px; }
+.calc.zoomed .calc-hist { display: grid; }
+.calc.zoomed.sci { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(170px, .62fr); grid-template-areas: "bar bar bar" "screen screen hist" "sci keys hist"; }
+.calc.zoomed.sci .calc-result.final { font-size: var(--fs-display); }
+.calc.zoomed.sci .calc-key:not(.k-sci) { font-size: var(--fs-md); }
+html[data-card="glass"] .calc-key.k-sci { background: color-mix(in srgb, var(--surface) 42%, transparent); }
+
+/* ── 金额大写: a ¥ field (thousands-separated echo on the right), then the 大写 as the hero; tap the hero to copy ── */
+.amt-body { --amt-red: #c8281e; --amt-gold: #d39e08; }
+html[data-theme="dark"] .amt-body { --amt-red: #f07a6c; }
+.amt-field { display: flex; align-items: center; gap: 8px; flex-shrink: 0; min-width: 0; height: 44px; padding: 0 6px 0 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); cursor: text; transition: border-color .15s, background-color .15s, box-shadow .15s; }
+.amt-field:focus-within { border-color: color-mix(in srgb, var(--amt-red) 45%, var(--border)); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amt-red) 10%, transparent); }
+.amt-cur { flex-shrink: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--muted); }
+.amt-field:focus-within .amt-cur { color: var(--amt-red); }
+.amt-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; color: var(--fg); font: inherit; font-size: var(--fs-xl); font-weight: 600; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+.amt-field input::placeholder { color: var(--muted); font-weight: 400; opacity: .7; }
+.amt-num { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.amt-clear { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.amt-clear:hover { background: var(--surface-3); color: var(--fg); }
+.amt-clear .i { width: 14px; height: 14px; }
+html[data-card="glass"] .amt-field { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+html[data-card="glass"] .amt-field:focus-within { background: color-mix(in srgb, var(--surface) 85%, transparent); }
+
+.amt-hero { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; min-width: 0; padding: 10px 14px 12px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--amt-red) 16%, var(--border)); border-radius: var(--r-md); background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--amt-gold) 9%, transparent), transparent 60%), linear-gradient(160deg, color-mix(in srgb, var(--amt-red) 7%, transparent), color-mix(in srgb, var(--amt-red) 2%, transparent)); color: var(--fg); font: inherit; text-align: left; transition: border-color .15s, box-shadow .15s; }
+.amt-hero.ok { cursor: copy; }
+.amt-hero.ok:hover { border-color: color-mix(in srgb, var(--amt-red) 34%, var(--border)); box-shadow: 0 2px 10px color-mix(in srgb, var(--amt-red) 10%, transparent); }
+.amt-hero.ok:active { transform: scale(.99); }
+.amt-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.amt-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .04em; color: var(--amt-red); }
+.amt-copy { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; padding: 2px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--amt-red) 10%, transparent); color: var(--amt-red); font-size: var(--fs-2xs); font-weight: 600; opacity: .75; transition: opacity .15s; }
+.amt-copy .i { width: 12px; height: 12px; }
+.amt-hero.ok:hover .amt-copy { opacity: 1; }
+.amt-text { margin-block: auto; min-height: 0; overflow: hidden; overflow-wrap: anywhere; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif; font-size: var(--fs-2xl); font-weight: 600; line-height: 1.4; letter-spacing: .06em; text-wrap: pretty; }
+.amt-hero.long .amt-text { font-size: var(--fs-xl); letter-spacing: .04em; }
+/* empty: a quiet example; invalid: a quiet hint */
+.amt-hero.sample, .amt-hero.err { border-color: var(--border); background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+.amt-hero.sample .amt-tag, .amt-hero.err .amt-tag { color: var(--muted); }
+.amt-hero.sample .amt-text { color: var(--muted); font-weight: 500; opacity: .8; }
+.amt-hero.err .amt-text { font-family: inherit; font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.card-body .amt-hero { min-height: 120px; }
+/* narrow (1×1) and the pinned row: smaller type so the longest amounts still fit */
+@container card (max-width: 420px) {
+	.amt-num { display: none; }
+	.amt-text { font-size: var(--fs-xl); }
+	.amt-hero.long .amt-text { font-size: var(--fs-md); letter-spacing: .02em; }
+}
+@container card (max-height: 170px) {
+	.amt-field { height: 38px; }
+	.amt-hero { padding: 7px 12px 8px; gap: 3px; }
+	.amt-text { font-size: var(--fs-lg); line-height: 1.35; }
+	.amt-hero.long .amt-text { font-size: var(--fs-sm); }
+}
+/* tall tiles and 放大: a centred, larger hero */
+@container card (min-height: 300px) {
+	.amt-hero { gap: 12px; padding: 16px 20px 20px; }
+	.amt-text { font-size: 2rem; }
+	.amt-hero.long .amt-text { font-size: var(--fs-2xl); }
+}
+
+/* ── 上香: the shrine (deity over the burner, three CSS sticks) beside the offering panel ── */
+.fun-col > .inc { flex: 1 1 auto; min-height: 0; }
+.inc { --inc-a: #d6262b; --inc-b: #e8a317; --inc-ink: #b3201f; --inc-tip: #ff7a1a; display: flex; gap: 14px; min-width: 0; }
+.inc.kaoshen { --inc-a: #1f6fb2; --inc-b: #2a9d8f; --inc-ink: #17598f; --inc-tip: #ffae3b; }
+html[data-theme="dark"] .inc { --inc-ink: #f3bd56; }
+html[data-theme="dark"] .inc.kaoshen { --inc-ink: #82c8e6; }
+.card-body .inc { height: 220px; }
+.w-zoom .inc { height: min(360px, calc(50vh / var(--zoom, 1))); }
+
+.inc-shrine { position: relative; display: flex; flex-direction: column; align-items: center; flex: 0 0 clamp(150px, 38%, 230px); min-height: 0; padding: 6px 8px 5px; border-radius: var(--r-md); overflow: hidden; border: 1px solid color-mix(in srgb, var(--inc-b) 32%, transparent); background: radial-gradient(70% 55% at 50% 34%, color-mix(in srgb, var(--inc-b) 30%, transparent), transparent 72%), linear-gradient(170deg, color-mix(in srgb, var(--inc-a) 16%, transparent), color-mix(in srgb, var(--inc-b) 14%, transparent)); }
+/* a soft lamp behind the deity; it breathes while incense burns */
+.inc-halo { position: absolute; left: 50%; top: 36%; width: 78%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle, color-mix(in srgb, var(--inc-b) 42%, transparent), transparent 66%); opacity: .55; transition: opacity .6s; }
+.inc-halo.lit { opacity: 1; animation: inc-breathe 4s ease-in-out infinite; }
+@keyframes inc-breathe { 50% { transform: translate(-50%, -50%) scale(1.08); opacity: .8; } }
+/* the deity takes the height the burner leaves; the burner stands in front of its feet */
+.inc-deity { position: relative; flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; object-position: bottom; filter: drop-shadow(0 4px 8px rgb(0 0 0 / 18%)); user-select: none; }
+.inc-glyph { position: relative; flex: 1 1 0; min-height: 0; display: grid; place-items: center; aspect-ratio: 1; margin-bottom: 8%; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--inc-b) 70%, transparent); color: var(--inc-ink); font-family: "Noto Serif SC", "Source Han Serif SC", STKaiti, KaiTi, serif; font-size: 2.4rem; font-weight: 700; }
+
+/* the altar keeps the burner image's aspect ratio, so the sticks can stand in its ash (≈17% from the top) */
+.inc-altar { position: relative; flex: none; width: min(36%, 100px); aspect-ratio: 480 / 363; margin-top: -6%; }
+.inc-burner { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 5px rgb(0 0 0 / 22%)); user-select: none; }
+.inc-burner.fallback { inset: auto 12% 0; width: auto; height: 46%; border-radius: 8px 8px 40% 40%; background: linear-gradient(180deg, #b98a3e, #6d4b1f); }
+/* stick lengths are % of the (small) burner's height: full sticks stand well above it, in front of the deity */
+.inc-sticks { --stick: 132%; --stub: 6%; position: absolute; z-index: 1; left: 50%; bottom: 83%; width: 26%; height: 100%; transform: translateX(-50%); display: flex; justify-content: space-between; align-items: flex-end; }
+.inc-sticks.none { display: none; }
+.inc-stick { --full: var(--stick); position: relative; width: 3px; height: var(--stub); border-radius: 1.5px 1.5px 0 0; background: linear-gradient(90deg, #8f2a1c, #c9482f 50%, #8f2a1c); transform-origin: bottom center; }
+.inc-stick:nth-child(1) { transform: rotate(-9deg); }
+.inc-stick:nth-child(3) { transform: rotate(9deg); }
+.inc-stick:nth-child(2) { --full: calc(var(--stick) + 14%); }
+/* lit: full height at once, then burning down over --burn (the delay resumes a burn already under way) */
+.inc-sticks.lit .inc-stick { animation: inc-burn var(--burn) linear var(--delay) both; }
+@keyframes inc-burn { from { height: var(--full); } to { height: var(--stub); } }
+/* the glowing ember */
+.inc-sticks.lit .inc-stick::before { content: ""; position: absolute; left: -1px; top: -4px; width: 5px; height: 6px; border-radius: 50% 50% 40% 40%; background: radial-gradient(circle at 50% 40%, #fff3c4, var(--inc-tip) 55%, #c92a12); box-shadow: 0 0 6px 2px color-mix(in srgb, var(--inc-tip) 70%, transparent); animation: inc-ember 1.6s ease-in-out infinite alternate; }
+.inc-sticks.ash .inc-stick { background: linear-gradient(90deg, #6b5d55, #9a8b80 50%, #6b5d55); }
+@keyframes inc-ember { to { box-shadow: 0 0 9px 3px color-mix(in srgb, var(--inc-tip) 85%, transparent); filter: brightness(1.15); } }
+/* smoke rises from the tips past the card's edge: a page-wide canvas (incenseSmoke.tsx) under the topbar */
+.inc-smoke-layer { position: fixed; inset: 0 auto auto 0; z-index: 25; pointer-events: none; }
+/* reduced motion: the height follows the clock (5 s ticks) instead of an animation; the smoke canvas draws nothing */
+html[data-motion="reduced"] .inc-sticks.lit .inc-stick { animation: none; height: calc(var(--stub) + (var(--full) - var(--stub)) * var(--left, 0)); }
+@media (prefers-reduced-motion: reduce) {
+	.inc-sticks.lit .inc-stick { animation: none; height: calc(var(--stub) + (var(--full) - var(--stub)) * var(--left, 0)); }
+}
+
+.inc-side { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; min-height: 0; }
+.inc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.inc-seg { flex-shrink: 0; }
+.inc-seg button { height: 26px; padding: 0 12px; font-size: var(--fs-xs); }
+.inc-seg button.on { color: var(--inc-ink); }
+.inc-time, .inc-note { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.inc-note { padding: 2px 9px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--inc-b) 18%, transparent); color: var(--inc-ink); font-weight: 600; animation: tt-pop .25s var(--ease-spring) backwards; }
+.inc-bless { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif; font-size: var(--fs-lg); line-height: 1.5; letter-spacing: .06em; color: var(--muted); }
+.inc-bless.on { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: .12em; color: var(--inc-ink); text-shadow: 0 1px 0 color-mix(in srgb, var(--inc-b) 30%, transparent); animation: tt-pop .35s var(--ease-spring) backwards; }
+.inc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.inc-stat { display: grid; gap: 1px; min-width: 0; padding: 5px 9px; border-radius: var(--r-md); background: var(--surface-2); }
+.inc-stat b { font-size: var(--fs-sm); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.inc-stat.on { background: color-mix(in srgb, var(--inc-b) 16%, var(--surface)); }
+.inc-stat.on b { color: var(--inc-ink); }
+html[data-card="glass"] .inc-stat { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+html[data-card="glass"] .inc-stat.on { background: color-mix(in srgb, var(--inc-b) 18%, transparent); }
+.inc-line { display: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inc-act { display: flex; gap: 6px; margin-top: auto; min-width: 0; }
+.inc-wish.mini-input { flex: 1; min-width: 0; height: 32px; }
+.inc-light { flex-shrink: 0; height: 32px; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--inc-b) 70%, #000 0%); border-radius: var(--r-pill); background: linear-gradient(180deg, color-mix(in srgb, var(--inc-a) 82%, #fff), var(--inc-a)); color: #fff8e6; font: inherit; font-size: var(--fs-sm); font-weight: 650; letter-spacing: .12em; text-shadow: 0 1px 1px rgb(0 0 0 / 25%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), 0 2px 6px color-mix(in srgb, var(--inc-a) 30%, transparent); transition: filter .15s, transform .1s; }
+.inc-light:hover { filter: brightness(1.08); }
+.inc-light:active { transform: scale(.96); }
+
+/* narrow (1×1): smaller shrine, stats as one line, no wish field */
+@container card (max-width: 400px) {
+	.inc { gap: 10px; }
+	.inc-shrine { flex-basis: 40%; }
+	.inc-stats, .inc-time, .inc-act .inc-wish { display: none; }
+	.inc-line { display: block; }
+	.inc-bless { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+	.inc-bless.on { font-size: var(--fs-xl); letter-spacing: .06em; }
+	.inc-act { justify-content: stretch; }
+	.inc-light { flex: 1; }
+}
+/* narrow and tall (1×2): shrine on top */
+@container card (max-width: 400px) and (min-height: 360px) {
+	.inc { flex-direction: column; }
+	.inc-shrine { flex: 1 1 auto; }
+	.inc-side { flex: none; }
+	.inc-act .inc-wish { display: block; }
+	.inc-light { flex: none; }
+}
+/* the pinned row: only the essentials */
+@container card (max-height: 160px) {
+	.inc-stats, .inc-act .inc-wish { display: none; }
+	.inc-line { display: block; }
+	.inc-side { gap: 5px; }
+	.inc-bless.on { font-size: var(--fs-xl); }
+}
+/* tall wide tiles: a bigger shrine and blessing */
+@container card (min-width: 401px) and (min-height: 300px) {
+	.inc-bless.on { font-size: 2rem; }
+	.inc-side { justify-content: center; gap: 12px; }
+	.inc-act { margin-top: 0; }
+	.inc-stat { padding: 9px 12px; }
+}

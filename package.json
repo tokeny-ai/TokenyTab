@@ -13,7 +13,8 @@
 		"dev": "vite build --watch --mode development",
 		"build": "vite build",
 		"check": "tsc --noEmit",
-		"package": "npm run build && node scripts/package.mjs"
+		"package": "npm run build && node scripts/package.mjs",
+		"places": "node scripts/build-places.mjs"
 	},
 	"dependencies": {
 		"@earendil-works/pi-agent-core": "1.6.1",

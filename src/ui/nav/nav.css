@@ -24,7 +24,8 @@
 
 /* ── 简洁模式: smooth collapse of nav & pinned cards, lifting the composer up to the visual centre ── */
 .nav-extra { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .46s var(--ease-out), opacity .3s ease, transform .44s var(--ease-out); }
-.nav-extra-in { min-height: 0; overflow: hidden; margin: 0 -16px; padding: 0 16px; }
+/* The fold clips (简洁模式); the bottom padding, taken back by the margin, leaves room for the last row of cards' shadow. */
+.nav-extra-in { min-height: 0; overflow: hidden; margin: 0 -16px -28px; padding: 0 16px 28px; }
 .v-home .page-nav { transition: padding-bottom .48s var(--ease-out); }
 .v-home .omni-wrap { transform: translate3d(-50%, 0, 0); transition: transform .48s var(--ease-out); }
 .v-home .omni-row { transition: opacity .26s ease, transform .36s var(--ease-out); }

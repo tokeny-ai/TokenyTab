@@ -55,3 +55,9 @@ svg.i.accent { color: var(--accent); }
 /* the tile action bar on glass cards */
 html[data-card="glass"] .w-head .acts { background: var(--glass-sheen), var(--glass-thick); -webkit-backdrop-filter: var(--glass-filter-thick); backdrop-filter: var(--glass-filter-thick); border-color: var(--glass-line); }
 html[data-card="glass"] .w-zoom .w-head .acts { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* 背景色: BoardGrid gives a coloured card its own tokens (shared/cardColor.ts); its text follows, on every card style */
+.w.tinted { color: var(--fg); }
+html[data-card="outline"] .w.tinted { background: var(--mat-sheen), var(--grain), var(--surface); border-color: var(--mat-line-strong); }
+/* the card's icon tile is tinted with a fixed tone colour (inline style); on a coloured card it takes the card's ink */
+.w.tinted .w-head .w-icon { background: var(--surface-3) !important; color: var(--fg) !important; }

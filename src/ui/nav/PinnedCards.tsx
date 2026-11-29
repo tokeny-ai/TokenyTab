@@ -46,6 +46,9 @@ const KIND_ICONS: Record<CardKind, IconName> = {
 	"countdown-days": "hourglass",
 	"world-clock": "earth",
 	habits: "habit",
+	calculator: "calculator",
+	"rmb-upper": "banknote",
+	incense: "incense",
 };
 
 function chipTitle(card: CardSpec): string {

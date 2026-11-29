@@ -1,7 +1,9 @@
-// 网站 card: a grid of site links like the 导航 grid, one list kept in kv. A tile opens its site; resting on it shows
-// its × (撤销 in the toast). 编辑: click a tile to change it, drag tiles to reorder. 添加 opens the 导航 site picker.
+// 网站 card: a grid of site links like the 导航 grid. A tile opens its site; resting on it shows its × (撤销 in the
+// toast). 编辑: click a tile to change it, drag tiles to reorder. 添加 opens the 导航 site picker. No header: the icons
+// are the card. On a board tile the grid fits the tile — three icons across and two down per grid cell — so a 1×1
+// 网站格子 (`list`: its own list, added from 常用卡片's right-click menu) sits among the cards like six 导航 icons.
 import { Pencil } from "lucide-react";
-import { type CSSProperties, type DragEvent, useMemo, useState } from "react";
+import { type CSSProperties, type DragEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { iconRadius } from "../../shared/appearance";
 import { newId } from "../../shared/db";
 import { KV } from "../../shared/features/planner";
@@ -22,11 +24,23 @@ import { useLinkTarget } from "./parts";
 
 /** Icon size in the card: a notch below the 导航 grid, so two rows fit a one-row tile. */
 const ICON = 40;
+/** One icon slot on a board tile: three across and two down fit a 1×1 grid cell. */
+const SLOT_W = 100;
+const SLOT_H = 88;
 
-export function SitesCard() {
+const ADD_EVENT = "tt:sites-add";
+const pendingAdd = new Set<string>();
+
+/** Open the site picker of 网站格子 `list` as soon as it is on screen (BoardGrid creates the cell, then asks). */
+export function requestSiteAdd(list: string): void {
+	pendingAdd.add(list);
+	window.dispatchEvent(new Event(ADD_EVENT));
+}
+
+export function SitesCard({ list }: { list?: string }) {
 	const canvas = useCanvas();
 	const { appearance, siteTools, enabledToolIds, references, setReferences } = useShell();
-	const [sites, setSites] = useKv<NavSite[]>(KV.sites, []);
+	const [sites, setSites] = useKv<NavSite[]>(list ? `${KV.sites}:${list}` : KV.sites, []);
 	const [editingOn, setEditing] = useState(false);
 	const [draft, setDraft] = useState<SiteModalDraft>();
 	const [dragId, setDragId] = useState<string>();
@@ -35,6 +49,32 @@ export function SitesCard() {
 	const editing = editingOn && sites.length > 0;
 	const iconVars = { "--icon": `${ICON}px`, "--icon-r": iconRadius(appearance.iconShape, ICON) } as CSSProperties;
 	const mention = (refs: Reference[]) => setReferences([...references, ...refs.filter((r) => !references.some((x) => x.id === r.id))]);
+	const scrollRef = useRef<HTMLDivElement>(null);
+	const [fit, setFit] = useState<{ cols: number; rows: number; row: number }>();
+
+	// Board tiles (not 放大 or chat, which size to their content): columns and row height from the tile's box.
+	useLayoutEffect(() => {
+		const el = scrollRef.current;
+		if (!el?.closest(".w") || el.closest(".w-zoom")) return;
+		const observer = new ResizeObserver(() => {
+			const cols = Math.max(1, Math.round(el.clientWidth / SLOT_W));
+			const rows = Math.max(1, Math.floor(el.clientHeight / SLOT_H));
+			const row = Math.floor(el.clientHeight / rows);
+			setFit((f) => (f?.cols === cols && f.rows === rows && f.row === row ? f : { cols, rows, row }));
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
+
+	useEffect(() => {
+		if (!list) return;
+		const open = () => {
+			if (pendingAdd.delete(list)) setDraft({ title: "", url: "" });
+		};
+		open();
+		window.addEventListener(ADD_EVENT, open);
+		return () => window.removeEventListener(ADD_EVENT, open);
+	}, [list]);
 
 	const saveCustom = (data: { id?: string; title: string; url: string }): boolean => {
 		const url = normalizeUrl(data.url);
@@ -90,15 +130,15 @@ export function SitesCard() {
 		<CardFrame
 			icon="globe"
 			tone="teal"
-			title="网站"
-			subtitle={sites.length ? `${sites.length} 个网站` : "放几个常用网站，一键打开"}
-			className="fun-col"
+			bare
+			title={list ? "网站格子" : "网站"}
+			className="fun-col sites-body"
 			actions={sites.length > 0 && <IconButton icon={Pencil} label={editing ? "完成编辑" : "编辑：点网站修改，拖动排序"} active={editing} onClick={() => setEditing(!editing)} />}
 		>
-			<div className="fun-scroll">
+			<div ref={scrollRef} className="fun-scroll">
 				<div
-					className={`sites-grid${editing ? " editing" : ""}`}
-					style={iconVars}
+					className={`sites-grid${editing ? " editing" : ""}${fit ? " fit" : ""}`}
+					style={{ ...iconVars, ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridAutoRows: `${fit.row}px` } : {}) } as CSSProperties}
 					onContextMenu={(e) =>
 						addMenuSection(e, {
 							fallback: true,
@@ -168,16 +208,18 @@ export function SitesCard() {
 							</a>
 						);
 					})}
-					<button type="button" className="site" onClick={() => setDraft({ title: "", url: "" })}>
-						<span className="site-icon add">
-							<Icon name="plus" />
-						</span>
-						<span className="site-name">添加</span>
-					</button>
+					{(!fit || sites.length < fit.cols * fit.rows) && (
+						<button type="button" className="site" onClick={() => setDraft({ title: "", url: "" })}>
+							<span className="site-icon add">
+								<Icon name="plus" />
+							</span>
+							<span className="site-name">添加</span>
+						</button>
+					)}
 				</div>
 			</div>
 			{draft && (
-				<AddSiteModal groupName="网站卡片" existing={sites} draft={draft} onClose={() => setDraft(undefined)} onSaveCustom={saveCustom} onTogglePreset={togglePreset} />
+				<AddSiteModal groupName={list ? "网站格子" : "网站卡片"} existing={sites} draft={draft} onClose={() => setDraft(undefined)} onSaveCustom={saveCustom} onTogglePreset={togglePreset} />
 			)}
 		</CardFrame>
 	);

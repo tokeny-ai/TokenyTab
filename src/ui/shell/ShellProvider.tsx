@@ -5,6 +5,7 @@ import { installImageRefererRules } from "../../shared/imageReferers";
 import { listSiteTools, loadEnabledTools } from "../../shared/sitetools/store";
 import type { SiteTool } from "../../shared/sitetools/types";
 import type { Canvas } from "../cards/context";
+import { useLiveSceneId } from "../components/WeatherScene";
 import { useStoreQuery } from "../hooks";
 import type { Reference } from "../thread/session";
 import { useThread } from "../thread/useThread";
@@ -46,6 +47,8 @@ function useAppearance(surface: Surface): Appearance {
 	const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
 	const customBlob = useStoreQuery(["kv"], () => kvGet<Blob>(CUSTOM_WALLPAPER_KEY), undefined);
 	const [customLuma, setCustomLuma] = useState<number>();
+	// 实时天气 wallpaper: a new sky (and its light / dark tone) re-applies the appearance.
+	const sceneId = useLiveSceneId();
 	const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
 	useEffect(() => {
 		void loadAppearance().then(setAppearance);
@@ -68,7 +71,7 @@ function useAppearance(surface: Surface): Appearance {
 		return () => {
 			if (url) URL.revokeObjectURL(url);
 		};
-	}, [appearance, customBlob, customLuma, systemDark]);
+	}, [appearance, customBlob, customLuma, systemDark, sceneId]);
 	// 自动缩放 (new tab only; the side panel is a narrow column at its native size).
 	useEffect(() => {
 		if (surface !== "newtab") return applyUiScale(1);

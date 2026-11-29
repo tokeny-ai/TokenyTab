@@ -9,7 +9,7 @@ import { assistantText } from "../../shared/ai/complete";
 import { CONTEXT_MARKER, type CardMessage, type EventMessage } from "../../shared/ai/messages";
 import { assertConfigured } from "../../shared/ai/models";
 import { suggestTitle } from "../../shared/ai/title";
-import { endBrowserRuns, forgetBrowserRun } from "../../shared/ai/webTools";
+import { type BrowserStepDetails, endBrowserRuns, forgetBrowserRun } from "../../shared/ai/webTools";
 import { newId, put, update } from "../../shared/db";
 import { loadSettings } from "../../shared/settings";
 import { enabledTools } from "../../shared/sitetools/store";
@@ -88,6 +88,9 @@ function base64ToBlob(data: string, mimeType: string): Blob {
 	for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
 	return new Blob([bytes], { type: mimeType });
 }
+
+/** Tool results whose image card is a finished picture other image tools can take on (not screenshots or previews). */
+const IMAGE_RESULT = /^(site_|photopea_export$)/;
 
 /**
  * A transcript saved mid-run (the tab reloaded, was discarded or closed while a tool ran) can end with tool calls that
@@ -224,10 +227,17 @@ export class ChatSession {
 		return texts;
 	}
 
-	/** The latest image the user attached in this conversation (for image website tools). */
+	/** The latest image in this conversation, for image tools: one the user attached or one an image tool produced. */
 	private lastImage = (): Blob | undefined => {
 		for (let i = this.messages.length - 1; i >= 0; i--) {
-			const { images } = userTextOf(this.messages[i]);
+			const m = this.messages[i];
+			if (m.role === "toolResult") {
+				const card = (m.details as BrowserStepDetails | undefined)?.card;
+				const [head, data] = card?.kind === "image" && IMAGE_RESULT.test(m.toolName) ? card.src.split(",") : [];
+				if (head?.startsWith("data:") && data) return base64ToBlob(data, head.slice(5).split(";")[0]);
+				continue;
+			}
+			const { images } = userTextOf(m);
 			const img = images[images.length - 1];
 			if (img) return base64ToBlob(img.data, img.mimeType);
 		}

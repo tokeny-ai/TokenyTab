@@ -1,5 +1,6 @@
 // Visual preferences: theme, accent, wallpaper, layout width, card and icon styles, charts.
 // Stored in chrome.storage.local so every open new tab and the side panel update together.
+import { liveScene } from "./features/weatherScene";
 
 export type ThemeMode = "light" | "dark" | "auto";
 export type CardStyle = "solid" | "glass" | "outline";
@@ -100,6 +101,8 @@ export interface Wallpaper {
 	css: string;
 	/** Part of the daily rotation. */
 	image?: boolean;
+	/** 实时天气: the sky of the current weather in the user's city (`css` / `dark` come from the live scene). */
+	live?: boolean;
 }
 
 export const WALLPAPERS: Wallpaper[] = [
@@ -135,6 +138,13 @@ export const WALLPAPERS: Wallpaper[] = [
 		css: "radial-gradient(at 18% 12%, #4a3a9a 0, transparent 50%), radial-gradient(at 85% 85%, #0f5a66 0, transparent 55%), radial-gradient(at 70% 20%, #7a2f6a 0, transparent 45%), linear-gradient(#0f1022, #0b0d18)",
 	},
 	{ id: "night", name: "夜山", dark: true, image: true, css: hills(["#1b1f4a", "#2b2350", "#3a2c55"], "#f5e7c8", "#2c2f63", "#22244d", "#171936") },
+	// AI-generated photos (gpt-image), shipped in public/wallpapers.
+	{ id: "inkwash", name: "水墨", dark: false, image: true, css: 'url("/wallpapers/inkwash.webp")' },
+	{ id: "lake", name: "晨湖", dark: false, image: true, css: 'url("/wallpapers/lake.webp")' },
+	{ id: "starry", name: "星河", dark: true, image: true, css: 'url("/wallpapers/starry.webp")' },
+	{ id: "silk", name: "流光", dark: true, image: true, css: 'url("/wallpapers/silk.webp")' },
+	// Follows the weather: the sky gradient here, rain / snow / clouds / stars moving over it (ui/components/WeatherScene).
+	{ id: "weather", name: "实时天气", dark: false, live: true, css: "none" },
 ];
 
 export async function loadAppearance(): Promise<Appearance> {
@@ -168,7 +178,14 @@ export function resolveWallpaper(a: Appearance, customUrl?: string, customLuma?:
 		return { ...images[day % images.length], toned: true };
 	}
 	const wp = WALLPAPERS.find((w) => w.id === a.wallpaper) ?? WALLPAPERS[0];
-	return { ...wp, toned: !!wp.image };
+	return { ...wp, ...wallpaperLook(wp), toned: !!wp.image || !!wp.live };
+}
+
+/** What a wallpaper shows now: its own css and tone, or the live weather sky for 实时天气. */
+export function wallpaperLook(wp: Wallpaper): { css: string; dark: boolean } {
+	if (!wp.live) return { css: wp.css, dark: wp.dark };
+	const { sky, dark } = liveScene().page;
+	return { css: sky, dark };
 }
 
 /** 自动: a toned wallpaper decides (dark image → dark theme); otherwise the system setting does. */

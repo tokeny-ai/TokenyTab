@@ -1,5 +1,5 @@
 import { Copy, LoaderCircle, type LucideIcon, PinIcon, Quote } from "lucide-react";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { type CSSProperties, createContext, type ReactNode, useContext, useState } from "react";
 import { addToBoard, type CardSpec, describeCard } from "../../shared/cards";
 import { newId } from "../../shared/db";
 import type { AsyncAction } from "../hooks";
@@ -14,8 +14,9 @@ export type CardVariant = "tile" | "chat";
 /**
  * Provided by CardView: the spec being rendered and its variant, so every card frame can quote/pin it. Board tiles add
  * their own controls (放大 / 固定 / 移除) through `tileActions`, rendered in the same action bar as the card's.
+ * `tinted`: the user gave the tile a 背景色, which wins over a card's own `backdrop`.
  */
-export const CardHost = createContext<{ card: CardSpec; variant: CardVariant; tileActions?: ReactNode } | null>(null);
+export const CardHost = createContext<{ card: CardSpec; variant: CardVariant; tileActions?: ReactNode; tinted?: boolean } | null>(null);
 
 /** The enclosing frame's icon, reused by `Empty` so empty states match their card. */
 const FrameIcon = createContext<IconName | undefined>(undefined);
@@ -77,6 +78,8 @@ export function CardFrame({
 	input,
 	footer,
 	className,
+	bare = false,
+	backdrop,
 }: {
 	icon: IconName;
 	tone: Tone;
@@ -92,6 +95,16 @@ export function CardFrame({
 	footer?: ReactNode;
 	/** Extra class on the body. */
 	className?: string;
+	/**
+	 * Board tiles without a header row: the content is the card (天气, 网站格子). The title stays for menus and screen
+	 * readers; the action bar still appears on hover, and the tile drags from any spot that is not a control.
+	 */
+	bare?: boolean;
+	/**
+	 * A live background under the whole card (the 天气 card's sky): its layer, the text palette that reads on it
+	 * (shared/cardColor.ts) and whether it is dark. Left out when the user picked a 背景色 for the tile.
+	 */
+	backdrop?: { layer: ReactNode; vars: CSSProperties; dark: boolean };
 }) {
 	const host = useContext(CardHost);
 	const canvas = useCanvas();
@@ -111,15 +124,19 @@ export function CardFrame({
 	};
 	const menu = <FrameMenu variant={host.variant} pinned={pinned} onQuote={quote} onPin={() => void pin()} />;
 	const body = <FrameIcon.Provider value={icon}>{children}</FrameIcon.Provider>;
+	const scene = backdrop && !host.tinted ? backdrop : undefined;
+	const vars = scene?.vars;
+	const sceneLayer = scene && <div className={`w-backdrop${scene.dark ? " dark" : ""}`}>{scene.layer}</div>;
 
 	if (host.variant === "tile")
 		return (
 			<>
-				<div className="w-head">
-					{mark}
-					<div className="grow">
+				{sceneLayer}
+				<div className={`w-head${bare ? " bare" : ""}`} style={vars}>
+					{!bare && mark}
+					<div className={bare ? "sr-only" : "grow"}>
 						<div className="w-title ellipsis">{title}</div>
-						{subtitle && <div className="w-sub ellipsis">{subtitle}</div>}
+						{subtitle && !bare && <div className="w-sub ellipsis">{subtitle}</div>}
 					</div>
 					<div className="acts">
 						{actions}
@@ -128,15 +145,22 @@ export function CardFrame({
 						{host.tileActions}
 					</div>
 				</div>
-				<div className={`w-body ${className ?? ""}`}>{body}</div>
+				<div className={`w-body ${className ?? ""}`} style={vars}>
+					{body}
+				</div>
 				{input}
-				{footer && <div className="w-foot">{footer}</div>}
+				{footer && (
+					<div className="w-foot" style={vars}>
+						{footer}
+					</div>
+				)}
 			</>
 		);
 
 	return (
 		<section
 			className="card"
+			style={vars}
 			onContextMenu={(e) =>
 				addMenuSection(e, {
 					title: typeof title === "string" ? title : undefined,
@@ -155,6 +179,7 @@ export function CardFrame({
 				})
 			}
 		>
+			{sceneLayer}
 			<div className="card-head">
 				{mark}
 				<div className="grow">

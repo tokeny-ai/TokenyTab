@@ -12,6 +12,12 @@ export const KV = {
 	moyu: "card:moyu",
 	hotTab: "card:hot-tab",
 	poemMode: "card:poem-mode",
+	calcHistory: "card:calc-history",
+	/** 计算器 in 放大: standard or scientific keypad, degrees or radians, 科学计数法 display. */
+	calcMode: "card:calc-mode",
+	incense: "card:incense",
+	/** 天气: cities added besides the home city (设置), and the one shown. */
+	weatherCities: "card:weather-cities",
 } as const;
 
 // ── 便签 ──

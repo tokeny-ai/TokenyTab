@@ -4,6 +4,11 @@
 import type { SiteTool, SiteToolParam } from "./types";
 
 const q = (description = "搜索关键词"): SiteToolParam => ({ name: "query", description, required: true });
+/** Image tools take a picture's URL or, left empty, the conversation's latest image (an attachment or an earlier tool's result). */
+const image = (fallback = ""): SiteToolParam => ({
+	name: "image",
+	description: `图片 URL（如图片搜索结果里的图片地址）；为空时用对话里最近的一张图片（用户附件或上一步工具生成的图片）${fallback}`,
+});
 
 type Def = Omit<SiteTool, "params" | "kind"> & { params?: SiteToolParam[]; kind?: SiteTool["kind"] };
 const tool = (d: Def): SiteTool => ({ kind: "read", params: [q()], ...d });
@@ -186,13 +191,13 @@ export const BUILTIN_TOOLS: SiteTool[] = [
 		color: "#18a0fb",
 		domain: "www.photopea.com",
 		description:
-			"在线 PS。载入图片（用户附加的图片或图片 URL），用 Photoshop 脚本（ExtendScript/JS）调整尺寸、裁剪、调色、去色、加文字，并导出 PNG/JPG/WebP。脚本用 app.activeDocument 操作，最后不需要导出语句。已验证可用的写法：去色/黑白 app.activeDocument.activeLayer.desaturate()；反色 activeLayer.invert()；亮度对比度 activeLayer.adjustBrightnessContrast(亮度, 对比度)；缩放 app.activeDocument.resizeImage(宽, 高)；画布 resizeCanvas(宽, 高)；旋转 rotateCanvas(90)；文字 var l = app.activeDocument.artLayers.add(); l.kind = LayerKind.TEXT; l.textItem.contents = \"文字\"。不要用 changeMode 转灰度（导出无效）。没有图片时先 app.documents.add(宽, 高)。只是转换格式、缩放或压缩时用「图片压缩」工具更快。",
+			"在线 PS。载入图片（用户附加的图片或图片 URL），用 Photoshop 脚本（ExtendScript/JS）调整尺寸、裁剪、调色、去色、加文字，并导出 PNG/JPG/WebP。脚本用 app.activeDocument 操作，最后不需要导出语句。已验证可用的写法：去色/黑白 app.activeDocument.activeLayer.desaturate()；反色 activeLayer.invert()；亮度对比度 activeLayer.adjustBrightnessContrast(亮度, 对比度)；缩放 app.activeDocument.resizeImage(宽, 高)；画布 resizeCanvas(宽, 高)；旋转 rotateCanvas(90)；文字 var l = app.activeDocument.artLayers.add(); l.kind = LayerKind.TEXT; l.textItem.contents = \"文字\"。不要用 changeMode 转灰度（导出无效）。没有图片时先 app.documents.add(宽, 高)。只是转换格式、缩放或压缩时用「图片压缩」工具更快；抠图去背景用 iLoveIMG「去除背景」（这里的 Photopea 没有抠图功能）。",
 		example: "把这张商品图缩放到 1080×1080，加上白色背景",
 		mode: "builtin",
 		builtin: "photopea",
 		params: [
 			{ name: "script", description: "Photopea/Photoshop JS 脚本，例如 app.activeDocument.activeLayer.desaturate();", required: true },
-			{ name: "image", description: "图片 URL；为空时使用用户在对话里附加的最后一张图片；都没有则新建画布" },
+			image("；都没有则新建画布"),
 			{ name: "format", description: "导出格式", enum: ["png", "jpg", "webp"], default: "png" },
 		],
 		free: true,
@@ -249,11 +254,47 @@ export const BUILTIN_TOOLS: SiteTool[] = [
 		mode: "builtin",
 		builtin: "image-convert",
 		params: [
-			{ name: "image", description: "图片 URL；为空时使用用户附加的最后一张图片" },
+			image(),
 			{ name: "format", description: "输出格式", enum: ["webp", "jpeg", "png"], default: "webp" },
 			{ name: "maxWidth", description: "最大宽度（像素）", default: "1600" },
 			{ name: "quality", description: "质量 0-1", default: "0.82" },
 		],
+		free: true,
+		defaultOn: true,
+	}),
+	tool({
+		id: "iloveimg-remove-bg",
+		site: "iLoveIMG",
+		action: "去除背景",
+		category: "创作设计",
+		kind: "app",
+		icon: "iL",
+		color: "#4d90fe",
+		domain: "www.iloveimg.com",
+		description: "AI 抠图：去掉照片背景，得到原尺寸、无水印的透明背景 PNG。在后台标签页里把图片上传到 iLoveIMG 处理，免登录，约 15 秒。",
+		example: "在网上找一张小狗图片，把背景去掉",
+		mode: "builtin",
+		builtin: "iloveimg",
+		url: "https://www.iloveimg.com/zh-cn/remove-background",
+		params: [image()],
+		free: true,
+		defaultOn: true,
+	}),
+	tool({
+		id: "iloveimg-blur-face",
+		site: "iLoveIMG",
+		action: "人脸打码",
+		category: "创作设计",
+		kind: "app",
+		icon: "iL",
+		color: "#4d90fe",
+		domain: "www.iloveimg.com",
+		description: "自动识别照片里的人脸并模糊处理，发图前保护隐私。在后台标签页里上传到 iLoveIMG 处理，免登录。",
+		example: "把这张合影里的人脸都打码",
+		mode: "builtin",
+		builtin: "iloveimg",
+		url: "https://www.iloveimg.com/zh-cn/blur-face",
+		params: [image()],
 		free: true,
 		defaultOn: true,
 	}),
@@ -285,13 +326,14 @@ export const BUILTIN_TOOLS: SiteTool[] = [
 		icon: "Un",
 		color: "#111111",
 		domain: "unsplash.com",
-		description: "搜索可免费商用的高清图片，返回图片页面链接。",
+		description: "搜索可免费商用的高清图片，返回图片页面链接和图片地址（可直接交给图片工具处理）。",
 		example: "找 3 张适合做壁纸的雪山图",
 		mode: "tab",
 		url: "https://unsplash.com/s/photos/{query}",
 		linkPattern: "unsplash\\.com/photos/",
 		display: "image",
 		free: true,
+		defaultOn: true,
 	}),
 	tool({
 		id: "iconfont-search",

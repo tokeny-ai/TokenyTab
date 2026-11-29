@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { ACCENTS, type Appearance, DEFAULT_APPEARANCE, measureLuma, saveAppearance, WALLPAPERS, type Wallpaper } from "../../shared/appearance";
+import { ACCENTS, type Appearance, DEFAULT_APPEARANCE, measureLuma, saveAppearance, WALLPAPERS, type Wallpaper, wallpaperLook } from "../../shared/appearance";
+import { useLiveSceneId } from "../components/WeatherScene";
 import { kvGet, kvSet } from "../../shared/db";
 import { loadNav, type NavSite, siteColor, siteLetter } from "../../shared/nav";
 import { toolsForUrl } from "../../shared/sitetools/store";
@@ -101,6 +102,8 @@ export function AppearanceDrawer() {
 	const fileInput = useRef<HTMLInputElement>(null);
 	const customBlob = useStoreQuery(["kv"], () => kvGet<Blob>(CUSTOM_WALLPAPER_KEY), undefined);
 	const customUrl = useObjectUrl(customBlob);
+	// The 实时天气 thumbnail shows the current sky; repaint when it changes.
+	useLiveSceneId();
 
 	const set = (patch: Patch) => {
 		setAp((a) => ({ ...a, ...patch }));
@@ -115,7 +118,7 @@ export function AppearanceDrawer() {
 		set({
 			wallpaper: w.id,
 			dailyWallpaper: false,
-			theme: w.image ? themeFor(w.dark) : ap.theme,
+			theme: w.image || w.live ? themeFor(wallpaperLook(w).dark) : ap.theme,
 			// Image wallpapers read better with glass cards.
 			cardStyle: w.id !== "none" && w.id !== "glow" && ap.cardStyle === "solid" ? "glass" : ap.cardStyle,
 		});
@@ -255,18 +258,22 @@ export function AppearanceDrawer() {
 
 				<Section icon="image" title="壁纸">
 					<div className="wps">
-						{WALLPAPERS.map((w) => (
-							<button
-								key={w.id}
-								type="button"
-								className={`wp${w.dark ? "" : " light"}${!ap.dailyWallpaper && ap.wallpaper === w.id ? " on" : ""}`}
-								// "glow" needs the page colour under the accent haze.
-								style={{ "--p": w.css === "none" ? "var(--bg)" : w.id === "glow" ? `${w.css}, var(--bg)` : w.css } as CSSProperties}
-								onClick={() => pickWallpaper(w)}
-							>
-								<span>{w.name}</span>
-							</button>
-						))}
+						{WALLPAPERS.map((w) => {
+							const look = wallpaperLook(w);
+							return (
+								<button
+									key={w.id}
+									type="button"
+									className={`wp${look.dark ? "" : " light"}${!ap.dailyWallpaper && ap.wallpaper === w.id ? " on" : ""}`}
+									title={w.live ? "跟随你所在城市的实时天气：晴、云、雨、雪、夜空会动起来" : undefined}
+									// "glow" needs the page colour under the accent haze.
+									style={{ "--p": look.css === "none" ? "var(--bg)" : w.id === "glow" ? `${look.css}, var(--bg)` : look.css } as CSSProperties}
+									onClick={() => pickWallpaper(w)}
+								>
+									<span>{w.name}</span>
+								</button>
+							);
+						})}
 						{customUrl && (
 							<button
 								type="button"

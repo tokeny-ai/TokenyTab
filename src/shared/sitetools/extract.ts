@@ -7,6 +7,8 @@ export interface ExtractedItem {
 	url: string;
 	snippet?: string;
 	image?: string;
+	/** Image searches: the picture at a size worth processing (the largest srcset candidate up to 2400px wide). */
+	full?: string;
 	badge?: string;
 	meta?: string[];
 }
@@ -18,7 +20,14 @@ export interface ExtractedPage {
 	items: ExtractedItem[];
 }
 
-export function extractPage(maxChars: number, linkPattern: string | null, baseUrl?: string | null, docArg?: Document | null, cards?: SiteToolCards | null): ExtractedPage {
+export function extractPage(
+	maxChars: number,
+	linkPattern: string | null,
+	baseUrl?: string | null,
+	docArg?: Document | null,
+	cards?: SiteToolCards | null,
+	fullImages?: boolean,
+): ExtractedPage {
 	const doc = docArg ?? document;
 	const base = baseUrl ?? doc.URL;
 	const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
@@ -53,6 +62,22 @@ export function extractPage(maxChars: number, linkPattern: string | null, baseUr
 				const u = abs(c);
 				if (u && !/\.svg(\?|$)|placeholder|loading|blank\.|spacer|1x1/i.test(u)) return u;
 			}
+		}
+		return undefined;
+	};
+	const fullOf = (scope: Element | null): string | undefined => {
+		if (!fullImages || !scope) return undefined;
+		for (const img of (scope.matches("img") ? [scope] : Array.from(scope.querySelectorAll("img"))) as HTMLImageElement[]) {
+			// Width descriptors only: avatars and icons come as "1x, 2x" sets.
+			const srcset = img.getAttribute("srcset") ?? img.closest("picture")?.querySelector("source")?.getAttribute("srcset") ?? "";
+			const sizes = srcset
+				.split(/,\s+(?=\S)/)
+				.map((entry) => entry.trim().split(/\s+/))
+				.map(([url, w]) => ({ url: abs(url), w: /^\d+w$/.test(w ?? "") ? Number.parseInt(w, 10) : 0 }))
+				.filter((c): c is { url: string; w: number } => !!c.url && c.w > 0)
+				.sort((a, b) => a.w - b.w);
+			if (!sizes.length || sizes.at(-1)!.w < 200) continue;
+			return (sizes.filter((c) => c.w <= 2400).at(-1) ?? sizes[0]).url;
 		}
 		return undefined;
 	};
@@ -98,6 +123,7 @@ export function extractPage(maxChars: number, linkPattern: string | null, baseUr
 				title: title.slice(0, 160),
 				url: key,
 				image: imageOf(cards.image ? card.querySelector(cards.image) : card),
+				full: fullOf(cards.image ? card.querySelector(cards.image) : card),
 				badge: clean((badgeEl as HTMLElement | null)?.innerText || badgeEl?.textContent) || undefined,
 				meta: meta.length ? meta : undefined,
 			});
@@ -139,7 +165,7 @@ export function extractPage(maxChars: number, linkPattern: string | null, baseUr
 			if (other) break;
 			card = parent;
 		}
-		items.push({ title, url: key, snippet: snippet || undefined, image: imageOf(card) });
+		items.push({ title, url: key, snippet: snippet || undefined, image: imageOf(card), full: fullOf(card) });
 	}
 	return { title: clean(doc.title), url: base, text, items };
 }

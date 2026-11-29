@@ -82,7 +82,7 @@ export function photopeaTools(host: WebToolHost): AgentTool<any, BrowserStepDeta
 			name: "photopea_open",
 			label: "Photopea 打开",
 			description:
-				"在对话里打开一个用户能看到的 Photopea 编辑器会话（后续用 photopea_run 分步编辑，photopea_export 导出）。source：attachment = 用户最近附加的图片（默认，有附件时），url = 网络图片，blank = 新建空白画布（width/height，默认 1080×1080）。",
+				"在对话里打开一个用户能看到的 Photopea 编辑器会话（后续用 photopea_run 分步编辑，photopea_export 导出）。source：attachment = 对话里最近的一张图片（用户附件或上一步图片工具的结果，默认，有图片时），url = 网络图片，blank = 新建空白画布（width/height，默认 1080×1080）。",
 			parameters: obj({
 				source: opt(oneOf(["attachment", "url", "blank"])),
 				url: opt(str({ description: "source=url 时的图片地址" })),
@@ -95,7 +95,7 @@ export function photopeaTools(host: WebToolHost): AgentTool<any, BrowserStepDeta
 				let image: Blob | undefined;
 				if (source === "attachment") {
 					image = host.lastImage?.();
-					if (!image) throw new Error("对话里没有图片附件：请让用户附加图片，或用 source=blank 新建画布");
+					if (!image) throw new Error("对话里没有图片：请让用户附加图片，或用 source=url / source=blank");
 				} else if (source === "url") {
 					if (!p.url) throw new Error("source=url 需要 url");
 					const res = await fetch(p.url, { signal });

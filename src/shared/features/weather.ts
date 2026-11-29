@@ -1,5 +1,7 @@
-// Weather from Open-Meteo (free, no key): geocode the city, then current conditions + 7-day forecast.
+// Weather from Open-Meteo (free, no key): resolve the place (shared/features/places.ts), then current conditions +
+// 7-day forecast.
 import { kvGet, kvSet } from "../db";
+import { type Place, resolvePlace } from "./places";
 
 export interface WeatherDay {
 	date: string;
@@ -48,22 +50,21 @@ export function describeWeather(code: number): { text: string; icon: string } {
 
 const TTL = 30 * 60_000;
 
-export async function getWeather(city: string, options: { force?: boolean; signal?: AbortSignal } = {}): Promise<Weather> {
-	const key = `weather:${city}`;
+/** A place's identity in the weather cache and the city lists: its name, or its name and coordinates when known. */
+export const placeKey = (city: string | Place) => (typeof city === "string" ? city : `${city.name}@${city.lat},${city.lon}`);
+
+/** The forecast for a city name (looked up first) or a place picked from the list. */
+export async function getWeather(city: string | Place, options: { force?: boolean; signal?: AbortSignal } = {}): Promise<Weather> {
+	const key = `weather:${placeKey(city)}`;
 	if (!options.force) {
 		const cached = await kvGet<Weather>(key);
 		if (cached && Date.now() - cached.at < TTL) return cached;
 	}
-	const geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=zh`, { signal: options.signal });
-	if (!geo.ok) throw new Error(`城市查询失败 ${geo.status}`);
-	// Open-Meteo geocoding response; only `results` is read.
-	const geoData: { results?: { name: string; latitude: number; longitude: number }[] } = await geo.json();
-	const place = geoData.results?.[0];
-	if (!place) throw new Error(`找不到城市：${city}`);
+	const place = typeof city === "string" ? await resolvePlace(city, options.signal) : city;
 	const url = new URL("https://api.open-meteo.com/v1/forecast");
 	url.search = new URLSearchParams({
-		latitude: String(place.latitude),
-		longitude: String(place.longitude),
+		latitude: String(place.lat),
+		longitude: String(place.lon),
 		current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
 		daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
 		hourly: "temperature_2m,weather_code,precipitation_probability",

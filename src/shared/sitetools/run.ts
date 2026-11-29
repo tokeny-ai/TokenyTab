@@ -6,6 +6,7 @@ import { EPIC_FREE_PAGE, fetchEpicFreeGames } from "../features/games";
 import { describeWeather, getWeather } from "../features/weather";
 import { loadSettings } from "../settings";
 import { type ExtractedPage, extractPage } from "./extract";
+import { runIloveimg } from "./iloveimg";
 import type { SiteResultItem, SiteTool, SiteToolResult } from "./types";
 
 export interface PhotopeaRequest {
@@ -123,9 +124,15 @@ function httpsUrl(url: string): string | undefined {
 }
 
 function fromExtract(tool: SiteTool, page: ExtractedPage): Omit<SiteToolResult, "toolId" | "durationMs"> {
-	const items: SiteResultItem[] = page.items.slice(0, 12).map((i) => ({ ...i, image: i.image ? httpsUrl(i.image) : undefined }));
+	const picked = page.items.slice(0, 12);
+	// Covers stay small for the result grid; image searches also tell the model a full-size address to hand on to image tools.
+	const items: SiteResultItem[] = picked.map(({ full: _full, ...i }) => ({ ...i, image: i.image ? httpsUrl(i.image) : undefined }));
+	const picture = (n: number) => {
+		const src = picked[n].full ?? items[n].image;
+		return tool.display === "image" && src ? ` 图片：${httpsUrl(src)}` : "";
+	};
 	const line = (i: SiteResultItem, n: number) =>
-		`${n + 1}. ${i.title} ${i.url}${i.badge ? ` [${i.badge}]` : ""}${i.meta?.length ? ` (${i.meta.join(" · ")})` : ""}${i.snippet ? ` — ${i.snippet}` : ""}`;
+		`${n + 1}. ${i.title} ${i.url}${picture(n)}${i.badge ? ` [${i.badge}]` : ""}${i.meta?.length ? ` (${i.meta.join(" · ")})` : ""}${i.snippet ? ` — ${i.snippet}` : ""}`;
 	return {
 		url: page.url,
 		title: page.title || `${tool.site} · ${tool.action}`,
@@ -141,7 +148,7 @@ async function runPage(tool: SiteTool, url: string, signal?: AbortSignal) {
 	const res = await fetch(url, { signal, credentials: "include" });
 	if (!res.ok) throw new Error(`${tool.site} 返回 ${res.status}`);
 	const doc = parseHtml(await res.text());
-	return fromExtract(tool, extractPage(MAX_TEXT, tool.linkPattern ?? null, url, doc));
+	return fromExtract(tool, extractPage(MAX_TEXT, tool.linkPattern ?? null, url, doc, null, tool.display === "image"));
 }
 
 /** Open in a background tab with the user's cookies and full JS, extract, then close. */
@@ -179,7 +186,11 @@ async function runTab(tool: SiteTool, url: string, signal?: AbortSignal) {
 			args: [selector ?? null, 8000, !!tool.display],
 		});
 		if (!probe?.result) await sleep(800);
-		const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: extractPage, args: [MAX_TEXT, tool.linkPattern ?? null, null, null, tool.cards ?? null] });
+		const [r] = await chrome.scripting.executeScript({
+			target: { tabId },
+			func: extractPage,
+			args: [MAX_TEXT, tool.linkPattern ?? null, null, null, tool.cards ?? null, tool.display === "image"],
+		});
 		if (!r?.result) throw new Error("无法读取页面");
 		const page = r.result as ExtractedPage;
 		if (tool.login && page.text.length < 200 && /登录|login|sign in/i.test(page.text)) {
@@ -210,6 +221,23 @@ async function imageInput(arg: string | undefined, ctx: SiteToolContext): Promis
 }
 
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+
+/** Longest side sent to upload-based image sites: bigger photos upload slowly and gain nothing for these tools. */
+const UPLOAD_MAX_SIDE = 2560;
+
+/** JPEG/PNG for sites that take only those, scaled down to UPLOAD_MAX_SIDE; JPEG stays JPEG, anything else becomes PNG. */
+async function uploadable(image: Blob): Promise<Blob> {
+	const bitmap = await createImageBitmap(image);
+	const scale = Math.min(1, UPLOAD_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+	if (scale === 1 && /^image\/(jpeg|png)$/.test(image.type)) {
+		bitmap.close();
+		return image;
+	}
+	const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+	canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+	bitmap.close();
+	return image.type === "image/jpeg" ? canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 }) : canvas.convertToBlob({ type: "image/png" });
+}
 
 /** base64 of the UTF-8 bytes (btoa alone throws on non-Latin-1 text such as Chinese). */
 function utf8Base64(text: string): string {
@@ -280,6 +308,24 @@ const BUILTINS: Record<string, (tool: SiteTool, args: Record<string, string>, ct
 			items: [],
 			text: `Photopea 已执行脚本并导出 ${format.toUpperCase()}（${kb(blob.size)}），结果已展示给用户。`,
 			image: { src, alt: "Photopea 输出", download: `photopea.${format}` },
+		};
+	},
+
+	async iloveimg(tool, args, ctx) {
+		const input = await imageInput(args.image, ctx);
+		if (!input) throw new Error("没有可处理的图片：请在对话里附加图片或提供图片 URL");
+		const upload = await uploadable(input);
+		const ext = (type: string) => (type === "image/jpeg" ? "jpg" : type.replace("image/", ""));
+		const blob = await runIloveimg(tool.url!, { dataUrl: await blobToDataUrl(upload), name: `image.${ext(upload.type)}` }, ctx.signal);
+		const bitmap = await createImageBitmap(blob);
+		const size = `${bitmap.width}×${bitmap.height}`;
+		bitmap.close();
+		return {
+			url: tool.url!,
+			title: `${tool.site} · ${tool.action}`,
+			items: [],
+			text: `iLoveIMG 已完成「${tool.action}」：${size} ${ext(blob.type).toUpperCase()}（${kb(blob.size)}），结果已展示给用户。之后的图片工具不传 image 时会接着处理这张结果。`,
+			image: { src: await blobToDataUrl(blob), alt: tool.action, download: `${tool.id}.${ext(blob.type)}` },
 		};
 	},
 

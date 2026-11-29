@@ -35,11 +35,15 @@ export type CardSpec =
 	| { kind: "poem" }
 	| { kind: "moyu" }
 	| { kind: "memo" }
-	| { kind: "sites" }
+	/** 网站: the shared list, or (`list`) a 网站格子 of its own on 常用卡片, mixed in with the cards. */
+	| { kind: "sites"; list?: string }
 	| { kind: "calendar" }
 	| { kind: "countdown-days" }
 	| { kind: "world-clock" }
 	| { kind: "habits" }
+	| { kind: "calculator" }
+	| { kind: "rmb-upper" }
+	| { kind: "incense" }
 	// Snapshots: produced by tools / AI
 	| { kind: "web"; toolId: string; title: string; url: string; items: SiteResultItem[]; excerpt?: string; durationMs?: number; layout?: MediaLayout }
 	| { kind: "image"; src: string; title?: string; download?: string }
@@ -93,7 +97,8 @@ export const SHOW_CARD_DOC = `card 是以下之一（JSON）：
 - {"kind":"workspaces"}  {"kind":"tabs"}  {"kind":"notes","query":"可选"}
 - {"kind":"hot","source":"bilibili|zhihu|baidu|douyin|hn"} 热榜  {"kind":"daily-image"} 必应每日一图  {"kind":"games"} Epic 喜加一  {"kind":"poem"} 今日诗词
 - {"kind":"moyu"} 摸鱼日历（下班/周末/假期/发薪倒计时）  {"kind":"calendar"} 日历（农历、节假日与调休）  {"kind":"memo"} 便签  {"kind":"sites"} 用户收藏的一组网站链接
-- {"kind":"countdown-days"} 倒数日  {"kind":"world-clock"} 世界时钟  {"kind":"habits"} 习惯打卡`;
+- {"kind":"countdown-days"} 倒数日  {"kind":"world-clock"} 世界时钟  {"kind":"habits"} 习惯打卡
+- {"kind":"calculator"} 计算器  {"kind":"rmb-upper"} 金额大写（数字转人民币大写、中文数字）  {"kind":"incense"} 上香（给财神/考神上香，讨个好彩头）`;
 
 const SHOW_CARD_KINDS: Record<string, true> = {
 	table: true,
@@ -127,6 +132,9 @@ const SHOW_CARD_KINDS: Record<string, true> = {
 	"countdown-days": true,
 	"world-clock": true,
 	habits: true,
+	calculator: true,
+	"rmb-upper": true,
+	incense: true,
 };
 
 /** Validate a model-supplied card; throws a message the model can act on. */
@@ -212,6 +220,9 @@ export const CARD_TITLES: Partial<Record<CardKind, string>> = {
 	"countdown-days": "倒数日",
 	"world-clock": "世界时钟",
 	habits: "习惯打卡",
+	calculator: "计算器",
+	"rmb-upper": "金额大写",
+	incense: "上香",
 };
 
 /** One-line description used for the model's context and for quoting a card into the composer. */
@@ -278,6 +289,7 @@ export function describeCard(card: CardSpec): string {
 
 /** Default grid span for a card kind (columns × rows). */
 export function defaultSpan(card: CardSpec): { cw: number; ch: number } {
+	if (card.kind === "sites" && card.list) return { cw: 1, ch: 1 };
 	switch (card.kind) {
 		case "resume":
 		case "brief":
@@ -292,6 +304,9 @@ export function defaultSpan(card: CardSpec): { cw: number; ch: number } {
 		case "games":
 		case "habits":
 		case "sites":
+		case "calculator":
+		case "rmb-upper":
+		case "incense":
 			return { cw: 2, ch: 1 };
 		default:
 			return { cw: 1, ch: 1 };

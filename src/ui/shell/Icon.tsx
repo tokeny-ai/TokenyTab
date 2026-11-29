@@ -5,8 +5,10 @@ import {
 	AtSign,
 	BookOpen,
 	Bookmark,
+	Banknote,
 	Blocks,
 	Briefcase,
+	Calculator,
 	CalendarCheck,
 	CalendarDays,
 	Camera,
@@ -26,6 +28,7 @@ import {
 	ExternalLink,
 	File,
 	Feather,
+	FlameKindling,
 	Flame,
 	Folder,
 	Gamepad2,
@@ -138,6 +141,9 @@ const ICONS: Record<string, LucideIcon> = {
 	hourglass: Hourglass,
 	earth: Earth,
 	habit: CalendarCheck,
+	calculator: Calculator,
+	banknote: Banknote,
+	incense: FlameKindling,
 };
 
 export type IconName = keyof typeof ICONS;

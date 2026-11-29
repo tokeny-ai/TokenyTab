@@ -14,22 +14,58 @@
 html[data-theme="dark"] .sky-cloudy { --sky: #a4aec0; }
 html[data-theme="dark"] .sky-fog { --sky: #aab2be; }
 html[data-theme="dark"] .sky-clear.night, html[data-theme="dark"] .sky-partly.night { --sky: #9aa2f0; }
-.wx-mark { color: var(--sky); background: color-mix(in srgb, var(--sky) 15%, var(--surface)); }
-.wx-mark svg { width: 17px; height: 17px; }
-.wx-alert { color: var(--blue); }
-.wx-alert .i { vertical-align: -2px; margin-right: 4px; }
+/* on the card's own sky: line icons in its text colour, the sun stays golden (deeper on the light fog sky) */
+:is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) .sky { --sky: var(--fg); }
+:is(.w-backdrop.dark ~ .w-body, .card:has(> .w-backdrop.dark)) :is(.sky-clear, .sky-partly):not(.night) { --sky: #ffd34e; }
+:is(.w-backdrop:not(.dark) ~ .w-body, .card:has(> .w-backdrop:not(.dark))) :is(.sky-clear, .sky-partly):not(.night) { --sky: #d08a06; }
+:is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) .wx-alert { color: var(--fg); }
+:is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) :is(.wx-days, .wx-hours, .wx-row + .wx-row) { border-color: color-mix(in srgb, var(--fg) 16%, transparent); }
+.wx-alert { display: flex; align-items: center; gap: 5px; margin-top: -6px; color: var(--blue); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-alert .i { flex-shrink: 0; }
 
-/* now: the temperature is the hero; condition and today's range beside it */
+/* now: temperature and condition are the hero; 体感 / 湿度 / 风 stay a quiet line */
 .wx { display: grid; gap: 14px; min-width: 0; align-content: start; }
-.wx-now { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.wx-deg { color: var(--fg); font-size: 46px; font-weight: 300; line-height: 1; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
-.wx-cond { display: grid; gap: 3px; min-width: 0; }
-.wx-cond b { color: var(--fg); font-size: var(--fs-md); font-weight: 600; line-height: var(--lh-tight); white-space: nowrap; }
-.wx-lohi { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wx-extra { display: none; align-items: center; gap: 14px; margin-left: auto; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.wx-now { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.wx-deg { color: var(--fg); font-size: 56px; font-weight: 400; line-height: 0.95; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.wx-cond { display: grid; gap: 4px; min-width: 0; }
+.wx-cond b { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-size: var(--fs-2xl); font-weight: 650; line-height: var(--lh-tight); letter-spacing: -0.01em; white-space: nowrap; }
+.wx-cond b .sky { width: 22px; height: 22px; }
+.wx-lohi { display: flex; align-items: center; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: pre; overflow: hidden; }
+/* the city: opens the city list; dots switch between cities */
+.wx-city { display: inline-flex; align-items: center; gap: 2px; min-width: 0; margin: -2px -4px -2px -2px; padding: 2px 4px 2px 2px; border: 0; border-radius: var(--r-xs); background: none; color: inherit; font: inherit; cursor: pointer; }
+.wx-city .i { width: 12px; height: 12px; opacity: .7; transition: transform .15s; }
+.wx-city:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.wx-city:hover .i { transform: translateY(1px); opacity: 1; }
+.wx-dots { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; }
+.wx-dots button { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--fg) 30%, transparent); cursor: pointer; transition: background-color .15s, width .2s var(--ease-out); }
+.wx-dots button:hover { background: color-mix(in srgb, var(--fg) 60%, transparent); }
+.wx-dots button.on { width: 14px; border-radius: 3px; background: var(--fg); }
+
+/* city list: a sheet over the card (inside the body, so it takes the sky's palette) */
+.wx-panel { position: absolute; inset: 8px; z-index: 3; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); box-shadow: var(--shadow-md); color: var(--fg); text-shadow: none; cursor: default; animation: tt-pop .18s var(--ease-out) backwards; }
+.wx-panel-head { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding-left: 2px; font-size: var(--fs-sm); }
+.wx-panel-head .ib.sm { width: 24px; height: 24px; margin: -4px -4px -4px 0; color: var(--fg-2); }
+.wx-panel-list { display: grid; align-content: start; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.wx-panel-row { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: var(--r-sm); }
+.wx-panel-row:hover, .wx-panel-row.on { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.wx-panel-pick { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.wx-panel-pick small { margin-left: 6px; color: var(--muted); font-size: var(--fs-2xs); }
+.wx-panel-empty { padding: 8px; color: var(--muted); font-size: var(--fs-xs); }
+.wx-panel-row.on .wx-panel-pick { font-weight: 600; }
+.wx-panel-pick .i { margin-left: auto; color: var(--accent); }
+.wx-panel-tag { flex-shrink: 0; padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--fg-2); font-size: var(--fs-2xs); line-height: 18px; }
+.wx-panel-row .ib.sm { width: 26px; height: 26px; color: var(--muted); }
+.wx-panel-row .ib.sm:hover { color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.wx-panel-add { display: flex; gap: 6px; flex-shrink: 0; }
+.wx-panel-add input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface-2) 80%, transparent); color: var(--fg); font: inherit; font-size: var(--fs-sm); outline: none; }
+.wx-panel-add input::placeholder { color: var(--muted); }
+.wx-panel-add input:focus { border-color: var(--accent-line); }
+.wx-panel-add button { flex-shrink: 0; height: 32px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: var(--fg); color: var(--on-fg); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.wx-panel-add button:disabled { opacity: .45; cursor: default; }
+.wx-panel-err { flex-shrink: 0; padding: 0 4px; color: var(--red); font-size: var(--fs-xs); }
+.wx-extra { display: none; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wx-extra > span { display: inline-flex; align-items: center; gap: 4px; }
-.wx-extra .i { width: 13px; height: 13px; }
-.wx-extra b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wx-extra .i { width: 12px; height: 12px; opacity: 0.8; }
 @container card (min-width: 400px) { .wx-extra { display: flex; } }
 
 /* days / hours: equal columns, as many as fit (the rest wrap into zero-height rows and stay hidden) */
@@ -45,16 +81,19 @@ html[data-theme="dark"] .sky-clear.night, html[data-theme="dark"] .sky-partly.ni
 /* short (compact tile): now stacked on the left, days to the right of a hairline */
 .wx.short { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
 .wx.short .wx-now { display: grid; justify-items: start; gap: 4px; }
-.wx.short .wx-deg { font-size: 36px; }
+.wx.short .wx-deg { font-size: 42px; }
 .wx.short .wx-cond { display: flex; align-items: baseline; gap: 6px; }
-.wx.short .wx-cond b { font-size: var(--fs-sm); }
+.wx.short .wx-cond b { font-size: var(--fs-lg); }
+.wx.short .wx-cond b .sky { width: 18px; height: 18px; }
+.wx.short .wx-alert { display: none; }
 .wx.short .wx-extra { display: none; }
 .wx.short .wx-days { --col: 40px; padding: 0 0 0 14px; border-top: 0; border-left: 1px solid var(--border); }
 .wx.short .wx-day { gap: 4px; }
 .wx.short .wx-day .sky { width: 17px; height: 17px; }
 
 /* roomy (tall tiles, 放大, chat): 7-day list with a shared temperature scale */
-.wx.roomy .wx-deg { font-size: 56px; }
+.wx.roomy .wx-deg { font-size: 68px; }
+.wx.roomy .wx-extra { flex-direction: row; gap: 14px; }
 .wx-week { display: grid; }
 .wx-row { display: grid; grid-template-columns: 3em 20px 2.6em 2.4em minmax(40px, 1fr) 2.4em; align-items: center; gap: 12px; min-height: 38px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .wx-row + .wx-row { border-top: 1px solid var(--border); }

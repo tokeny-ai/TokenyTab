@@ -7,6 +7,7 @@ import { CanvasContext } from "../cards/context";
 import { ChatView } from "../chat/ChatView";
 import { Composer } from "../chat/Composer";
 import { ConversationList } from "../chat/ConversationList";
+import { WeatherSky } from "../components/WeatherScene";
 import { useFocusState, useStoreQuery } from "../hooks";
 import { NavPage } from "../nav/NavPage";
 import { AddToolModal } from "../overlays/AddToolModal";
@@ -521,6 +522,7 @@ export function NewTab() {
 
 	return (
 		<CanvasContext.Provider value={boardCanvas}>
+			{appearance.wallpaper === "weather" && !appearance.dailyWallpaper && <WeatherSky />}
 			<div className={`nt-shell${focusScreenOpen ? " focus-hidden" : ""}`} aria-hidden={focusScreenOpen}>
 				<div className="nt-main">
 					<Topbar

@@ -20,11 +20,11 @@ export interface MenuAction {
 	run: () => void;
 }
 
-/** A row of mutually exclusive options (card sizes). */
+/** A row of mutually exclusive options (card sizes); with `swatch` colours they render as colour dots that wrap. */
 export interface MenuChoices {
 	label: string;
 	icon?: ReactNode;
-	choices: { label: string; on?: boolean; run: () => void }[];
+	choices: { label: string; on?: boolean; run: () => void; swatch?: string }[];
 }
 
 export type MenuEntry = MenuAction | MenuChoices;
@@ -209,15 +209,28 @@ function Menu({ x, y, sections, onClose }: { x: number; y: number; sections: Men
 					{section.title && <div className="ctx-title ellipsis">{section.title}</div>}
 					{section.items.map((item, ii) =>
 						isChoices(item) ? (
-							<div key={ii} className="ctx-choices">
+							<div key={ii} className={`ctx-choices${item.choices.some((c) => c.swatch) ? " swatches" : ""}`}>
 								<span className="ctx-ico">{item.icon}</span>
 								<span className="ctx-label">{item.label}</span>
 								<span className="ctx-chips">
-									{item.choices.map((c) => (
-										<button key={c.label} type="button" className={c.on ? "on" : undefined} aria-pressed={!!c.on} onClick={() => run(c.run)}>
-											{c.label}
-										</button>
-									))}
+									{item.choices.map((c) =>
+										c.swatch ? (
+											<button
+												key={c.label}
+												type="button"
+												className={`ctx-swatch${c.on ? " on" : ""}`}
+												title={c.label}
+												aria-label={c.label}
+												aria-pressed={!!c.on}
+												style={{ background: c.swatch }}
+												onClick={() => run(c.run)}
+											/>
+										) : (
+											<button key={c.label} type="button" className={c.on ? "on" : undefined} aria-pressed={!!c.on} onClick={() => run(c.run)}>
+												{c.label}
+											</button>
+										),
+									)}
 								</span>
 							</div>
 						) : (

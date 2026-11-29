@@ -33,6 +33,15 @@ const FEATURED: { id: string; title: string; tagline: string; icon: string; bran
 		steps: ["载入图片", "脚本修图", "导出回对话"],
 	},
 	{
+		id: "iloveimg-remove-bg",
+		title: "iLoveIMG 抠图",
+		tagline: "免登录 AI 去背景，原图尺寸无水印",
+		icon: "iL",
+		brand: "#4d90fe",
+		ask: "在网上找一张小狗图片，把背景去掉",
+		steps: ["找图或用附件", "上传 iLoveIMG 抠图", "透明 PNG 回对话"],
+	},
+	{
 		id: "steam-search",
 		title: "Steam 游戏助手",
 		tagline: "查价格、判史低、看愿望单折扣",

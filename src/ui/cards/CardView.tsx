@@ -19,6 +19,7 @@ import {
 	WebCard,
 } from "./snapshot";
 import { TabPlanCard } from "./tabplan";
+import { AmountCard, CalculatorCard, IncenseCard } from "./tools";
 import { CalendarCard, CountdownDaysCard, HabitsCard, MemoCard, WorldClockCard } from "./planner";
 import { ChartCard, EntityCard, MediaCard, ProsConsCard, TimelineCard } from "./rich";
 import { SitesCard } from "./sites";
@@ -95,7 +96,7 @@ function CardBody({ card }: { card: CardSpec }) {
 		case "memo":
 			return <MemoCard />;
 		case "sites":
-			return <SitesCard />;
+			return <SitesCard list={card.list} />;
 		case "calendar":
 			return <CalendarCard />;
 		case "countdown-days":
@@ -104,15 +105,22 @@ function CardBody({ card }: { card: CardSpec }) {
 			return <WorldClockCard />;
 		case "habits":
 			return <HabitsCard />;
+		case "calculator":
+			return <CalculatorCard />;
+		case "rmb-upper":
+			return <AmountCard />;
+		case "incense":
+			return <IncenseCard />;
 	}
 }
 
 /**
  * Render any CardSpec. "tile": the `.w-head`/`.w-body`/`.w-foot` content of a board tile (BoardGrid supplies
- * the `.w` box and `tileActions`). "chat": a complete `.card` with quote and pin-to-home actions.
+ * the `.w` box, `tileActions`, and `tinted` when the user coloured the tile). "chat": a complete `.card` with quote and
+ * pin-to-home actions.
  */
-export function CardView({ card, variant, tileActions }: { card: CardSpec; variant: CardVariant; tileActions?: ReactNode }) {
-	const host = useMemo(() => ({ card, variant, tileActions }), [card, variant, tileActions]);
+export function CardView({ card, variant, tileActions, tinted }: { card: CardSpec; variant: CardVariant; tileActions?: ReactNode; tinted?: boolean }) {
+	const host = useMemo(() => ({ card, variant, tileActions, tinted }), [card, variant, tileActions, tinted]);
 	return (
 		<CardHost.Provider value={host}>
 			<CardBody card={card} />

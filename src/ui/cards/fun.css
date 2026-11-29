@@ -138,7 +138,8 @@
 .moyu-bar { display: block; height: 6px; margin-top: 6px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
 .moyu-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--orange), color-mix(in srgb, var(--orange) 55%, var(--yellow))); transition: width 1s linear; }
 .moyu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: auto; }
-.moyu-stat { display: grid; gap: 1px; min-width: 0; padding: 7px 9px; border-radius: var(--r-md); background: var(--surface-2); }
+.moyu-stat { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 7px 9px; border-radius: var(--r-md); background: var(--surface-2); text-align: center; }
+.moyu-stat > * { max-width: 100%; }
 .moyu-stat b { font-size: var(--fs-sm); font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 @container card (min-width: 520px) {
 	.moyu { flex-direction: row; align-items: center; gap: 20px; }
@@ -176,6 +177,10 @@
 @container card (min-width: 720px) {
 	.sites-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px 8px; }
 }
+/* on a board tile the grid fits the tile (sites.tsx sets columns and row height): icons centred in equal slots */
+.w-body.sites-body { padding-inline: 10px; }
+.sites-grid.fit { gap: 0 2px; align-content: start; }
+.sites-grid.fit .site { align-content: center; padding: 4px 2px; }
 
 /* ── 放大 (.w-zoom): the zoomed tile sizes to its content, so drop the height containers and let the body
    scroll instead of the inner lists ── */

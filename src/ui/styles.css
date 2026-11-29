@@ -306,6 +306,12 @@ html[data-motion="reduced"] .omni::before, html[data-motion="reduced"] .omni-glo
 .grid-guides span { border-radius: var(--r-xl); border: 1px dashed color-mix(in srgb, var(--accent) 22%, transparent); background: color-mix(in srgb, var(--accent) 2.5%, transparent); }
 .wgrid.editing .grid-guides { display: grid; }
 .w-head { position: relative; display: flex; align-items: center; gap: 10px; padding: 16px 16px 10px; cursor: grab; user-select: none; }
+/* bare tiles (CardFrame `bare`: 天气, 网站格子): no header row; the action bar floats over the content, the tile drags anywhere */
+.w-head.bare { position: absolute; inset: 0 0 auto; height: 0; padding: 0; z-index: 2; }
+.w-head.bare + .w-body { padding-top: 16px; cursor: grab; }
+.w-zoom .w-head.bare { position: relative; height: auto; justify-content: flex-end; padding: 14px 18px 0; }
+.w-zoom .w-head.bare + .w-body { padding-top: 0; cursor: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .w-icon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
 .w-title { font-weight: 600; font-size: var(--fs-md); line-height: var(--lh-tight); }
 .w-sub { font-size: var(--fs-xs); color: var(--muted); line-height: var(--lh-tight); margin-top: 1px; }

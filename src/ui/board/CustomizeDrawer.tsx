@@ -45,6 +45,8 @@ const LIBRARY: { group: string; entries: LibraryEntry[] }[] = [
 			{ card: { kind: "countdown-days" }, icon: "hourglass", tone: "pink", title: "倒数日", note: "考试、旅行、纪念日还有几天" },
 			{ card: { kind: "world-clock" }, icon: "earth", tone: "blue", title: "世界时钟", note: "多个城市的时间与昼夜" },
 			{ card: { kind: "habits" }, icon: "habit", tone: "green", title: "习惯打卡", note: "每周打卡与连续天数" },
+			{ card: { kind: "calculator" }, icon: "calculator", tone: "slate", title: "计算器", note: "支持括号与键盘输入，保留最近算式" },
+			{ card: { kind: "rmb-upper" }, icon: "banknote", tone: "red", title: "金额大写", note: "数字转人民币大写、中文数字" },
 		],
 	},
 	{
@@ -55,6 +57,7 @@ const LIBRARY: { group: string; entries: LibraryEntry[] }[] = [
 			{ card: { kind: "daily-image" }, icon: "image", tone: "blue", title: "每日一图", note: "必应每日壁纸" },
 			{ card: { kind: "games" }, icon: "gamepad", tone: "violet", title: "喜加一", note: "Epic 每周免费游戏" },
 			{ card: { kind: "poem" }, icon: "feather", tone: "teal", title: "今日诗词", note: "每天一句诗词或一言" },
+			{ card: { kind: "incense" }, icon: "incense", tone: "red", title: "上香", note: "给财神、考神上一炷香，讨个好彩头" },
 		],
 	},
 ];

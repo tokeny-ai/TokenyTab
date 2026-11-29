@@ -279,3 +279,16 @@ input.mini-input.flush { margin: 0; width: 100%; }
 .w-body .md pre, .card-body .md pre { background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; overflow: auto; }
 .w-body .md pre code, .card-body .md pre code { background: none; padding: 0; }
 .w-body .md blockquote, .card-body .md blockquote { margin: 0 0 8px; padding-left: 12px; border-left: 3px solid var(--border-2); color: var(--fg-2); }
+
+/* live backdrop (CardFrame `backdrop`: the 天气 card's sky) painted under the card's content; the content carries the
+   backdrop's text palette inline */
+.w:has(> .w-backdrop), .card:has(> .w-backdrop) { isolation: isolate; }
+/* the sky runs to the card's edge: no border and no inset edge highlight, only the lift (on every card style, so :root
+   outranks html[data-card] .w) */
+:root :is(.w, .card):has(> .w-backdrop) { border-width: 0; box-shadow: var(--elev-1); }
+:root .w:has(> .w-backdrop):hover { box-shadow: var(--elev-2); }
+.card:has(> .w-backdrop) { position: relative; overflow: hidden; }
+.w-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.w-backdrop ~ :is(.w-head, .w-body, .w-foot), .card:has(> .w-backdrop) { color: var(--fg); }
+.w-backdrop.dark ~ .w-body, .card:has(> .w-backdrop.dark) .card-body { text-shadow: 0 1px 2px rgb(0 0 0 / 16%); }
+html[data-card="glass"] .w:has(> .w-backdrop) .w-head .acts { background: color-mix(in srgb, var(--surface) 88%, transparent); }
