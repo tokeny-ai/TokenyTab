@@ -80,6 +80,27 @@ export function onSettingsChange(fn: (s: Settings) => void): () => void {
 	return () => chrome.storage.onChanged.removeListener(listener);
 }
 
+/** Set on first install: the new tab shows the setup guide (browser permissions, a model) until it is finished or closed. */
+const ONBOARDING_KEY = "onboarding";
+
+export async function startOnboarding(): Promise<void> {
+	await chrome.storage.local.set({ [ONBOARDING_KEY]: true });
+}
+
+export async function finishOnboarding(): Promise<void> {
+	await chrome.storage.local.remove(ONBOARDING_KEY);
+}
+
+/** Calls `fn` with whether the setup guide is pending now and whenever that changes (finished in another tab). */
+export function watchOnboarding(fn: (pending: boolean) => void): () => void {
+	void chrome.storage.local.get(ONBOARDING_KEY).then((v) => fn(v[ONBOARDING_KEY] === true));
+	const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+		if (area === "local" && changes[ONBOARDING_KEY]) fn(changes[ONBOARDING_KEY].newValue === true);
+	};
+	chrome.storage.onChanged.addListener(listener);
+	return () => chrome.storage.onChanged.removeListener(listener);
+}
+
 const IDLE_FOCUS: FocusState = { active: false, goal: "", startedAt: 0, endsAt: 0, interruptions: 0, visits: {} };
 
 export async function loadFocus(): Promise<FocusState> {

@@ -1,8 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { OptionalPermission } from "../shared/browser";
 import { kvGet, kvSet, type StoreName, watchStores } from "../shared/db";
 import { type FolderStatus, getFolderStatus } from "../shared/features/localfiles";
 import { DEFAULT_SETTINGS, loadFocus, loadSettings, onFocusChange, onSettingsChange, type Settings } from "../shared/settings";
 import type { FocusState } from "../shared/types";
+
+/** Whether an optional permission is granted; follows grants and revocations made anywhere (settings, the setup guide, a card). */
+export function usePermission(permission: OptionalPermission | "topSites"): boolean | undefined {
+	const [granted, setGranted] = useState<boolean>();
+	useEffect(() => {
+		const check = () => void chrome.permissions.contains({ permissions: [permission] }).then(setGranted);
+		check();
+		chrome.permissions.onAdded.addListener(check);
+		chrome.permissions.onRemoved.addListener(check);
+		return () => {
+			chrome.permissions.onAdded.removeListener(check);
+			chrome.permissions.onRemoved.removeListener(check);
+		};
+	}, [permission]);
+	return granted;
+}
 
 /** The connected local folder and its access; refreshed when it changes and when the page regains focus. */
 export function useLocalFolder(): FolderStatus | undefined {

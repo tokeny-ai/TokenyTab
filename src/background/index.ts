@@ -3,7 +3,7 @@
 import { hostOf, readTab } from "../shared/browser";
 import { get } from "../shared/db";
 import { createNote, finishFocus } from "../shared/records";
-import { loadFocus, loadSettings, type SettingsRequest, saveFocus, today } from "../shared/settings";
+import { loadFocus, loadSettings, type SettingsRequest, saveFocus, startOnboarding, today } from "../shared/settings";
 import type { WorkerJob, WorkerMessage } from "../shared/types";
 import { installImageRefererRules } from "../shared/imageReferers";
 
@@ -12,7 +12,7 @@ const MENU_SAVE_PAGE = "tokeny-save-page";
 const MENU_ASK = "tokeny-ask";
 const NUDGE_INTERVAL = 5 * 60_000;
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
 	chrome.contextMenus.removeAll(() => {
 		chrome.contextMenus.create({ id: MENU_SAVE_SELECTION, title: "保存选中内容到 TokenyTab", contexts: ["selection"] });
 		chrome.contextMenus.create({ id: MENU_ASK, title: "问 TokenyTab：「%s」", contexts: ["selection"] });
@@ -26,6 +26,8 @@ chrome.runtime.onInstalled.addListener(() => {
 	// Leftovers of the removed Tokeny desktop connection: its keepalive alarm and the toolbar badge it set.
 	void chrome.alarms.clear("desktop-keepalive");
 	void chrome.action.setBadgeText({ text: "" });
+	// First install: open a new tab, where the setup guide (browser permissions, a model) is waiting.
+	if (reason === chrome.runtime.OnInstalledReason.INSTALL) void startOnboarding().then(() => chrome.tabs.create({}));
 });
 
 // Dynamic rules persist, but re-applying on every worker start keeps them in sync after updates and reloads.

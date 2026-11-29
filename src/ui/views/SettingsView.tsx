@@ -5,7 +5,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import { pingModel } from "../../shared/ai/complete";
 import { apiKeyFor, CUSTOM_PROVIDER, listModels, listProviders } from "../../shared/ai/models";
 import { PROVIDER_ORDER, providerMeta } from "../../shared/ai/providerMeta";
-import { hasPermission, type OptionalPermission, requestPermission } from "../../shared/browser";
+import { type OptionalPermission, requestPermission } from "../../shared/browser";
 import { newId, put, remove } from "../../shared/db";
 import { type FolderStatus, getFolderStatus, grantFolderAccess, pickFolder } from "../../shared/features/localfiles";
 import { listSkills } from "../../shared/features/skills";
@@ -13,7 +13,7 @@ import { isSearchTemplate, SEARCH_ENGINES, type SearchEngineId } from "../../sha
 import { type Settings, saveSettings, type ThinkingLevel } from "../../shared/settings";
 import type { Skill } from "../../shared/types";
 import { Status } from "../cards/CardFrame";
-import { useAsyncAction, useSettings, useStoreQuery } from "../hooks";
+import { useAsyncAction, usePermission, useSettings, useStoreQuery } from "../hooks";
 import { ToolIcon } from "../overlays/ToolIcon";
 import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
@@ -31,13 +31,13 @@ const THINKING: { value: ThinkingLevel; label: string }[] = [
 
 const SAVE_DELAY_MS = 400;
 
-const isConfigured = (s: Settings, provider: string) => (provider === CUSTOM_PROVIDER ? !!s.custom.modelId && !!s.custom.baseUrl : !!apiKeyFor(s, provider));
+export const isConfigured = (s: Settings, provider: string) => (provider === CUSTOM_PROVIDER ? !!s.custom.modelId && !!s.custom.baseUrl : !!apiKeyFor(s, provider));
 
 const ctx = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : `${Math.round(n / 1000)}K`);
 
 // ── building blocks ─────────────────────────────────────────────────
 
-function ProviderIcon({ id, size = 20 }: { id: string; size?: number }) {
+export function ProviderIcon({ id, size = 20 }: { id: string; size?: number }) {
 	const meta = providerMeta(id);
 	const style = { "--pi": `${size}px` } as CSSProperties;
 	if (meta.icon)
@@ -100,7 +100,7 @@ function PageHead({ icon, title, hint, actions }: { icon: ReactNode; title: stri
 	);
 }
 
-function SecretInput({ value, placeholder, onChange }: { value: string; placeholder?: string; onChange: (v: string) => void }) {
+export function SecretInput({ value, placeholder, onChange }: { value: string; placeholder?: string; onChange: (v: string) => void }) {
 	const [shown, setShown] = useState(false);
 	return (
 		<div className="st-secret">
@@ -451,8 +451,7 @@ function Focus({ draft, set }: { draft: Settings; set: Patch }) {
 }
 
 function PermissionRow({ permission, label, hint }: { permission: OptionalPermission; label: string; hint: string }) {
-	const [granted, setGranted] = useState<boolean>();
-	useEffect(() => void hasPermission(permission).then(setGranted), [permission]);
+	const granted = usePermission(permission);
 	return (
 		<Row label={label} hint={hint}>
 			<button
@@ -462,12 +461,7 @@ function PermissionRow({ permission, label, hint }: { permission: OptionalPermis
 				aria-label={label}
 				className={`switch${granted ? " on" : ""}`}
 				disabled={granted === undefined}
-				onClick={async () => {
-					if (granted) {
-						await chrome.permissions.remove({ permissions: [permission] });
-						setGranted(false);
-					} else setGranted(await requestPermission(permission));
-				}}
+				onClick={() => void (granted ? chrome.permissions.remove({ permissions: [permission] }) : requestPermission(permission))}
 			/>
 		</Row>
 	);

@@ -1,7 +1,7 @@
 // Live cards: always render the current local state, wherever they appear (board tile or conversation).
 import { ArrowDown, ArrowUp, Briefcase, Check, ExternalLink, Play, RotateCcw, RotateCw, Sparkles, Trash2, Wand, X } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
-import { closeTabs, hasPermission, hostOf, listTabs, requestPermission, type TabInfo, toSavedTab } from "../../shared/browser";
+import { closeTabs, hostOf, listTabs, requestPermission, type TabInfo, toSavedTab } from "../../shared/browser";
 import { get, getAll, latest, put, remove } from "../../shared/db";
 import { buildBrief } from "../../shared/features/brief";
 import { reviewFocusSession, startFocus } from "../../shared/features/focus";
@@ -13,7 +13,7 @@ import { finishFocus } from "../../shared/records";
 import { today } from "../../shared/settings";
 import type { Brief, FocusSession, Note, Task, Workspace } from "../../shared/types";
 import { Markdown } from "../components/Markdown";
-import { useAsyncAction, useFocusState, useStoreQuery } from "../hooks";
+import { useAsyncAction, useFocusState, usePermission, useStoreQuery } from "../hooks";
 import { CardFrame, CardHost, Empty, IconButton, Skeleton, Status } from "./CardFrame";
 import { useCanvas } from "./context";
 import { Favicon, useClipped, useLinkTarget } from "./parts";
@@ -48,16 +48,14 @@ function pagePath(url: string): string {
 export function ResumeCard() {
 	const [sites, setSites] = useState<ResumeSite[]>();
 	const action = useAsyncAction();
-	const [historyGranted, setHistoryGranted] = useState<boolean>();
+	const historyGranted = usePermission("history");
 	const refresh = () => action.run(async () => setSites(await suggestResume()));
 	const target = useLinkTarget();
 
+	// Also when 浏览历史 is granted later: from this card, settings or the setup guide.
 	useEffect(() => {
-		void hasPermission("history").then((granted) => {
-			setHistoryGranted(granted);
-			if (granted) void refresh();
-		});
-	}, []);
+		if (historyGranted) void refresh();
+	}, [historyGranted]);
 
 	return (
 		<CardFrame
@@ -72,15 +70,7 @@ export function ResumeCard() {
 			{historyGranted === false && (
 				<Empty>
 					开启「浏览历史」后，会根据你的浏览习惯推荐接着打开的网站。
-					<button
-						type="button"
-						className="btn sm empty-cta"
-						onClick={async () => {
-							if (!(await requestPermission("history"))) return;
-							setHistoryGranted(true);
-							void refresh();
-						}}
-					>
+					<button type="button" className="btn sm empty-cta" onClick={() => void requestPermission("history")}>
 						开启浏览历史
 					</button>
 				</Empty>

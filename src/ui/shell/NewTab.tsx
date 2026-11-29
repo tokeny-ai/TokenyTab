@@ -14,6 +14,7 @@ import { AddToolModal } from "../overlays/AddToolModal";
 import { AppearanceDrawer } from "../overlays/AppearanceDrawer";
 import { FocusPopover } from "../overlays/FocusPopover";
 import { FocusScreen, formatFocusClock } from "../overlays/FocusScreen";
+import { Onboarding } from "../overlays/Onboarding";
 import { TabsPopover } from "../overlays/TabsPopover";
 import { ToolsSheet } from "../overlays/ToolsSheet";
 import { PanelSheet } from "../views/PanelSheet";
@@ -566,6 +567,7 @@ export function NewTab() {
 			{!focusScreenOpen && view === "addtool" && <AddToolModal />}
 			{!focusScreenOpen && (view === "models" || view === "settings" || view === "knowledge" || view === "workspaces") && <PanelSheet view={view} />}
 			<FocusScreen focus={focus} open={focusScreenOpen} onBack={() => setFocusBypassed(true)} />
+			{!focusScreenOpen && <Onboarding />}
 			<ContextMenuHost fallback={pageMenu} />
 		</CanvasContext.Provider>
 	);
