@@ -330,7 +330,8 @@ export const BUILTIN_TOOLS: SiteTool[] = [
 		example: "找 3 张适合做壁纸的雪山图",
 		mode: "tab",
 		url: "https://unsplash.com/s/photos/{query}",
-		linkPattern: "unsplash\\.com/photos/",
+		// Photo pages only: each photo also has a /photos/<id>/download link (the download arrow), which is not a result.
+		linkPattern: "unsplash\\.com/photos/(?![^/?#]+/download)",
 		display: "image",
 		free: true,
 		defaultOn: true,
