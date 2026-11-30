@@ -33,19 +33,21 @@ const PROVIDER_FACTORIES = [
 ];
 
 function customModel(c: CustomEndpoint): Model<"openai-completions"> {
+	const vision = c.vision !== false;
+	const reasoning = !!c.reasoning;
 	return {
 		id: c.modelId,
 		name: `${c.modelId} (自定义)`,
 		api: "openai-completions",
 		provider: CUSTOM_PROVIDER,
 		baseUrl: c.baseUrl,
-		reasoning: false,
-		input: ["text"],
+		reasoning,
+		input: vision ? ["text", "image"] : ["text"],
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow: c.contextWindow,
 		maxTokens: 8192,
-		// Ollama / vLLM / LM Studio style servers.
-		compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, supportsStore: false },
+		// Ollama / vLLM / LM Studio / relay servers.
+		compat: { supportsDeveloperRole: false, supportsReasoningEffort: reasoning, supportsStore: false },
 	};
 }
 
@@ -110,6 +112,24 @@ export function resolveModel(settings: Settings): Model<Api> {
 	const model = all.find((m) => m.id === settings.modelId) ?? all[0];
 	if (!model) throw new AiNotConfiguredError(`找不到模型：${settings.provider}/${settings.modelId}，请在「模型」中选择默认模型。`);
 	return model;
+}
+
+/**
+ * Resolve the optional lightweight fast model for background utility tasks (titles, brief ranking,
+ * tab grouping, history search, context compaction). Cleanly falls back to the default chat model.
+ */
+export function resolveFastModel(settings: Settings): Model<Api> {
+	const provider = settings.fastProvider?.trim();
+	if (provider) {
+		const hasCreds = provider === CUSTOM_PROVIDER ? !!settings.custom.modelId && !!settings.custom.baseUrl : !!apiKeyFor(settings, provider);
+		if (hasCreds) {
+			const all = listModels(settings, provider);
+			const wanted = provider === CUSTOM_PROVIDER ? settings.custom.modelId : settings.fastModelId;
+			const match = all.find((m) => m.id === wanted) ?? all[0];
+			if (match) return match;
+		}
+	}
+	return resolveModel(settings);
 }
 
 export function apiKeyFor(settings: Settings, provider: string): string | undefined {

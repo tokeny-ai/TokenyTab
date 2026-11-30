@@ -43,3 +43,21 @@ export async function listSkills(): Promise<Skill[]> {
 export function skillPrompt(skill: Pick<Skill, "name" | "instruction">, args: string): string {
 	return `【技能：${skill.name}】\n${skill.instruction}${args ? `\n\n输入：\n${args}` : ""}`;
 }
+
+/** Compact skill directory injected into the system prompt so natural language also triggers user skills. */
+export function formatSkillsForPrompt(skills: Skill[], maxChars = 1800): string {
+	if (!skills.length) return "";
+	const lines: string[] = [];
+	let chars = 0;
+	for (const s of skills) {
+		const instr = s.instruction.replace(/\s+/g, " ").trim().slice(0, 140);
+		const line = `- /${s.name}（${s.description}）：${instr}`;
+		if (chars + line.length > maxChars) {
+			lines.push(`- （其余 ${skills.length - lines.length} 个技能可通过「/技能名」调用）`);
+			break;
+		}
+		lines.push(line);
+		chars += line.length + 1;
+	}
+	return `用户已配置的技能（用户既可以用「/技能名」调用，也可以用自然语言提出同类需求，匹配时直接按对应技能流程执行）：\n${lines.join("\n")}`;
+}

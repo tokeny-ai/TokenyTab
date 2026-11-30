@@ -51,6 +51,7 @@ export async function buildBrief(options: { force?: boolean; signal?: AbortSigna
 	if (items.length === 0) return undefined;
 	const r = await completeJSON<{ overview: string; picks: { index: number; reason: string }[] }>({
 		signal: options.signal,
+		tier: "fast",
 		system: `你是用户的私人编辑。用户关注：${settings.interests}。从候选资讯中挑出最值得读的 5 条，并说明对用户的价值。`,
 		prompt: `候选：\n${items.map((i, n) => `${n}\t[${i.source}] ${i.title}\t${i.summary ?? ""}`).join("\n")}\n\n返回 {"overview":"一句话总览今天的动态","picks":[{"index":0,"reason":"≤40字推荐理由"}]}`,
 	});

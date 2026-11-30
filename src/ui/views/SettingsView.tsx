@@ -9,6 +9,7 @@ import { PROVIDER_ORDER, providerMeta } from "../../shared/ai/providerMeta";
 import { type OptionalPermission, requestPermission } from "../../shared/browser";
 import { newId, put, remove } from "../../shared/db";
 import { type FolderStatus, getFolderStatus, grantFolderAccess, pickFolder } from "../../shared/features/localfiles";
+import { clearMemories, deleteMemoryById, listMemories, MEMORY_CATEGORY_LABELS, type MemoryCategory, type MemoryItem, saveMemory } from "../../shared/features/memory";
 import { listSkills } from "../../shared/features/skills";
 import { isSearchTemplate, SEARCH_ENGINES, type SearchEngineId } from "../../shared/search";
 import { type Settings, saveSettings, type ThinkingLevel } from "../../shared/settings";
@@ -149,10 +150,11 @@ function TestButton({ draft, provider, modelId }: { draft: Settings; provider: s
 function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: (provider: string) => void }) {
 	const providers = providerList(draft).filter((p) => isConfigured(draft, p.id));
 	const value = `${draft.provider}::${draft.provider === CUSTOM_PROVIDER ? draft.custom.modelId : draft.modelId}`;
+	const fastValue = draft.fastProvider ? `${draft.fastProvider}::${draft.fastProvider === CUSTOM_PROVIDER ? draft.custom.modelId : draft.fastModelId}` : "";
 	return (
 		<>
 			<PageHead icon={<span className="st-page-ico"><Icon name="sliders" /></span>} title="全局设置" hint="选择对话默认使用的模型。渠道在左侧配置，填写 API Key 后它的模型才会出现在这里。" />
-			<Section title="默认模型" hint="新标签页、侧边栏和后台任务（简报、笔记整理、复盘）都使用这个模型；输入框里也可以临时切换。">
+			<Section title="默认模型" hint="对话默认使用这个模型；输入框里也可以临时切换。后台轻量任务可单独指定快模型以提速省费。">
 				{providers.length === 0 ? (
 					<div className="st-empty">
 						<Icon name="sparkles" />
@@ -162,27 +164,55 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 						</button>
 					</div>
 				) : (
-					<Row label="对话模型" hint="渠道 / 模型">
-						<select
-							className="inp"
-							value={value}
-							onChange={(e) => {
-								const [provider, ...rest] = e.target.value.split("::");
-								const modelId = rest.join("::");
-								set(provider === CUSTOM_PROVIDER ? { provider } : { provider, modelId });
-							}}
-						>
-							{providers.map((p) => (
-								<optgroup key={p.id} label={providerMeta(p.id, p.name).name}>
-									{listModels(draft, p.id).map((m) => (
-										<option key={m.id} value={`${p.id}::${m.id}`}>
-											{m.name}
-										</option>
-									))}
-								</optgroup>
-							))}
-						</select>
-					</Row>
+					<>
+						<Row label="对话模型" hint="渠道 / 模型">
+							<select
+								className="inp"
+								value={value}
+								onChange={(e) => {
+									const [provider, ...rest] = e.target.value.split("::");
+									const modelId = rest.join("::");
+									set(provider === CUSTOM_PROVIDER ? { provider } : { provider, modelId });
+								}}
+							>
+								{providers.map((p) => (
+									<optgroup key={p.id} label={providerMeta(p.id, p.name).name}>
+										{listModels(draft, p.id).map((m) => (
+											<option key={m.id} value={`${p.id}::${m.id}`}>
+												{m.name}
+											</option>
+										))}
+									</optgroup>
+								))}
+							</select>
+						</Row>
+						<Row label="轻量快模型" hint="起标题、简报、历史检索、标签分组与长对话压缩（可选）">
+							<select
+								className="inp"
+								value={fastValue}
+								onChange={(e) => {
+									if (!e.target.value) {
+										set({ fastProvider: "", fastModelId: "" });
+										return;
+									}
+									const [fastProvider, ...rest] = e.target.value.split("::");
+									const fastModelId = fastProvider === CUSTOM_PROVIDER ? "" : rest.join("::");
+									set({ fastProvider, fastModelId });
+								}}
+							>
+								<option value="">跟随默认模型</option>
+								{providers.map((p) => (
+									<optgroup key={p.id} label={providerMeta(p.id, p.name).name}>
+										{listModels(draft, p.id).map((m) => (
+											<option key={m.id} value={`${p.id}::${m.id}`}>
+												{m.name}
+											</option>
+										))}
+									</optgroup>
+								))}
+							</select>
+						</Row>
+					</>
 				)}
 				{providers.length > 0 && (
 					<Row label="连接测试" hint="用默认模型发一句话">
@@ -295,6 +325,26 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 					<Row label="API Key" hint="本地模型可留空">
 						<SecretInput value={draft.custom.apiKey} placeholder="sk-…" onChange={(apiKey) => set({ custom: { ...draft.custom, apiKey } })} />
 					</Row>
+					<Row label="视觉能力（图片输入）" hint="中转站多模态模型或本地 VL 模型开启，用于看网页截图与修图">
+						<div className="choice">
+							<button type="button" className={draft.custom.vision !== false ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, vision: true } })}>
+								支持
+							</button>
+							<button type="button" className={draft.custom.vision === false ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, vision: false } })}>
+								纯文本
+							</button>
+						</div>
+					</Row>
+					<Row label="推理能力（思考模式）" hint="支持 reasoning_effort 的思考模型可开启">
+						<div className="choice">
+							<button type="button" className={draft.custom.reasoning ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, reasoning: true } })}>
+								支持
+							</button>
+							<button type="button" className={!draft.custom.reasoning ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, reasoning: false } })}>
+								不支持
+							</button>
+						</div>
+					</Row>
 					<Row label="连接测试">
 						<TestButton draft={draft} provider={id} modelId={draft.custom.modelId} />
 					</Row>
@@ -360,10 +410,97 @@ const lines = (value: string) =>
 		.map((s) => s.trim())
 		.filter(Boolean);
 
+function MemorySection() {
+	const [items, setItems] = useState<MemoryItem[]>([]);
+	const [draftText, setDraftText] = useState("");
+	const [category, setCategory] = useState<MemoryCategory>("preference");
+	const reload = () => void listMemories().then(setItems);
+	useEffect(() => {
+		reload();
+	}, []);
+	const onAdd = async () => {
+		const trimmed = draftText.trim();
+		if (!trimmed) return;
+		await saveMemory(trimmed, category);
+		setDraftText("");
+		reload();
+	};
+	return (
+		<Section
+			title="AI 长期记忆"
+			hint="跨会话记住你的偏好、习惯与背景信息（对话里说「记住…」也会自动存到这里）。你可以随时查看、添加或删除。"
+			actions={
+				items.length > 0 ? (
+					<button
+						type="button"
+						className="btn ghost sm"
+						onClick={async () => {
+							await clearMemories();
+							reload();
+						}}
+					>
+						清空全部
+					</button>
+				) : undefined
+			}
+		>
+			<div className="row" style={{ gap: 8, marginBottom: items.length ? 12 : 0 }}>
+				<select className="inp" style={{ width: 108, flex: "none" }} value={category} onChange={(e) => setCategory(e.target.value as MemoryCategory)}>
+					{(Object.keys(MEMORY_CATEGORY_LABELS) as MemoryCategory[]).map((k) => (
+						<option key={k} value={k}>
+							{MEMORY_CATEGORY_LABELS[k]}
+						</option>
+					))}
+				</select>
+				<input
+					className="inp grow"
+					value={draftText}
+					placeholder="例如：写周报时优先用简洁要点、回复不要太长"
+					onChange={(e) => setDraftText(e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") {
+							e.preventDefault();
+							void onAdd();
+						}
+					}}
+				/>
+				<button type="button" className="btn sm" disabled={!draftText.trim()} onClick={() => void onAdd()}>
+					添加
+				</button>
+			</div>
+			{items.length > 0 && (
+				<div className="st-models">
+					{items.map((m) => (
+						<div key={m.id} className="st-model">
+							<div className="grow">
+								<div className="st-model-name">
+									<span className="tag local">{MEMORY_CATEGORY_LABELS[m.category] ?? "偏好"}</span>
+									<span>{m.text}</span>
+								</div>
+							</div>
+							<button
+								type="button"
+								className="btn ghost sm"
+								title="删除这条记忆"
+								onClick={async () => {
+									await deleteMemoryById(m.id);
+									reload();
+								}}
+							>
+								<Icon name="x" size="s" />
+							</button>
+						</div>
+					))}
+				</div>
+			)}
+		</Section>
+	);
+}
+
 function General({ draft, set }: { draft: Settings; set: Patch }) {
 	return (
 		<>
-			<PageHead icon={<span className="st-page-ico"><Icon name="pin" /></span>} title="个人与偏好" hint="让 AI 更了解你：称呼、所在城市和关注的领域。" />
+			<PageHead icon={<span className="st-page-ico"><Icon name="pin" /></span>} title="个人与偏好" hint="让 AI 更了解你：称呼、所在城市、长期记忆和关注的领域。" />
 			<Section title="个人">
 				<Row label="称呼" hint="问候语与 AI 对你的称呼">
 					<input className="inp" value={draft.userName} placeholder="例如：Tokeny" onChange={(e) => set({ userName: e.target.value })} />
@@ -375,6 +512,7 @@ function General({ draft, set }: { draft: Settings; set: Patch }) {
 					<textarea className="inp" rows={2} value={draft.interests} onChange={(e) => set({ interests: e.target.value })} />
 				</Row>
 			</Section>
+			<MemorySection />
 			<Section title="搜索" hint="输入框的「搜索」模式、Shift+Enter 和下拉里的「用 … 搜索」都使用这个搜索引擎。">
 				<Row label="默认搜索引擎">
 					<select className="inp" value={draft.searchEngine} onChange={(e) => set({ searchEngine: e.target.value as SearchEngineId })}>

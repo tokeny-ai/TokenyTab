@@ -4,13 +4,15 @@
 // (cards, user-action events), tool confirmations and messages queued while the AI works.
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import { createWorkbenchAgent, type Surface } from "../../shared/ai/agent";
+import { createWorkbenchAgent, type Surface, type WorkbenchAgentHandle } from "../../shared/ai/agent";
 import { assistantText } from "../../shared/ai/complete";
 import { CONTEXT_MARKER, type CardMessage, type EventMessage } from "../../shared/ai/messages";
 import { assertConfigured } from "../../shared/ai/models";
 import { suggestTitle } from "../../shared/ai/title";
-import { type BrowserStepDetails, endBrowserRuns, forgetBrowserRun } from "../../shared/ai/webTools";
+import { type BrowserStepDetails, type ConfirmOptions, endBrowserRuns, forgetBrowserRun } from "../../shared/ai/webTools";
 import { newId, put, update } from "../../shared/db";
+import { listMemories } from "../../shared/features/memory";
+import { listSkills } from "../../shared/features/skills";
 import { loadSettings } from "../../shared/settings";
 import { enabledTools } from "../../shared/sitetools/store";
 import { photopeaSession, runPhotopea } from "../chat/photopea";
@@ -141,6 +143,7 @@ export class ChatSession {
 	private named?: string;
 	private naming = false;
 	private agent?: Agent;
+	private preparePrompt?: WorkbenchAgentHandle["preparePrompt"];
 	private unsubscribe?: () => void;
 	/** Settings or tools changed while a run was going: the agent is rebuilt once the run ends. */
 	private stale = false;
@@ -195,22 +198,24 @@ export class ChatSession {
 		}
 	}
 
-	private confirm = (message: string): Promise<boolean> => {
+	private confirm = (message: string, options?: ConfirmOptions): Promise<boolean> => {
 		const { promise, resolve } = Promise.withResolvers<boolean>();
-		const pending: PendingConfirmation = {
-			message,
-			answer: (ok) => {
-				this.confirmQueue = this.confirmQueue.filter((c) => c !== pending);
-				this.confirmation = this.confirmQueue[0];
-				this.changed();
-				resolve(ok);
-			},
+		let settled = false;
+		const answer = (ok: boolean) => {
+			if (settled) return;
+			settled = true;
+			this.confirmQueue = this.confirmQueue.filter((c) => c !== pending);
+			this.confirmation = this.confirmQueue[0];
+			this.changed();
+			resolve(ok);
 		};
+		const pending: PendingConfirmation = { message, answer };
 		this.confirmQueue = [...this.confirmQueue, pending];
 		this.confirmation = this.confirmQueue[0];
 		this.changed();
-		// If the agent switched to a web tab while running, bring the user back so they can see the confirmation bar.
-		if (this.host.surface === "newtab" && document.hidden) this.host.returnTo(this);
+		options?.onReady?.(answer);
+		// If the agent switched to a web tab while running, bring the user back unless this confirmation expects them to stay on the page (e.g. login / CAPTCHA takeover).
+		if (!options?.stayOnPage && this.host.surface === "newtab" && document.hidden) this.host.returnTo(this);
 		return promise;
 	};
 
@@ -253,6 +258,7 @@ export class ChatSession {
 		this.dropQueue();
 		this.agent?.abort();
 		this.agent = undefined;
+		this.preparePrompt = undefined;
 		this.denyAll();
 	}
 
@@ -268,14 +274,32 @@ export class ChatSession {
 		forgetBrowserRun(this.id);
 	}
 
+	/** SidePanel zero-roundtrip context: current active web tab title & URL (non-blocking, best-effort). */
+	private async sidepanelTabHint(): Promise<string | undefined> {
+		if (this.host.surface !== "sidepanel" || !chrome.tabs?.query) return undefined;
+		try {
+			const [cur] = await chrome.tabs.query({ active: true, currentWindow: true });
+			const tab = cur?.url && /^https?:/.test(cur.url)
+				? cur
+				: (await chrome.tabs.query({ active: true, lastFocusedWindow: true })).find((t) => t.url && /^https?:/.test(t.url));
+			if (!tab?.id || !tab.url) return undefined;
+			return `[当前正在浏览的网页] 标题：${tab.title || "无标题"} | 网址：${tab.url}（tabId=${tab.id}；如需完整正文可调用 get_active_tab）`;
+		} catch {
+			return undefined;
+		}
+	}
+
 	private async ensureAgent(): Promise<Agent> {
 		if (this.agent) return this.agent;
-		const [settings, siteTools] = await Promise.all([loadSettings(), enabledTools()]);
+		const [settings, siteTools, skills, memories] = await Promise.all([loadSettings(), enabledTools(), listSkills(), listMemories()]);
 		assertConfigured(settings);
 		const { surface } = this.host;
-		const agent = createWorkbenchAgent({
+		const { agent, preparePrompt } = createWorkbenchAgent({
 			settings,
 			surface,
+			sessionId: this.id,
+			skills,
+			memories,
 			// Drop stored system messages so the current prompt (date, settings) leads the transcript.
 			messages: this.messages.filter((m) => m.role !== "system"),
 			host: {
@@ -296,6 +320,7 @@ export class ChatSession {
 				},
 			},
 		});
+		this.preparePrompt = preparePrompt;
 		this.unsubscribe = agent.subscribe(async (event) => {
 			switch (event.type) {
 				case "message_update":
@@ -368,7 +393,8 @@ export class ChatSession {
 		this.busy = true;
 		this.changed();
 		try {
-			const agent = await this.ensureAgent();
+			const [agent, tabHint] = await Promise.all([this.ensureAgent(), this.sidepanelTabHint()]);
+			this.preparePrompt?.(message, tabHint);
 			await agent.prompt(message);
 			// A message queued just as the run wound down misses its last poll; run it now. Stop clears the queues.
 			while (this.agent === agent && agent.hasQueuedMessages()) await agent.continue();

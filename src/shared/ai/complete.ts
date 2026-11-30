@@ -1,12 +1,15 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { loadSettings, type Settings } from "../settings";
-import { apiKeyFor, assertConfigured, getModels, resolveModel } from "./models";
+import { apiKeyFor, assertConfigured, getModels, resolveFastModel, resolveModel } from "./models";
+import { completeWithRetry } from "./retry";
 
 export interface CompleteRequest {
 	system: string;
 	prompt: string;
 	signal?: AbortSignal;
 	maxTokens?: number;
+	/** "fast" routes to the optional lightweight model configured in Settings (falls back to default model). */
+	tier?: "default" | "fast";
 }
 
 export function assistantText(message: AssistantMessage): string {
@@ -17,16 +20,20 @@ export function assistantText(message: AssistantMessage): string {
 		.trim();
 }
 
-/** One-shot completion through pi-ai with the user's configured model. */
+/** One-shot completion through pi-ai with the user's configured model (with transient-error retry). */
 export async function completeText(req: CompleteRequest): Promise<string> {
 	const settings = await loadSettings();
 	assertConfigured(settings);
 	const models = getModels(settings);
-	const model = resolveModel(settings);
-	const reply = await models.completeSimple(
-		model,
-		{ systemPrompt: req.system, messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }] },
-		{ apiKey: apiKeyFor(settings, model.provider), signal: req.signal, maxTokens: req.maxTokens },
+	const model = req.tier === "fast" ? resolveFastModel(settings) : resolveModel(settings);
+	const reply = await completeWithRetry(
+		() =>
+			models.completeSimple(
+				model,
+				{ systemPrompt: req.system, messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }] },
+				{ apiKey: apiKeyFor(settings, model.provider), signal: req.signal, maxTokens: req.maxTokens },
+			),
+		req.signal,
 	);
 	if (reply.stopReason === "error" || reply.stopReason === "aborted") {
 		throw new Error(reply.errorMessage ?? `模型调用失败（${reply.stopReason}）`);

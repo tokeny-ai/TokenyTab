@@ -760,7 +760,7 @@ const AGENT_IDLE_MS = 15000
 const AGENT_MOVE_MS = 420
 const STOP_GUARD_MS = 5000
 const MARK_COLORS = ['#e5484d', '#0b7ff0', '#2f9e5f', '#e8590c', '#8e4ec6', '#d6409f', '#0c9488', '#a16207']
-const _agent = { host: null, cursor: null, ripple: null, ring: null, pill: null, text: null, back: null, marks: null, owner: '', backWanted: false, x: 0, y: 0, idleTimer: 0, stoppedAt: 0 }
+const _agent = { host: null, cursor: null, ripple: null, ring: null, pill: null, text: null, back: null, resume: null, marks: null, owner: '', backWanted: false, x: 0, y: 0, idleTimer: 0, stoppedAt: 0 }
 /** How long the "已完成 · 回到对话" pill stays after a run ends. */
 const AGENT_DONE_MS = 8000
 
@@ -779,12 +779,16 @@ const AGENT_CSS = `
 .dot{flex:none;width:8px;height:8px;border-radius:50%;background:#8f84ff;animation:tt-pulse 1.4s ease-out infinite}
 @keyframes tt-pulse{0%{box-shadow:0 0 0 0 rgba(143,132,255,.7)}100%{box-shadow:0 0 0 8px rgba(143,132,255,0)}}
 .txt{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.stop,.back{all:unset;flex:none;cursor:pointer;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-family:inherit;font-size:12px;font-weight:600;line-height:1.4}
+.stop,.back,.resume{all:unset;flex:none;cursor:pointer;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-family:inherit;font-size:12px;font-weight:600;line-height:1.4}
 .stop:hover{background:#e5484d}
 .back{display:none;background:#6d5dfc}
 .back:hover{background:#7f71ff}
+.resume{display:none;background:#16a34a}
+.resume:hover{background:#22c55e}
 .pill.back-on .back{display:inline-block}
-.stop:focus-visible,.back:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.pill.takeover .resume{display:inline-block}
+.pill.takeover .dot{background:#f59e0b}
+.stop:focus-visible,.back:focus-visible,.resume:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .pill.done .stop{display:none}
 .pill.done .dot{background:#3ecf8e;animation:none}
 .marks{position:fixed;inset:0;pointer-events:none}
@@ -855,6 +859,11 @@ function agentEnsure() {
   _agent.pill.setAttribute('role', 'status')
   node$('span', 'dot', _agent.pill)
   _agent.text = node$('span', 'txt', _agent.pill)
+  _agent.resume = node$('button', 'resume', _agent.pill)
+  _agent.resume.type = 'button'
+  _agent.resume.textContent = '已完成，继续'
+  _agent.resume.title = '完成手动操作后，让 TokenyTab 继续执行'
+  _agent.resume.addEventListener('click', onAgentResume)
   _agent.back = node$('button', 'back', _agent.pill)
   _agent.back.type = 'button'
   _agent.back.textContent = '回到对话'
@@ -897,11 +906,37 @@ function agentKeepAlive() {
 function agentShow(owner, status) {
   const a = agentEnsure()
   if (owner) a.owner = owner
-  a.pill.classList.remove('done')
+  a.pill.classList.remove('done', 'takeover')
   a.pill.classList.toggle('back-on', _agent.backWanted)
   if (status || !a.text.textContent) agentStatus(status)
   a.pill.classList.add('on')
   a.cursor.classList.add('on')
+  agentKeepAlive()
+}
+
+/** Pause for human-in-the-loop action (login, CAPTCHA, 2FA): hide cursor, keep pill visible with a Resume button. */
+function agentTakeover(owner, reason) {
+  const a = agentEnsure()
+  if (owner) a.owner = owner
+  a.pill.classList.remove('done')
+  a.pill.classList.add('on', 'takeover')
+  a.pill.classList.toggle('back-on', _agent.backWanted)
+  a.cursor.classList.remove('on')
+  a.ring?.classList.remove('on')
+  if (a.text) a.text.textContent = reason ? `等待你操作 · ${reason}` : '请完成页面上的手动操作后点击继续'
+  clearTimeout(_agent.idleTimer)
+}
+
+function onAgentResume(e) {
+  e.preventDefault()
+  e.stopPropagation()
+  _agent.pill?.classList.remove('takeover')
+  if (_agent.text) _agent.text.textContent = 'TokenyTab 正在继续操作…'
+  try {
+    chrome.runtime.sendMessage({ type: 'tokenytab:agent-resume', owner: _agent.owner }).catch(() => {})
+  } catch {
+    /* extension reloaded */
+  }
   agentKeepAlive()
 }
 
@@ -1520,6 +1555,51 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false
   }
 
+  if (msg.action === 'waitForCondition') {
+    const timeout = Math.min(Math.max(Number(msg.timeout) || 5000, 200), 10000)
+    const selector = typeof msg.selector === 'string' && msg.selector.trim() ? msg.selector.trim() : null
+    const text = typeof msg.text === 'string' && msg.text.trim() ? msg.text.trim() : null
+    const matches = () => {
+      if (selector) {
+        try {
+          const el = document.querySelector(selector)
+          if (el && isVisible(el)) return true
+        } catch {
+          return false
+        }
+      }
+      if (text) {
+        const bodyText = document.body?.innerText || ''
+        if (bodyText.includes(text)) return true
+      }
+      return false
+    }
+    if (!selector && !text) {
+      sleepMs(timeout).then(() => sendResponse({ success: true, matched: true }))
+      return true
+    }
+    if (matches()) {
+      sendResponse({ success: true, matched: true })
+      return false
+    }
+    return asyncReply(sendResponse, () => new Promise((resolve) => {
+      let done = false
+      const finish = (matched) => {
+        if (done) return
+        done = true
+        observer.disconnect()
+        clearInterval(poll)
+        clearTimeout(timer)
+        resolve({ matched })
+      }
+      const check = () => { if (matches()) finish(true) }
+      const observer = new MutationObserver(check)
+      if (document.body) observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true })
+      const poll = setInterval(check, 150)
+      const timer = setTimeout(() => finish(false), timeout)
+    }))
+  }
+
   if (msg.action === 'waitForStable') {
     waitForDomStable(msg.timeout || 5000, msg.stableMs || 500).then((reason) => {
       sendResponse({ success: true, reason })
@@ -1652,6 +1732,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       el.scrollIntoView({ block: 'center', behavior: 'instant' })
       const name = elName(el)
       await agentBefore(msg, el, `悬停「${name}」`)
+      watchEffect()
       const { x, y } = centerOf(el)
       const base = { bubbles: true, clientX: x, clientY: y, view: window }
       el.dispatchEvent(new PointerEvent('pointerover', { ...base, pointerType: 'mouse', isPrimary: true }))
@@ -1736,6 +1817,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === 'agentOverlay') {
     if (msg.op === 'hide') agentHide()
     else if (msg.op === 'done') agentDone()
+    else if (msg.op === 'takeover') agentTakeover(msg.overlay, msg.status)
     else agentShow(msg.overlay, msg.status)
     sendResponse({ success: true })
     return false

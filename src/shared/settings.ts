@@ -9,12 +9,19 @@ export interface CustomEndpoint {
 	modelId: string;
 	apiKey: string;
 	contextWindow: number;
+	/** Whether the custom model accepts image inputs (screenshots, attachments, Photopea previews). */
+	vision?: boolean;
+	/** Whether the custom model supports reasoning / thinking effort. */
+	reasoning?: boolean;
 }
 
 export interface Settings {
 	/** pi-ai provider id, or "custom" for the OpenAI-compatible endpoint. */
 	provider: string;
 	modelId: string;
+	/** Optional lightweight/fast model for background tasks (titles, brief, tab clustering, compaction). Empty = follow default model. */
+	fastProvider: string;
+	fastModelId: string;
 	apiKeys: Record<string, string>;
 	custom: CustomEndpoint;
 	thinkingLevel: ThinkingLevel;
@@ -39,8 +46,10 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
 	provider: "deepseek",
 	modelId: "deepseek-flash",
+	fastProvider: "",
+	fastModelId: "",
 	apiKeys: {},
-	custom: { baseUrl: "http://localhost:11434/v1", modelId: "qwen3:8b", apiKey: "", contextWindow: 32768 },
+	custom: { baseUrl: "http://localhost:11434/v1", modelId: "qwen3:8b", apiKey: "", contextWindow: 32768, vision: true, reasoning: false },
 	thinkingLevel: "off",
 	userName: "",
 	interests: "AI、软件工程、产品设计",

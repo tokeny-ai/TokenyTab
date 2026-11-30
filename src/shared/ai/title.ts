@@ -9,6 +9,7 @@ export async function suggestTitle(question: string, answer: string, signal?: Ab
 	const reply = await completeText({
 		signal,
 		maxTokens: 60,
+		tier: "fast",
 		system: "你为一段对话起标题：说出用户想问或想做的事，像文件名一样的短语，不超过 12 个字，用用户的语言，例如「天空为什么是蓝色」「新标签页的发展史」「周报草稿」。不要写结论，不加引号、书名号或句号。只输出标题本身。",
 		prompt: `用户：${question.slice(0, 600)}\n\n助手：${answer.slice(0, 800)}`,
 	});

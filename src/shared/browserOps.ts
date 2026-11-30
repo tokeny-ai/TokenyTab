@@ -29,6 +29,8 @@ export interface ActionTarget {
 
 export type ActionResult = Snapshot & {
 	navigated?: boolean;
+	/** Set when a click opened a new tab (e.g. target="_blank") and the driver automatically followed it. */
+	openedTabId?: number;
 	effect?: PageEffect;
 	target?: ActionTarget;
 	/** Field value read back after typing/selecting (passwords masked). */
@@ -227,6 +229,26 @@ function watchNavigation(tabId: number): { done(): Promise<boolean> } {
 			if (!loaded) return false;
 			await loaded;
 			return true;
+		},
+	};
+}
+
+/** Watches for a child tab opened by a click (e.g. target="_blank" or window.open) from `openerTabId`. */
+function watchNewTab(openerTabId: number): { take(): number | null; stop(): void } {
+	let createdId: number | null = null;
+	const listener = (tab: chrome.tabs.Tab) => {
+		if (createdId === null && tab.id !== undefined && tab.openerTabId === openerTabId) {
+			createdId = tab.id;
+		}
+	};
+	chrome.tabs?.onCreated?.addListener(listener);
+	return {
+		take() {
+			chrome.tabs?.onCreated?.removeListener(listener);
+			return createdId;
+		},
+		stop() {
+			chrome.tabs?.onCreated?.removeListener(listener);
 		},
 	};
 }
@@ -447,20 +469,22 @@ export class BrowserDriver {
 		}
 	}
 
-	/** Send an element action, then wait for its effect: a navigation, or the DOM settling. */
-	private async act(tabId: number, message: Record<string, unknown>): Promise<ActionResult> {
+	/** Send an element action, then wait for its effect: a new tab, a navigation, or the DOM settling. */
+	private async act(tabId: number, message: Record<string, unknown>, followNewTab = false): Promise<ActionResult> {
 		const nav = watchNavigation(tabId);
+		const childTab = followNewTab ? watchNewTab(tabId) : undefined;
 		let response: ContentResponse = {};
 		try {
 			response = await sendToPage(tabId, this.withOverlay(tabId, message));
 		} catch (err) {
 			if (!CLOSED_CHANNEL.test((err as Error).message)) {
+				childTab?.stop();
 				void nav.done();
 				throw err;
 			}
 		}
 		const { target, value, verified } = response as Pick<ActionResult, "target" | "value" | "verified">;
-		return this.afterInteraction(tabId, nav, { target, value, verified });
+		return this.afterInteraction(tabId, nav, { target, value, verified }, childTab);
 	}
 
 	/** Navigate the owned tab, or open a new one: never overwrite a page the user is reading. */
@@ -502,8 +526,26 @@ export class BrowserDriver {
 		return { tabId, url: tab.url ?? url, title: tab.title ?? "", snapshot: "(empty page)" };
 	}
 
-	private async afterInteraction(tabId: number, nav: { done(): Promise<boolean> }, extra: Partial<ActionResult> = {}): Promise<ActionResult> {
+	private async afterInteraction(
+		tabId: number,
+		nav: { done(): Promise<boolean> },
+		extra: Partial<ActionResult> = {},
+		childTab?: { take(): number | null; stop(): void },
+	): Promise<ActionResult> {
 		const navigated = await nav.done();
+		const openedTabId = childTab?.take() ?? null;
+		if (openedTabId !== null && (await tabExists(openedTabId))) {
+			const created = await chrome.tabs.get(openedTabId).catch(() => undefined);
+			if (created && (!created.url || /^https?:|^about:blank/.test(created.url))) {
+				this.use(openedTabId, true);
+				this.operatedTabs.add(openedTabId);
+				await this.ensureGrouped(openedTabId, created.windowId, true);
+				await waitForTabLoad(openedTabId);
+				await resetRefs(openedTabId);
+				await settle(openedTabId, 4000, 500);
+				return { ...extra, ...(await this.snapshotOf(openedTabId, { status: "切换至新标签页" })), navigated: true, openedTabId };
+			}
+		}
 		if (navigated) {
 			await resetRefs(tabId);
 			await settle(tabId, 3000, 500);
@@ -515,8 +557,9 @@ export class BrowserDriver {
 
 	async click(params: { ref?: string; selector?: string }): Promise<ActionResult> {
 		const tab = await this.target();
-		if (params.ref) return this.act(tab.id!, { action: "clickRef", ref: params.ref });
+		if (params.ref) return this.act(tab.id!, { action: "clickRef", ref: params.ref }, true);
 		const nav = watchNavigation(tab.id!);
+		const childTab = watchNewTab(tab.id!);
 		const [r] = await chrome.scripting.executeScript({
 			target: { tabId: tab.id! },
 			func: (selector: string) => {
@@ -529,16 +572,95 @@ export class BrowserDriver {
 			args: [params.selector ?? ""],
 		});
 		if (!r?.result) {
+			childTab.stop();
 			void nav.done();
 			throw new Error(`元素未找到: ${params.selector}`);
 		}
-		return this.afterInteraction(tab.id!, nav);
+		return this.afterInteraction(tab.id!, nav, {}, childTab);
 	}
 
 	/** Click at viewport CSS-pixel coordinates (canvas apps, elements without a ref). */
 	async clickAt(params: { x: number; y: number; double?: boolean }): Promise<ActionResult> {
 		const tab = await this.target();
-		return this.act(tab.id!, { action: "clickAt", x: params.x, y: params.y, double: params.double });
+		return this.act(tab.id!, { action: "clickAt", x: params.x, y: params.y, double: params.double }, true);
+	}
+
+	/** Hover over an element (reveals hover menus, dropdowns, tooltips) and return the updated snapshot. */
+	async hover(params: { ref: string }): Promise<ActionResult> {
+		const tab = await this.target();
+		return this.act(tab.id!, { action: "hoverRef", ref: params.ref });
+	}
+
+	/** Wait for text, a CSS selector, or a bounded delay (<= 10s), then return a fresh page snapshot. */
+	async wait(params: { text?: string; selector?: string; timeoutMs?: number } = {}): Promise<Snapshot & { matched: boolean }> {
+		const tab = await this.target();
+		const tabId = tab.id!;
+		const timeout = Math.min(Math.max(params.timeoutMs ?? (params.text || params.selector ? 6000 : 2000), 200), 10000);
+		let matched = true;
+		try {
+			const res = await sendToPage<{ matched?: boolean }>(
+				tabId,
+				this.withOverlay(tabId, {
+					action: "waitForCondition",
+					text: params.text,
+					selector: params.selector,
+					timeout,
+				}),
+			);
+			matched = res.matched !== false;
+		} catch {
+			await sleep(Math.min(timeout, 2000));
+			matched = false;
+		}
+		await settle(tabId, 1500, 250);
+		const snap = await this.snapshotOf(tabId, { status: "读取页面" });
+		return { ...snap, matched };
+	}
+
+	/** List still-open tabs operated by this driver in the current run. */
+	async listRunTabs(): Promise<{ id: number; title: string; url: string; current: boolean }[]> {
+		const ids = new Set<number>(this.operatedTabs);
+		if (this.tabId !== null) ids.add(this.tabId);
+		const out: { id: number; title: string; url: string; current: boolean }[] = [];
+		for (const id of ids) {
+			const tab = await chrome.tabs.get(id).catch(() => undefined);
+			if (!tab?.id) continue;
+			out.push({ id: tab.id, title: tab.title ?? "", url: tab.url ?? "", current: tab.id === this.tabId });
+		}
+		return out;
+	}
+
+	/** Bring the target tab to the front and display the human-takeover pill so the user can log in / verify. */
+	async focusForTakeover(reason: string): Promise<number> {
+		const tab = await this.target();
+		const tabId = tab.id!;
+		await this.captureOrigin(tab.windowId);
+		await chrome.tabs.update(tabId, { active: true });
+		if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
+		this.operatedTabs.add(tabId);
+		if (this.overlay) {
+			this.overlayTabs.add(tabId);
+			await sendToPage(tabId, {
+				action: "agentOverlay",
+				op: "takeover",
+				overlay: this.overlay,
+				overlayBack: this.overlayBack,
+				status: reason,
+			}).catch(() => undefined);
+		}
+		return tabId;
+	}
+
+	/** Restore the normal overlay pill after human takeover completes. */
+	async clearTakeover(tabId: number): Promise<void> {
+		if (!this.overlay) return;
+		await rawSend(tabId, {
+			action: "agentOverlay",
+			op: "show",
+			overlay: this.overlay,
+			overlayBack: this.overlayBack,
+			status: "继续执行",
+		}).catch(() => undefined);
 	}
 
 	/** What a click on a ref or at a point would hit, without clicking (null when nothing is there). */

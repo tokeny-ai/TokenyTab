@@ -21,13 +21,16 @@ import { buildBrief } from "../features/brief";
 import { startFocus } from "../features/focus";
 import { FILE_FORMAT_IDS, FILE_FORMATS, fileBlob, fileName, resolveFormat } from "../features/files";
 import { getFolderStatus, readLocalFile, saveToFolder, searchLocalFiles } from "../features/localfiles";
+import { forgetMemory, type MemoryCategory, saveMemory } from "../features/memory";
 import { addNote, searchNotes } from "../features/notes";
 import { addTasks, selectTasks, setTaskDone, type TaskScope } from "../features/tasks";
 import { addWidget, WIDGET_SPEC_DOC } from "../features/widgets";
 import { planTabClusters, restoreWorkspace, saveWorkspace, semanticHistorySearch } from "../features/workspace";
 import { BUILTIN_TOOLS } from "../sitetools/catalog";
+import { agentToolName } from "../sitetools/store";
+import type { SiteTool } from "../sitetools/types";
 import type { WidgetSpec } from "../types";
-import { createWebTools, type WebToolHost } from "./webTools";
+import { createWebToolGroups, createWebTools, type WebToolGroups, type WebToolHost } from "./webTools";
 
 export type ToolHost = WebToolHost;
 
@@ -47,7 +50,8 @@ function ok(text: string, card?: CardSpec): AgentToolResult<ToolCardDetails> {
 
 const json = (value: unknown): string => JSON.stringify(value);
 
-export function createTools(host: ToolHost): AgentTool<any, ToolCardDetails>[] {
+/** Core workspace/browser/notes/tasks/files tools (without web/site/photopea tools). */
+export function createCoreTools(host: ToolHost): AgentTool<any, ToolCardDetails>[] {
 	return [
 		// ── Canvas ───────────────────────────────────────────────────
 		defineTool({
@@ -399,6 +403,31 @@ export function createTools(host: ToolHost): AgentTool<any, ToolCardDetails>[] {
 			},
 		}),
 		defineTool({
+			name: "save_memory",
+			label: "记住偏好",
+			description:
+				"把用户明确希望长期记住的个人偏好、习惯、背景信息或固定工作方式存进跨会话长期记忆（如「以后周报用英文」「我常住杭州」「偏好简洁列表」）。只存长期有效的信息，不存一次性任务或密码/密钥。",
+			parameters: obj({
+				text: str({ description: "简洁的一句话记忆内容" }),
+				category: opt(oneOf(["preference", "profile", "workflow", "fact"], { description: "类型：preference 偏好 / profile 个人信息 / workflow 工作习惯 / fact 常用事实" })),
+			}),
+			execute: async (_id, p) => {
+				const { item, updated } = await saveMemory(p.text, (p.category as MemoryCategory | undefined) ?? "preference");
+				return ok(`${updated ? "已更新" : "已记住"}长期记忆「${item.text}」（用户可随时在「设置 → 个人与偏好 → AI 长期记忆」中查看或删除）。`);
+			},
+		}),
+		defineTool({
+			name: "delete_memory",
+			label: "忘记偏好",
+			description: "当用户要求忘掉之前记住的某条偏好或信息过时时，按关键词或记忆 id 删除对应的长期记忆。",
+			parameters: obj({ query: str({ description: "要删除的记忆 id 或关键词" }) }),
+			execute: async (_id, p) => {
+				const removed = await forgetMemory(p.query);
+				if (!removed.length) return ok(`没有找到与「${p.query}」匹配的长期记忆。`);
+				return ok(`已删除 ${removed.length} 条长期记忆：${removed.map((m) => `「${m.text}」`).join("、")}`);
+			},
+		}),
+		defineTool({
 			name: "create_widget",
 			label: "创建小组件",
 			description: `在首页添加一个小组件。${WIDGET_SPEC_DOC}`,
@@ -408,15 +437,49 @@ export function createTools(host: ToolHost): AgentTool<any, ToolCardDetails>[] {
 				return ok(`已添加小组件「${widget.title}」(${widget.spec.type})`, { kind: "widget", id: widget.id });
 			},
 		}),
-		...createWebTools(host),
 	];
 }
 
-let labels: Record<string, string> | undefined;
+export interface WorkbenchToolGroups extends WebToolGroups {
+	core: AgentTool<any, ToolCardDetails>[];
+}
+
+/** Tool groups for progressive disclosure via toolRouter; also refreshes dynamic UI labels for custom site tools. */
+export function createWorkbenchToolGroups(host: ToolHost): WorkbenchToolGroups {
+	registerSiteToolLabels(host.siteTools);
+	return {
+		core: createCoreTools(host),
+		...createWebToolGroups(host),
+	};
+}
+
+export function createTools(host: ToolHost): AgentTool<any, ToolCardDetails>[] {
+	registerSiteToolLabels(host.siteTools);
+	return [...createCoreTools(host), ...createWebTools(host)];
+}
+
+let staticLabels: Record<string, string> | undefined;
+const dynamicSiteLabels = new Map<string, string>();
+
+/** Keep UI labels up to date whenever custom / learned site_* tools are loaded or saved. */
+export function registerSiteToolLabels(siteTools: Pick<SiteTool, "id" | "site" | "action">[]): void {
+	for (const t of siteTools) {
+		dynamicSiteLabels.set(agentToolName(t as SiteTool), `${t.site} · ${t.action}`);
+	}
+}
+
+function getStaticLabels(): Record<string, string> {
+	if (!staticLabels) {
+		const base = Object.fromEntries(createTools({ confirm: async () => false, siteTools: BUILTIN_TOOLS }).map((t) => [t.name, t.label]));
+		staticLabels = { ...base, find_site_tools: "查找网站工具" };
+	}
+	return staticLabels;
+}
 
 /** Short UI label for a tool call: the tool's label plus its main argument. */
-export function describeToolCall(name: string, args: Record<string, unknown>): string {
-	labels ??= Object.fromEntries(createTools({ confirm: async () => false, siteTools: BUILTIN_TOOLS }).map((t) => [t.name, t.label]));
+export function describeToolCall(name: string, args: Record<string, unknown>, siteTools?: SiteTool[]): string {
+	if (siteTools?.length) registerSiteToolLabels(siteTools);
+	const label = dynamicSiteLabels.get(name) ?? getStaticLabels()[name] ?? name;
 	const url = typeof args.url === "string" ? hostOf(args.url) : "";
 	const query = typeof args.query === "string" ? args.query : "";
 	// browser_fill_form: field count; browser_click_at: the point; photopea_run: the step's own label.
@@ -428,5 +491,5 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
 				: typeof args.x === "number" && typeof args.y === "number"
 					? `(${Math.round(args.x)}, ${Math.round(args.y)})`
 					: "";
-	return [labels[name] ?? name, url || query || detail].filter(Boolean).join(" · ");
+	return [label, url || query || detail].filter(Boolean).join(" · ");
 }

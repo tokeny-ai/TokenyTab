@@ -96,7 +96,7 @@ const siteToolOf = (call: ToolCall, siteTools: SiteTool[]) => (call.name.startsW
 /** Site tools read as "知乎 · 搜索「MCP」"; everything else uses the tool's label. */
 function stepLabel(call: ToolCall, siteTools: SiteTool[]): string {
 	const tool = siteToolOf(call, siteTools);
-	if (!tool) return describeToolCall(call.name, call.arguments);
+	if (!tool) return describeToolCall(call.name, call.arguments, siteTools);
 	const arg = Object.values(call.arguments).find((v): v is string => typeof v === "string" && v.length > 0);
 	return `${tool.site} · ${tool.action}${arg ? `「${arg.replace(/\s+/g, " ").slice(0, 40)}」` : ""}`;
 }
@@ -104,7 +104,7 @@ function stepLabel(call: ToolCall, siteTools: SiteTool[]): string {
 /** Name of the tool without its argument, for the panel summary ("GitHub · 搜索仓库 ×3"). */
 function toolName(call: ToolCall, siteTools: SiteTool[]): string {
 	const tool = siteToolOf(call, siteTools);
-	return tool ? `${tool.site} · ${tool.action}` : describeToolCall(call.name, {});
+	return tool ? `${tool.site} · ${tool.action}` : describeToolCall(call.name, {}, siteTools);
 }
 
 interface ToolState {

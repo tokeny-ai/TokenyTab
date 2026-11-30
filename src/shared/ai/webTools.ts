@@ -14,8 +14,15 @@ import { agentToolName, listSiteTools, saveCustomTool } from "../sitetools/store
 import type { SiteTool, SiteToolParam } from "../sitetools/types";
 import { type PhotopeaSession, photopeaTools } from "./photopeaTools";
 
+export interface ConfirmOptions {
+	/** Keep the user on the current web tab instead of switching back to the TokenyTab conversation tab. */
+	stayOnPage?: boolean;
+	/** Receives the programmatic resolver so external triggers (e.g. in-page "已完成，继续" pill) can answer and clear the bar. */
+	onReady?: (answer: (ok: boolean) => void) => void;
+}
+
 export interface WebToolHost {
-	confirm(message: string): Promise<boolean>;
+	confirm(message: string, options?: ConfirmOptions): Promise<boolean>;
 	siteTools: SiteTool[];
 	photopea?: (req: PhotopeaRequest) => Promise<Blob>;
 	/** A visible, multi-step Photopea editor (photopea_* tools); provided by pages that mount it. */
@@ -26,6 +33,8 @@ export interface WebToolHost {
 	 * pill: its 停止 calls `abort`, its 回到对话 calls `returnToChat` (only pages living in a tab provide it).
 	 */
 	run?: { id: string; abort: () => void; returnToChat?: () => void };
+	/** Called when a page session begins (navigate / use_tab / snapshot / interactive site tool) to unlock full browser tools. */
+	onBrowserActivity?: () => void;
 }
 
 /** A form fill as the operation card shows it: field → value read back, verified or not. */
@@ -50,7 +59,7 @@ const SNAPSHOT_CHARS = 12000;
 /** Identifies this page's agent overlays; the page's 停止 / 回到对话 buttons report `${PAGE}/${run id}` back. */
 const PAGE = crypto.randomUUID();
 /** Live runs of this page by conversation id: several conversations can work at once. */
-const runs = new Map<string, { abort: () => void; returnToChat?: () => void; driver: BrowserDriver }>();
+const runs = new Map<string, { abort: () => void; returnToChat?: () => void; driver: BrowserDriver; resume?: () => void }>();
 let listeningForStop = false;
 
 /** The run ended: take the agent cursor and status pill off the pages it operated, and switch back to the origin tab. */
@@ -75,6 +84,10 @@ function listenForStop(): void {
 			run.driver.endRun();
 		} else if (msg.type === "tokenytab:agent-return") {
 			run.returnToChat?.();
+		} else if (msg.type === "tokenytab:agent-resume") {
+			const fn = run.resume;
+			run.resume = undefined;
+			fn?.();
 		}
 	});
 }
@@ -106,6 +119,7 @@ function siteAgentTool(tool: SiteTool, host: WebToolHost, driver: BrowserDriver)
 				lastImage: host.lastImage,
 				photopea: host.photopea,
 				openForAgent: async (url) => {
+					host.onBrowserActivity?.();
 					const snap = await driver.navigate(url, { active: true });
 					return { tabId: snap.tabId, snapshot: snap.snapshot, title: snap.title };
 				},
@@ -137,6 +151,7 @@ const UNVERIFIED =
 
 /** Cua-style effect verification: say what was observed, never claim an unobserved effect. */
 function verifyEffect(r: ActionResult): { effect: NonNullable<Details["effect"]>; line: string } {
+	if (r.openedTabId !== undefined) return { effect: "verified", line: `效果：已验证（点击打开了新标签页 #${r.openedTabId}，已自动切换并读取新页面快照；如需切回原页可用 browser_tabs / browser_use_tab）` };
 	if (r.navigated || r.effect?.urlChanged) return { effect: "verified", line: "效果：已验证（页面已跳转，下面是新页面的快照）" };
 	if (r.verified === true) return { effect: "verified", line: `效果：已验证（从页面读回：${r.value || "（空）"}）` };
 	if (r.verified === false) return { effect: "failed", line: `效果：读回的值与预期不一致（页面当前为：${r.value || "（空）"}），可能有格式限制或被脚本改写；请检查快照后再决定是否修改，不要盲目重试。` };
@@ -229,16 +244,21 @@ function fillLines(fields: FillResult[]): string {
 		.join("\n");
 }
 
-/** Captured at device pixels; scaled to CSS pixels so a point in the image is a valid browser_click_at point. */
-async function cssPixelShot(shot: Screenshot): Promise<{ data: string; dataUrl: string; width?: number; height?: number }> {
+/**
+ * Captured at device pixels; scaled to CSS pixels (1:1 for browser_click_at) and compressed to JPEG
+ * so multi-step screenshots stay ~85% smaller in both LLM tokens and IndexedDB storage.
+ */
+async function cssPixelShot(shot: Screenshot): Promise<{ data: string; dataUrl: string; mimeType: "image/jpeg" | "image/png"; width?: number; height?: number }> {
 	const vp = shot.viewport;
-	if (!vp || Math.abs(vp.dpr - 1) < 0.01 || typeof OffscreenCanvas === "undefined") return { data: shot.data, dataUrl: shot.dataUrl, width: vp?.width, height: vp?.height };
+	if (typeof OffscreenCanvas === "undefined") return { data: shot.data, dataUrl: shot.dataUrl, mimeType: "image/png", width: vp?.width, height: vp?.height };
 	const bitmap = await createImageBitmap(await (await fetch(shot.dataUrl)).blob());
-	const canvas = new OffscreenCanvas(vp.width, vp.height);
-	canvas.getContext("2d")?.drawImage(bitmap, 0, 0, vp.width, vp.height);
+	const width = vp?.width ?? bitmap.width;
+	const height = vp?.height ?? bitmap.height;
+	const canvas = new OffscreenCanvas(width, height);
+	canvas.getContext("2d")?.drawImage(bitmap, 0, 0, width, height);
 	bitmap.close();
-	const dataUrl = await blobToDataUrl(await canvas.convertToBlob({ type: "image/png" }));
-	return { data: dataUrl.split(",")[1], dataUrl, width: vp.width, height: vp.height };
+	const dataUrl = await blobToDataUrl(await canvas.convertToBlob({ type: "image/jpeg", quality: 0.82 }));
+	return { data: dataUrl.split(",")[1], dataUrl, mimeType: "image/jpeg", width, height };
 }
 
 /** Clicking these is often irreversible: always ask first. */
@@ -276,6 +296,7 @@ function browserTools(host: WebToolHost, driver: BrowserDriver): AgentTool<any, 
 			parameters: obj({ url: str() }),
 			execute: async (_id, p: { url: string }) => {
 				lastFill = undefined;
+				host.onBrowserActivity?.();
 				return text(snapText(await driver.navigate(p.url, { active: true })));
 			},
 		},
@@ -284,14 +305,20 @@ function browserTools(host: WebToolHost, driver: BrowserDriver): AgentTool<any, 
 			label: "接管标签页",
 			description: "让后续 browser_* 操作作用于指定的已打开标签页（id 来自 list_tabs），返回快照。",
 			parameters: obj({ tabId: int() }),
-			execute: async (_id, p: { tabId: number }) => text(snapText(await driver.tabSwitch(p.tabId))),
+			execute: async (_id, p: { tabId: number }) => {
+				host.onBrowserActivity?.();
+				return text(snapText(await driver.tabSwitch(p.tabId)));
+			},
 		},
 		{
 			name: "browser_snapshot",
 			label: "读取页面",
 			description: "获取当前操作页面的可访问性快照（元素角色、名称、[ref=eN]）。动作效果未验证时用它确认。",
 			parameters: obj({ mode: opt(oneOf(["accessibility", "content"], { description: "content 模式偏重正文" })) }),
-			execute: async (_id, p: { mode?: "accessibility" | "content" }) => text(snapText(await driver.snapshot({ mode: p.mode }))),
+			execute: async (_id, p: { mode?: "accessibility" | "content" }) => {
+				host.onBrowserActivity?.();
+				return text(snapText(await driver.snapshot({ mode: p.mode })));
+			},
 		},
 		{
 			name: "browser_click",
@@ -449,10 +476,93 @@ function browserTools(host: WebToolHost, driver: BrowserDriver): AgentTool<any, 
 				return {
 					content: [
 						{ type: "text", text: `页面截图（${size}）。${legend}` },
-						{ type: "image", data: shot.data, mimeType: "image/png" },
+						{ type: "image", data: shot.data, mimeType: shot.mimeType },
 					],
-					details: { card: { kind: "image", src: shot.dataUrl, title: marked ? "页面截图（元素编号）" : "页面截图", download: "screenshot.png" }, step: marked ? "截图 · 标注元素" : "截图" },
+					details: {
+						card: {
+							kind: "image",
+							src: shot.dataUrl,
+							title: marked ? "页面截图（元素编号）" : "页面截图",
+							download: shot.mimeType === "image/jpeg" ? "screenshot.jpg" : "screenshot.png",
+						},
+						step: marked ? "截图 · 标注元素" : "截图",
+					},
 				};
+			},
+		},
+		{
+			name: "browser_hover",
+			label: "悬停",
+			description: "将鼠标悬停在页面元素上（用于展开悬停下拉菜单、悬浮操作按钮或工具提示），返回悬停后的增量快照与效果验证。",
+			parameters: obj({ ref }),
+			execute: async (_id, p: { ref: string }) => {
+				const r = await driver.hover({ ref: p.ref });
+				return actionResult(`悬停「${r.target?.name ?? p.ref}」`, r);
+			},
+		},
+		{
+			name: "browser_wait",
+			label: "等待页面",
+			description:
+				"等待异步渲染、搜索结果加载或动态内容出现（最多 10 秒），返回最新页面快照。可指定等待出现的文字 text、CSS 选择器 selector，或仅传 timeoutMs 稍等片刻。",
+			parameters: obj({
+				text: opt(str({ description: "等待页面出现这段文字" })),
+				selector: opt(str({ description: "等待匹配该 CSS 选择器的可见元素出现" })),
+				timeoutMs: opt(int({ description: "最长等待毫秒数（200–10000，默认 6000；未传条件时默认 2000）" })),
+			}),
+			execute: async (_id, p: { text?: string; selector?: string; timeoutMs?: number }) => {
+				const r = await driver.wait(p);
+				const cond = p.text ? `「${p.text.slice(0, 24)}」` : p.selector ? `元素 ${p.selector}` : `${Math.round((p.timeoutMs ?? 2000) / 1000)}s`;
+				const note = p.text || p.selector ? (r.matched ? `已等到 ${cond}` : `等待 ${cond} 超时，返回当前快照`) : `已等待 ${cond}`;
+				return text(`${snapText(r)}\n\n${note}`, { step: `等待 · ${cond}`, effect: r.matched ? "verified" : "unverifiable" });
+			},
+		},
+		{
+			name: "browser_tabs",
+			label: "查看操作标签页",
+			description: "列出本次 Agent 操作过且仍打开的标签页（含点击链接新开的标签页），方便用 browser_use_tab 在多个页面间切换。",
+			parameters: obj({}),
+			execute: async () => {
+				const list = await driver.listRunTabs();
+				if (!list.length) return text("当前没有正在操作的标签页。");
+				const lines = list.map((t) => `${t.current ? "▶ " : "  "}#${t.id} ${t.title || "无标题"} ${t.url}`);
+				return text(`本次操作的标签页（共 ${list.length} 个）：\n${lines.join("\n")}`, { step: `查看操作标签页 · ${list.length} 个` });
+			},
+		},
+		{
+			name: "browser_ask_user_takeover",
+			label: "请用户手动操作",
+			description:
+				"遇到登录、短信/二次验证、人机滑块/CAPTCHA 验证码、扫码或必须由用户亲自完成的付款/安全步骤时调用：会把当前网页切到前台并暂停执行，等用户手动完成后点击「已完成，继续」再自动读取最新页面继续任务。不要尝试绕过验证码或替用户猜密码。",
+			parameters: obj({
+				reason: str({ description: "简洁说明需要用户在页面上做什么，如「请完成账号登录」「请完成滑块验证」「请扫码登录后点继续」" }),
+			}),
+			execute: async (_id, p: { reason: string }) => {
+				const tabId = await driver.focusForTakeover(p.reason);
+				const runEntry = host.run ? runs.get(host.run.id) : undefined;
+				let ok = false;
+				try {
+					ok = await host.confirm(
+						`需要你手动操作：${p.reason}\n请直接在打开的网页中完成操作，然后点击网页底部的「已完成，继续」或此处的「确认」继续。`,
+						{
+							stayOnPage: true,
+							onReady: (answer) => {
+								if (runEntry) runEntry.resume = () => answer(true);
+							},
+						},
+					);
+				} finally {
+					if (runEntry) runEntry.resume = undefined;
+					await driver.clearTakeover(tabId);
+				}
+				if (!ok) {
+					return text("用户取消了手动接管操作。请停止当前网页流程并询问用户下一步安排。", { step: `已取消接管 · ${p.reason}`, effect: "failed" });
+				}
+				const snap = await driver.snapshot();
+				return text(`${snapText(snap)}\n\n用户已完成手动操作（${p.reason}），以上为最新页面快照，请继续任务。`, {
+					step: `用户已完成 · ${p.reason}`,
+					effect: "verified",
+				});
 			},
 		},
 		{
@@ -479,7 +589,18 @@ function browserTools(host: WebToolHost, driver: BrowserDriver): AgentTool<any, 
 	return tools;
 }
 
-export function createWebTools(host: WebToolHost): AgentTool<any, Details>[] {
+const BROWSER_ENTRY_NAMES = new Set(["browser_navigate", "browser_use_tab", "browser_snapshot"]);
+
+export interface WebToolGroups {
+	browserEntry: AgentTool<any, Details>[];
+	browserFull: AgentTool<any, Details>[];
+	photopea: AgentTool<any, Details>[];
+	saveSiteTool: AgentTool<any, Details>;
+	makeSiteTool: (tool: SiteTool) => AgentTool<any, Details>;
+}
+
+/** Grouped web tools for progressive disclosure via toolRouter. */
+export function createWebToolGroups(host: WebToolHost): WebToolGroups {
 	const { run } = host;
 	const driver = new BrowserDriver(false, {
 		overlay: run ? `${PAGE}/${run.id}` : undefined,
@@ -492,7 +613,19 @@ export function createWebTools(host: WebToolHost): AgentTool<any, Details>[] {
 		runs.set(run.id, { abort: run.abort, returnToChat: run.returnToChat, driver });
 		listenForStop();
 	}
-	return [...host.siteTools.map((t) => siteAgentTool(t, host, driver)), saveSiteTool(), ...browserTools(host, driver), ...photopeaTools(host)];
+	const allBrowser = browserTools(host, driver);
+	return {
+		browserEntry: allBrowser.filter((t) => BROWSER_ENTRY_NAMES.has(t.name)),
+		browserFull: allBrowser.filter((t) => !BROWSER_ENTRY_NAMES.has(t.name)),
+		photopea: photopeaTools(host),
+		saveSiteTool: saveSiteTool(),
+		makeSiteTool: (tool) => siteAgentTool(tool, host, driver),
+	};
+}
+
+export function createWebTools(host: WebToolHost): AgentTool<any, Details>[] {
+	const g = createWebToolGroups(host);
+	return [...host.siteTools.map(g.makeSiteTool), g.saveSiteTool, ...g.browserEntry, ...g.browserFull, ...g.photopea];
 }
 
 /** save_site_tool: what the agent worked out on a site, kept as a website tool it (and the user) can call next time. */

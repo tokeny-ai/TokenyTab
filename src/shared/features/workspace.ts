@@ -8,6 +8,7 @@ export async function saveWorkspace(input: { tabs: SavedTab[]; name?: string; su
 	if (!name) {
 		try {
 			const named = await completeJSON<{ name: string; summary: string }>({
+				tier: "fast",
 				system: "你为一组浏览器标签页命名，帮助用户日后找回这个工作现场。",
 				prompt: `标签页：\n${input.tabs.map((t) => `- ${t.title} (${hostOf(t.url)})`).join("\n")}\n\n返回 {"name": "不超过12字的项目名", "summary": "一句话说明在做什么"}`,
 			});
@@ -49,6 +50,7 @@ export async function planTabClusters(signal?: AbortSignal): Promise<{ plan: Tab
 	if (tabs.length === 0) return { plan: { groups: [], close: [] }, tabs };
 	const plan = await completeJSON<TabClusterPlan>({
 		signal,
+		tier: "fast",
 		system: "你帮助用户按任务整理浏览器标签页。按用户意图（不是按网站）聚类，并找出重复、已完成或无关紧要可以关闭的标签。",
 		prompt: `标签页：\n${tabs.map((t) => `${t.id}\t${t.title}\t${t.url}`).join("\n")}\n\n返回 {"groups":[{"name":"≤8字组名","color":"blue|red|yellow|green|pink|purple|cyan|orange|grey","tabIds":[...],"reason":"..."}],"close":[{"tabId":1,"reason":"重复/已读完/..."}]}。每个标签最多属于一个组；单个无关标签可以不分组。`,
 	});
@@ -76,6 +78,7 @@ export async function semanticHistorySearch(question: string, options: { days?: 
 	const days = options.days ?? 30;
 	const { keywords } = await completeJSON<{ keywords: string[] }>({
 		signal: options.signal,
+		tier: "fast",
 		system: "把用户对一段浏览记忆的描述转换成用于搜索浏览历史标题和 URL 的关键词。",
 		prompt: `描述：${question}\n返回 {"keywords":["3-6 个关键词，中英文都给，含可能的网站名"]}`,
 	});
@@ -87,6 +90,7 @@ export async function semanticHistorySearch(question: string, options: { days?: 
 	if (candidates.length === 0) return [];
 	const { results } = await completeJSON<{ results: { index: number; reason: string }[] }>({
 		signal: options.signal,
+		tier: "fast",
 		system: "你根据用户的描述，从候选浏览记录中挑出最可能是用户要找的页面。",
 		prompt: `描述：${question}\n候选：\n${candidates
 			.map((c, i) => `${i}\t${new Date(c.lastVisitTime).toLocaleDateString()}\t${c.title}\t${c.url}`)
