@@ -1,7 +1,7 @@
 {
 	"name": "tokeny-tab",
 	"private": true,
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"description": "AI-native new tab workbench, powered by pi (pi-ai + pi-agent-core)",
 	"license": "MIT",
 	"repository": {

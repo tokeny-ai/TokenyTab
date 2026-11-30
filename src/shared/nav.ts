@@ -5,6 +5,8 @@ export interface NavSite {
 	id: string;
 	title: string;
 	url: string;
+	/** Optional user-uploaded or scraped icon (data: URL or https: URL); overrides automatic favicon/brand icon. */
+	icon?: string;
 }
 
 export interface NavGroup {

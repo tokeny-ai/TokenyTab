@@ -114,7 +114,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 		});
 	};
 
-	const saveCustomSite = (data: { id?: string; title: string; url: string }): boolean => {
+	const saveCustomSite = (data: { id?: string; title: string; url: string; icon?: string }): boolean => {
 		const url = normalizeUrl(data.url);
 		if (!url) {
 			toast("网址无效，请检查后重试");
@@ -122,7 +122,17 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 		}
 		const title = data.title.trim() || hostname(url);
 		const id = data.id;
-		saveSites((s) => (id ? s.map((x) => (x.id === id ? { ...x, title, url } : x)) : [...s, { id: newId(), title, url }]));
+		const icon = data.icon?.trim() || undefined;
+		saveSites((s) =>
+			id
+				? s.map((x) => {
+						if (x.id !== id) return x;
+						const next: NavSite = { id: x.id, title, url };
+						if (icon) next.icon = icon;
+						return next;
+					})
+				: [...s, icon ? { id: newId(), title, url, icon } : { id: newId(), title, url }],
+		);
 		toast(id ? `已更新「${title}」` : `已添加「${title}」`);
 		return true;
 	};
@@ -297,7 +307,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 								customize && editable
 									? (e) => {
 											e.preventDefault();
-											setSiteDraft({ id: s.id, title: s.title, url: s.url });
+											setSiteDraft({ id: s.id, title: s.title, url: s.url, icon: s.icon });
 										}
 									: undefined
 							}
@@ -310,13 +320,13 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 										toast,
 										tools,
 										mention,
-										edit: editable ? () => setSiteDraft({ id: s.id, title: s.title, url: s.url }) : undefined,
+										edit: editable ? () => setSiteDraft({ id: s.id, title: s.title, url: s.url, icon: s.icon }) : undefined,
 										remove: editable ? () => removeSite(s) : undefined,
 									}),
 								)
 							}
 						>
-							<SiteIcon key={s.url} url={s.url} color={brand?.color ?? siteColor(s.url)} letter={brand?.icon ?? siteLetter(s.title, s.url)}>
+							<SiteIcon key={`${s.url}|${s.icon ?? ""}`} url={s.url} icon={s.icon} color={brand?.color ?? siteColor(s.url)} letter={brand?.icon ?? siteLetter(s.title, s.url)}>
 								{tools.length > 0 && (
 									<span className="badge-tool" title={`AI 可调用：${tools.map((t) => `${t.site} · ${t.action}`).join("、")}`}>
 										<Icon name="zap" filled />

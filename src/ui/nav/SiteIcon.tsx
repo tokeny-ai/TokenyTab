@@ -421,13 +421,27 @@ function iconCandidates(pageUrl: string): string[] {
 
 /**
  * `.site-icon`:
+ * 0. If the user uploaded or scraped a custom `icon`, render it directly (with automatic pixel palette sampling).
  * 1. For 60+ popular Chinese & global sites, renders a built-in crisp vector SVG on a curated modern brand tile (0ms, Retina-sharp).
  * 2. For all other sites, renders Chrome's local favicon immediately, silently upgrades to a 128–256px HD icon (icon.horse /
  *    apple-touch-icon / faviconV2, persisted in localStorage), and samples its pixels for seamless full-bleed or clean tint styling.
  */
-export function SiteIcon({ url, color, letter, children }: { url: string; color: string; letter: string; children?: ReactNode }) {
+export function SiteIcon({ url, icon, color, letter, children }: { url: string; icon?: string; color: string; letter: string; children?: ReactNode }) {
 	const host = hostname(url);
-	const brand = useMemo(() => findBrandIcon(host), [host]);
+	const customSrc = icon?.trim() || undefined;
+	const customKey = customSrc ? `custom:${customSrc.length}:${customSrc.slice(0, 64)}:${customSrc.slice(-32)}` : "";
+	const [customBroken, setCustomBroken] = useState(false);
+	const [customReady, setCustomReady] = useState(false);
+	const [customPalette, setCustomPalette] = useState<IconPalette | undefined>(() => (customKey ? resolvedPaletteCache.get(customKey) : undefined));
+
+	useEffect(() => {
+		setCustomBroken(false);
+		setCustomReady(false);
+		setCustomPalette(customKey ? resolvedPaletteCache.get(customKey) : undefined);
+	}, [customKey]);
+
+	const useCustom = !!customSrc && !customBroken;
+	const brand = useMemo(() => (useCustom ? undefined : findBrandIcon(host)), [useCustom, host]);
 	const origin = useMemo(() => pageOrigin(url), [url]);
 	const candidates = useMemo(() => iconCandidates(url), [url]);
 	const cached = resolvedIconCache.get(host);
@@ -438,7 +452,7 @@ export function SiteIcon({ url, color, letter, children }: { url: string; color:
 	const [palette, setPalette] = useState<IconPalette | undefined>(() => resolvedPaletteCache.get(host));
 
 	useEffect(() => {
-		if (brand) return;
+		if (useCustom || brand) return;
 		const hit = resolvedIconCache.get(host);
 		setHdSrc(hit);
 		setPalette(resolvedPaletteCache.get(host));
@@ -452,7 +466,59 @@ export function SiteIcon({ url, color, letter, children }: { url: string; color:
 			setTier(0);
 			setReady(false);
 		}
-	}, [brand, host, candidates.length]);
+	}, [useCustom, brand, host, candidates.length]);
+
+	// User-uploaded or scraped custom icon: highest priority, with automatic full-bleed / tinted palette matching.
+	if (useCustom && customSrc) {
+		const activeCustomPalette = customReady ? (customPalette ?? fallbackPalette(color)) : undefined;
+		const customVars: Record<string, string> =
+			customReady && activeCustomPalette
+				? {
+						"--c": activeCustomPalette.accent,
+						"--icon-bg": activeCustomPalette.lightBg,
+						"--icon-bg-dark": activeCustomPalette.darkBg,
+					}
+				: { "--c": color, background: color };
+		const customKindClass =
+			customReady && activeCustomPalette
+				? activeCustomPalette.kind === "full-cover"
+					? " full-cover"
+					: activeCustomPalette.kind === "full-pad"
+						? " full-pad"
+						: ""
+				: "";
+		return (
+			<span
+				className={`site-icon${customReady ? " fav" : ""}${customKindClass}${customReady && activeCustomPalette?.whiteBox ? " white-box" : ""}`}
+				style={customVars as CSSProperties}
+			>
+				{!customReady && letter}
+				<img
+					key={customSrc}
+					src={customSrc}
+					alt=""
+					referrerPolicy="no-referrer"
+					draggable={false}
+					className={customReady ? undefined : "loading"}
+					onLoad={(e) => {
+						const img = e.currentTarget;
+						const sampled = sampleFaviconPalette(img);
+						if (sampled) {
+							resolvedPaletteCache.set(customKey, sampled);
+							setCustomPalette(sampled);
+						} else if (/^https?:/i.test(customSrc)) {
+							void sampleRemoteFavicon(customKey, customSrc).then((remote) => {
+								if (remote) setCustomPalette(remote);
+							});
+						}
+						setCustomReady(true);
+					}}
+					onError={() => setCustomBroken(true)}
+				/>
+				{children}
+			</span>
+		);
+	}
 
 	// Built-in crisp vector SVG brand icon: infinite sharpness, 0ms load, adapts cleanly to 彩色 / 浅色 / 单色 / 玻璃.
 	if (brand) {
