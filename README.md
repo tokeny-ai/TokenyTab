@@ -17,6 +17,7 @@
   </p>
 
   <p>
+    <a href="#演示视频">演示视频</a> ·
     <a href="#核心亮点">核心亮点</a> ·
     <a href="#界面预览">界面预览</a> ·
     <a href="#快速安装">快速安装</a> ·
@@ -28,7 +29,15 @@
 
 <br />
 
-![TokenyTab 首页：问候、网站导航、常用卡片与 AI 输入框](docs/screenshots/home.webp)
+<div id="演示视频" align="center">
+  <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">
+    <img src="docs/screenshots/promo-cover.webp" alt="点击观看 TokenyTab 59 秒完整演示视频（1080p）" width="100%" />
+  </a>
+  <p>
+    <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4"><strong>▶ 点击观看 59 秒完整实机演示视频（1080p · 含配乐）</strong></a><br />
+    <sub>AI 流式输出与多主题对比 · 107 个网站工具全景 · 自由卡片缩放与互动 · 实时外观与天气主题切换</sub>
+  </p>
+</div>
 
 > TokenyTab 把浏览器上下文（标签页、历史、书签）、个人知识库、任务专注和 107 个开箱即用的网站工具整合成一个由 AI 驱动的新标签页与侧边栏工作台。**没有后端服务器，不上传个人数据，无需折腾 API Key 或 MCP 配置，打开新标签页就能让 AI 替你干活。**
 
@@ -61,6 +70,12 @@
 ## 界面预览
 
 <table>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/home.webp" alt="TokenyTab 首页：问候、网站导航、常用卡片与 AI 输入框" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><strong>新标签页首页</strong>：问候与天气、网站快捷导航、自由排布的常用卡片与全能 AI 输入框</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/chat.webp" alt="对话：AI 生成 Markdown 文件，卡片里预览、下载" /></td>
     <td width="50%"><img src="docs/screenshots/cards-dark.webp" alt="卡片页（深色主题）" /></td>

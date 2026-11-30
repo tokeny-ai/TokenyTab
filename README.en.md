@@ -17,6 +17,7 @@
   </p>
 
   <p>
+    <a href="#demo-video">Demo Video</a> ·
     <a href="#highlights">Highlights</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#installation">Installation</a> ·
@@ -30,7 +31,15 @@
 
 > **Note on UI Language:** The extension UI and several built-in site tools are currently written in Simplified Chinese (`zh_CN`). English i18n is on the roadmap — PRs and feedback are very welcome!
 
-![TokenyTab Home: greeting, site launcher, pinned cards, and AI input](docs/screenshots/home.webp)
+<div id="demo-video" align="center">
+  <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">
+    <img src="docs/screenshots/promo-cover.webp" alt="Watch TokenyTab 59s Full Demo Video (1080p)" width="100%" />
+  </a>
+  <p>
+    <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4"><strong>▶ Watch the 59s Full Product Demo Video (1080p · With Music)</strong></a><br />
+    <sub>Real AI streaming & multi-theme workflows · 107 Website Tools · Resizable interactive widgets · Live themes & weather</sub>
+  </p>
+</div>
 
 TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) with a **local-first, AI-native personal workbench**. It unifies browser context (tabs, history, bookmarks), personal knowledge, tasks, focus sessions, and **107 built-in Website Tools** — with no backend server, no account required, and your own LLM API keys.
 
@@ -63,6 +72,12 @@ TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) 
 ## Screenshots
 
 <table>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/home.webp" alt="TokenyTab Home: greeting, site launcher, pinned cards, and AI input" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><strong>New Tab Home</strong>: Live weather greeting, site launcher, resizable pinned cards, and omnibox AI composer</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/chat.webp" alt="Chat: AI generates previewable and downloadable Markdown files" /></td>
     <td width="50%"><img src="docs/screenshots/cards-dark.webp" alt="Cards view in dark theme" /></td>
