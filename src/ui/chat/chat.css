@@ -60,6 +60,8 @@
 .proc-meta { flex-shrink: 0; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .proc-chev { color: var(--muted); transition: transform .2s; }
 .proc-chev.rot { transform: rotate(180deg); }
+.proc-progress { height: 2px; background: var(--surface-2); overflow: hidden; }
+.proc-progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #3ecf8e)); transition: width .28s ease; }
 .proc-steps { list-style: none; margin: 0; padding: 4px 12px 12px; display: grid; gap: 2px; border-top: 1px solid var(--border); }
 .proc-step { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; padding-top: 6px; }
 /* timeline rail between marks */

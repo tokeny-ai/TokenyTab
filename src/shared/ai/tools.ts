@@ -17,6 +17,7 @@ import {
 } from "../browser";
 import { type CardSpec, parseShowCard, SHOW_CARD_DOC } from "../cards";
 import { getAll } from "../db";
+import { type AutomationSchedule, describeSchedule, listAutomations, saveAutomation } from "../features/automations";
 import { buildBrief } from "../features/brief";
 import { startFocus } from "../features/focus";
 import { FILE_FORMAT_IDS, FILE_FORMATS, fileBlob, fileName, resolveFormat } from "../features/files";
@@ -425,6 +426,59 @@ export function createCoreTools(host: ToolHost): AgentTool<any, ToolCardDetails>
 				const removed = await forgetMemory(p.query);
 				if (!removed.length) return ok(`没有找到与「${p.query}」匹配的长期记忆。`);
 				return ok(`已删除 ${removed.length} 条长期记忆：${removed.map((m) => `「${m.text}」`).join("、")}`);
+			},
+		}),
+		defineTool({
+			name: "list_automations",
+			label: "查看定时任务",
+			description: "列出用户已配置的定时自动任务及其调度时间与最近执行状态。",
+			parameters: obj({}),
+			execute: async () => {
+				const list = await listAutomations();
+				if (!list.length) return ok("当前没有已配置的定时自动任务（可以在「设置 → 定时任务」中管理，或直接让我帮你创建）。");
+				return ok(
+					json(
+						list.map((r) => ({
+							id: r.id,
+							name: r.name,
+							enabled: r.enabled,
+							schedule: describeSchedule(r),
+							lastStatus: r.lastStatus,
+							lastRunAt: r.lastRunAt,
+							lastSummary: r.lastSummary,
+						})),
+					),
+				);
+			},
+		}),
+		defineTool({
+			name: "create_automation",
+			label: "创建定时任务",
+			description:
+				"创建一个定时后台自主运行的 AI 任务（如每天早 8:30 生成科技速递、每周五下午 5 点自动整理本周周报）。后台运行结果会自动保存为对话与知识库笔记并推送桌面通知。",
+			parameters: obj({
+				name: str({ description: "任务名称，如「每日科技速递」「每周五周报」" }),
+				prompt: str({ description: "到点时交给 AI 自动执行的完整指令（可点名工具或技能）" }),
+				schedule: oneOf(["daily", "weekly", "interval"], { description: "调度类型：daily 每天 / weekly 每周 / interval 每隔几小时" }),
+				hour: opt(int({ description: "小时（0–23，daily/weekly 使用，默认 9）" })),
+				minute: opt(int({ description: "分钟（0–59，daily/weekly 使用，默认 0）" })),
+				weekday: opt(int({ description: "周几（0=周日, 1=周一…5=周五, 6=周六，weekly 使用，默认 5）" })),
+				intervalHours: opt(int({ description: "间隔小时数（1–24，interval 使用，默认 6）" })),
+			}),
+			execute: async (_id, p) => {
+				const rule = await saveAutomation({
+					name: p.name.trim(),
+					prompt: p.prompt.trim(),
+					enabled: true,
+					schedule: p.schedule as AutomationSchedule,
+					hour: p.hour ?? 9,
+					minute: p.minute ?? 0,
+					weekday: p.weekday,
+					intervalHours: p.intervalHours,
+					saveToNote: true,
+					notify: true,
+				});
+				return ok(`已创建定时任务「${rule.name}」（${describeSchedule(rule)}），到点后会在后台自动执行并将结果存入对话与知识库。可在「设置 → 定时任务」中随时编辑、立即运行或停用。`);
 			},
 		}),
 		defineTool({

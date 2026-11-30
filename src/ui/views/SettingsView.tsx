@@ -6,8 +6,19 @@ import { backupFileName, exportBackup, type ParsedBackup, readBackup, restoreBac
 import { pingModel } from "../../shared/ai/complete";
 import { apiKeyFor, CUSTOM_PROVIDER, listModels, listProviders } from "../../shared/ai/models";
 import { PROVIDER_ORDER, providerMeta } from "../../shared/ai/providerMeta";
+import { clearTelemetry, loadTelemetry, summarizeTelemetry, type TelemetrySummary } from "../../shared/ai/telemetry";
+import { describeToolCall } from "../../shared/ai/tools";
 import { type OptionalPermission, requestPermission } from "../../shared/browser";
 import { newId, put, remove } from "../../shared/db";
+import {
+	type AutomationRule,
+	type AutomationSchedule,
+	deleteAutomation,
+	describeSchedule,
+	listAutomations,
+	runAutomation,
+	saveAutomation,
+} from "../../shared/features/automations";
 import { type FolderStatus, getFolderStatus, grantFolderAccess, pickFolder } from "../../shared/features/localfiles";
 import { clearMemories, deleteMemoryById, listMemories, MEMORY_CATEGORY_LABELS, type MemoryCategory, type MemoryItem, saveMemory } from "../../shared/features/memory";
 import { listSkills } from "../../shared/features/skills";
@@ -834,15 +845,300 @@ function Skills() {
 	);
 }
 
+const AUTOMATION_TEMPLATES: { name: string; schedule: AutomationSchedule; hour: number; minute: number; weekday?: number; prompt: string }[] = [
+	{
+		name: "每日科技速递",
+		schedule: "daily",
+		hour: 8,
+		minute: 30,
+		prompt: "结合我的关注领域，调用 GitHub 热门或科技资讯工具获取今日最值得关注的 5 条 AI 与工程动态，按「一句话总览 + 5 条精选（含链接与看点）」输出 Markdown。",
+	},
+	{
+		name: "每周五自动周报",
+		schedule: "weekly",
+		hour: 17,
+		minute: 0,
+		weekday: 5,
+		prompt: "按周报技能执行：查看近 7 天工作相关浏览记录、已完成任务与知识库收藏，输出「本周完成 / 进行中 / 下周计划 / 风险」周报草稿。",
+	},
+];
+
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+function Automations() {
+	const [rules, setRules] = useState<AutomationRule[]>([]);
+	const [runningId, setRunningId] = useState<string>();
+	const [name, setName] = useState("");
+	const [prompt, setPrompt] = useState("");
+	const [schedule, setSchedule] = useState<AutomationSchedule>("daily");
+	const [hour, setHour] = useState(8);
+	const [minute, setMinute] = useState(30);
+	const [weekday, setWeekday] = useState(5);
+	const [intervalHours, setIntervalHours] = useState(6);
+
+	const reload = () => void listAutomations().then(setRules);
+	useEffect(() => {
+		reload();
+	}, []);
+
+	const addRule = async () => {
+		if (!name.trim() || !prompt.trim()) return;
+		await saveAutomation({ name: name.trim(), prompt: prompt.trim(), enabled: true, schedule, hour, minute, weekday, intervalHours, saveToNote: true, notify: true });
+		setName("");
+		setPrompt("");
+		reload();
+	};
+
+	const runNow = async (id: string) => {
+		setRunningId(id);
+		try {
+			await runAutomation(id);
+		} finally {
+			setRunningId(undefined);
+			reload();
+		}
+	};
+
+	return (
+		<>
+			<PageHead
+				icon={<span className="st-page-ico"><Icon name="clock" /></span>}
+				title="定时任务"
+				hint="让 AI 按计划在后台自主运行（安全模式：不会自动提交表单或执行不可撤销操作），完成后自动存入对话与知识库并通知你。"
+			/>
+			<Section title="新建定时任务" hint="也可以在对话里直接让 AI 帮你创建（如「每周五 17:00 自动写周报」）。">
+				<div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+					{AUTOMATION_TEMPLATES.map((tpl) => (
+						<button
+							key={tpl.name}
+							type="button"
+							className="btn ghost sm"
+							onClick={() => {
+								setName(tpl.name);
+								setPrompt(tpl.prompt);
+								setSchedule(tpl.schedule);
+								setHour(tpl.hour);
+								setMinute(tpl.minute);
+								if (tpl.weekday !== undefined) setWeekday(tpl.weekday);
+							}}
+						>
+							<Icon name="plus" size="s" />
+							模板：{tpl.name}
+						</button>
+					))}
+				</div>
+				<Row label="任务名称">
+					<input className="inp" value={name} placeholder="例如：每日科技速递" onChange={(e) => setName(e.target.value)} />
+				</Row>
+				<Row label="执行周期">
+					<div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+						<select className="inp" style={{ width: 110 }} value={schedule} onChange={(e) => setSchedule(e.target.value as AutomationSchedule)}>
+							<option value="daily">每天</option>
+							<option value="weekly">每周</option>
+							<option value="interval">每隔几小时</option>
+						</select>
+						{schedule === "weekly" && (
+							<select className="inp" style={{ width: 88 }} value={weekday} onChange={(e) => setWeekday(Number(e.target.value))}>
+								{WEEKDAYS.map((w, i) => (
+									<option key={w} value={i}>
+										{w}
+									</option>
+								))}
+							</select>
+						)}
+						{schedule === "interval" ? (
+							<input className="inp num" type="number" min={1} max={24} value={intervalHours} onChange={(e) => setIntervalHours(Number(e.target.value))} />
+						) : (
+							<>
+								<input className="inp num" style={{ width: 64 }} type="number" min={0} max={23} value={hour} onChange={(e) => setHour(Number(e.target.value))} />
+								<span>:</span>
+								<input className="inp num" style={{ width: 64 }} type="number" min={0} max={59} value={minute} onChange={(e) => setMinute(Number(e.target.value))} />
+							</>
+						)}
+					</div>
+				</Row>
+				<Row label="AI 指令" hint="到点时自动交给 AI 执行" stack>
+					<textarea className="inp" rows={3} value={prompt} placeholder="描述要 AI 自动完成的工作…" onChange={(e) => setPrompt(e.target.value)} />
+				</Row>
+				<div className="row" style={{ justifyContent: "flex-end", marginTop: 8 }}>
+					<button type="button" className="btn primary sm" disabled={!name.trim() || !prompt.trim()} onClick={() => void addRule()}>
+						<Icon name="plus" size="s" />
+						添加定时任务
+					</button>
+				</div>
+			</Section>
+			<Section title={`已配置任务（${rules.length}）`} hint="开启后每分钟自动检查到点任务；也可点击「立即运行」马上测试。">
+				{rules.length === 0 ? (
+					<div className="st-empty small">还没有定时任务，点击上方模板快速创建一个。</div>
+				) : (
+					<div className="st-models">
+						{rules.map((r) => {
+							const busy = runningId === r.id;
+							return (
+								<div key={r.id} className="st-model" style={{ alignItems: "flex-start" }}>
+									<div className="grow">
+										<div className="st-model-name">
+											<span>{r.name}</span>
+											<span className="tag local">{describeSchedule(r)}</span>
+											{r.lastStatus === "ok" && <span className="tag ok">上次成功</span>}
+											{r.lastStatus === "error" && <span className="tag">上次失败</span>}
+										</div>
+										<div className="meta ellipsis" title={r.prompt}>
+											{r.prompt}
+										</div>
+										{r.lastRunAt && (
+											<div className="meta" style={{ marginTop: 2 }}>
+												最近运行：{new Date(r.lastRunAt).toLocaleString("zh-CN", { dateStyle: "short", timeStyle: "short" })}
+												{r.lastError ? ` · 错误：${r.lastError}` : r.lastSummary ? ` · ${r.lastSummary.slice(0, 60)}` : ""}
+											</div>
+										)}
+									</div>
+									<div className="row" style={{ gap: 6, flexShrink: 0 }}>
+										<button type="button" className="btn sm" disabled={busy} onClick={() => void runNow(r.id)}>
+											<Icon name="play" size="s" />
+											{busy ? "运行中…" : "立即运行"}
+										</button>
+										<button
+											type="button"
+											role="switch"
+											aria-checked={r.enabled}
+											aria-label={r.name}
+											className={`switch${r.enabled ? " on" : ""}`}
+											onClick={async () => {
+												await saveAutomation({ ...r, enabled: !r.enabled });
+												reload();
+											}}
+										/>
+										<button
+											type="button"
+											className="btn ghost sm"
+											title="删除任务"
+											onClick={async () => {
+												await deleteAutomation(r.id);
+												reload();
+											}}
+										>
+											<Icon name="x" size="s" />
+										</button>
+									</div>
+								</div>
+							);
+						})}
+					</div>
+				)}
+			</Section>
+		</>
+	);
+}
+
+const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+const fmtCost = (c: number) => (c > 0 ? `$${c.toFixed(4)}` : "—");
+const fmtDur = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
+
+function Diagnostics() {
+	const [summary, setSummary] = useState<TelemetrySummary>();
+	const reload = () => void loadTelemetry().then((d) => setSummary(summarizeTelemetry(d)));
+	useEffect(() => {
+		reload();
+	}, []);
+
+	return (
+		<>
+			<PageHead
+				icon={<span className="st-page-ico"><Icon name="sparkles" /></span>}
+				title="运行诊断"
+				hint="全部统计仅保存在本机，帮助你掌握 Token 消耗、缓存命中率、响应耗时与工具健康度。"
+				actions={
+					summary && summary.totalTurns > 0 ? (
+						<button
+							type="button"
+							className="btn ghost sm"
+							onClick={async () => {
+								await clearTelemetry();
+								reload();
+							}}
+						>
+							清空统计
+						</button>
+					) : undefined
+				}
+			/>
+			<Section title="Token 与成本概览">
+				{!summary || summary.totalTurns === 0 ? (
+					<div className="st-empty small">还没有记录到对话统计，发起几次对话后这里会自动更新。</div>
+				) : (
+					<>
+						<Row label="今日用量" hint={`${summary.todayTurns} 轮模型请求`}>
+							<span className="mono">
+								{fmtTokens(summary.todayTokens)} tokens · {fmtCost(summary.todayCost)}
+							</span>
+						</Row>
+						<Row label="累计用量" hint={`${summary.totalTurns} 轮模型请求 · 输入 ${fmtTokens(summary.totalInput)} / 输出 ${fmtTokens(summary.totalOutput)}`}>
+							<span className="mono">
+								{fmtTokens(summary.totalTokens)} tokens · {fmtCost(summary.totalCost)}
+							</span>
+						</Row>
+						<Row label="Prompt Cache 命中率" hint={`累计命中缓存 ${fmtTokens(summary.totalCacheRead)} tokens`}>
+							<span className="mono">{`${Math.round(summary.cacheHitRate * 100)}%`}</span>
+						</Row>
+						<Row label="平均单轮耗时" hint="近 120 轮请求均值">
+							<span className="mono">{summary.avgDurationMs > 0 ? fmtDur(summary.avgDurationMs) : "—"}</span>
+						</Row>
+					</>
+				)}
+			</Section>
+			{summary && summary.byModel.length > 0 && (
+				<Section title="模型分布" hint="最近 120 轮请求的模型 Token 占比。">
+					<div className="st-models">
+						{summary.byModel.map((m) => (
+							<div key={m.key} className="st-model">
+								<div className="grow">
+									<div className="st-model-name mono">{m.key}</div>
+									<div className="meta">{m.turns} 轮</div>
+								</div>
+								<span className="mono">
+									{fmtTokens(m.tokens)} · {fmtCost(m.cost)}
+								</span>
+							</div>
+						))}
+					</div>
+				</Section>
+			)}
+			{summary && summary.topTools.length > 0 && (
+				<Section title="工具健康度排行" hint="按调用次数排序，方便识别慢工具或高失败率工具。">
+					<div className="st-models">
+						{summary.topTools.map((t) => (
+							<div key={t.name} className="st-model">
+								<div className="grow">
+									<div className="st-model-name">
+										<span>{describeToolCall(t.name, {})}</span>
+										<span className={`tag ${t.errors === 0 ? "ok" : "local"}`}>成功率 {Math.round(t.successRate * 100)}%</span>
+									</div>
+									<div className="meta mono ellipsis">
+										{t.name} · {t.calls} 次{t.errors ? `（失败 ${t.errors} 次）` : ""} · 均耗时 {fmtDur(t.avgMs)}
+										{t.lastError ? ` · 最近报错：${t.lastError}` : ""}
+									</div>
+								</div>
+							</div>
+						))}
+					</div>
+				</Section>
+			)}
+		</>
+	);
+}
+
 // ── shell ───────────────────────────────────────────────────────────
 
-type Page = { kind: "global" } | { kind: "channel"; id: string } | { kind: "general" | "brief" | "focus" | "skills" | "privacy" | "backup" };
+type Page = { kind: "global" } | { kind: "channel"; id: string } | { kind: "general" | "brief" | "focus" | "skills" | "automations" | "diagnostics" | "privacy" | "backup" };
 
 const GENERAL_PAGES: { kind: Exclude<Page["kind"], "global" | "channel">; label: string; icon: IconName }[] = [
 	{ kind: "general", label: "个人与偏好", icon: "pin" },
 	{ kind: "brief", label: "每日简报", icon: "news" },
 	{ kind: "focus", label: "专注", icon: "target" },
 	{ kind: "skills", label: "技能", icon: "wand" },
+	{ kind: "automations", label: "定时任务", icon: "clock" },
+	{ kind: "diagnostics", label: "运行诊断", icon: "sparkles" },
 	{ kind: "privacy", label: "隐私与权限", icon: "shield" },
 	{ kind: "backup", label: "数据备份", icon: "download" },
 ];
@@ -931,6 +1227,8 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 				{page.kind === "brief" && <Brief draft={draft} set={set} />}
 				{page.kind === "focus" && <Focus draft={draft} set={set} />}
 				{page.kind === "skills" && <Skills />}
+				{page.kind === "automations" && <Automations />}
+				{page.kind === "diagnostics" && <Diagnostics />}
 				{page.kind === "privacy" && <Privacy />}
 				{page.kind === "backup" && <Backup />}
 			</div>

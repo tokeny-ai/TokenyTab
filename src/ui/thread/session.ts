@@ -8,6 +8,7 @@ import { createWorkbenchAgent, type Surface, type WorkbenchAgentHandle } from ".
 import { assistantText } from "../../shared/ai/complete";
 import { CONTEXT_MARKER, type CardMessage, type EventMessage } from "../../shared/ai/messages";
 import { assertConfigured } from "../../shared/ai/models";
+import { recordAssistantTurn, recordToolExecution } from "../../shared/ai/telemetry";
 import { suggestTitle } from "../../shared/ai/title";
 import { type BrowserStepDetails, type ConfirmOptions, endBrowserRuns, forgetBrowserRun } from "../../shared/ai/webTools";
 import { newId, put, update } from "../../shared/db";
@@ -334,6 +335,8 @@ export class ChatSession {
 					this.pendingToolCalls = new Set(agent.state.pendingToolCalls);
 					// A queued message just reached the model: it is part of the conversation now.
 					if (event.message.role === "user") this.queued = this.queued.filter((q) => q.message !== event.message);
+					if (event.message.role === "assistant") void recordAssistantTurn(event.message);
+					else if (event.message.role === "toolResult") void recordToolExecution(event.message);
 					this.changed();
 					// Saved as the run goes, so a reload, a discarded tab or another new tab never loses the conversation.
 					void this.persist();

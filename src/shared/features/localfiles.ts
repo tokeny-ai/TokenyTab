@@ -3,6 +3,7 @@
 // in IndexedDB. Chrome grants read and edit access per session: after a browser restart, or the first time a file is
 // saved, access is asked for again, which needs a click.
 import { kvGet, kvSet } from "../db";
+import { extractSnippet, rankBm25 } from "./bm25";
 
 declare global {
 	interface Window {
@@ -75,36 +76,32 @@ export interface LocalHit {
 	snippet: string;
 }
 
-/** Case-insensitive term search across the folder's text files; returns best files with a snippet. */
+/** BM25 + CJK bigram hybrid search across the folder's text files; returns best files with dense matching snippets. */
 export async function searchLocalFiles(query: string, limit = 8): Promise<LocalHit[]> {
 	const root = await readableRoot();
-	const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-	if (terms.length === 0) return [];
-	const hits: LocalHit[] = [];
+	if (!query.trim()) return [];
+	const docs: { item: { path: string; text: string }; recency: number; fields: { text: string; weight: number }[] }[] = [];
 	let count = 0;
 	for await (const { path, handle } of walk(root, "")) {
 		if (++count > MAX_FILES) break;
 		const file = await handle.getFile();
 		if (file.size > 512_000) continue;
 		const text = await file.text();
-		const lower = text.toLowerCase();
-		const pathLower = path.toLowerCase();
-		let score = 0;
-		let first = -1;
-		for (const t of terms) {
-			if (pathLower.includes(t)) score += 3;
-			const at = lower.indexOf(t);
-			if (at >= 0) {
-				score += 1 + Math.min(lower.split(t).length - 2, 5) * 0.2;
-				if (first < 0) first = at;
-			}
-		}
-		if (score > 0) {
-			const start = Math.max(0, first - 80);
-			hits.push({ path, score, snippet: text.slice(start, start + 240).replace(/\s+/g, " ") });
-		}
+		docs.push({
+			item: { path, text },
+			recency: file.lastModified,
+			fields: [
+				{ text: path, weight: 3.0 },
+				{ text, weight: 1.0 },
+			],
+		});
 	}
-	return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+	const hits = rankBm25(docs, query, limit);
+	return hits.map((h) => ({
+		path: h.item.path,
+		score: Math.round(h.score * 100) / 100,
+		snippet: extractSnippet(h.item.text, h.matchedTerms, 240),
+	}));
 }
 
 export async function readLocalFile(path: string, maxChars = 20000): Promise<string> {

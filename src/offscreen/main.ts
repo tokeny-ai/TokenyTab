@@ -1,5 +1,6 @@
 // Offscreen document: executes AI jobs dispatched by the service worker.
 import { getAll } from "../shared/db";
+import { runAutomation } from "../shared/features/automations";
 import { buildBrief } from "../shared/features/brief";
 import { reviewFocusSession } from "../shared/features/focus";
 import { enrichNote } from "../shared/features/notes";
@@ -15,6 +16,9 @@ async function run(job: WorkerJob): Promise<void> {
 			return;
 		case "focus-review":
 			await reviewFocusSession(job.id);
+			return;
+		case "run-automation":
+			await runAutomation(job.id);
 			return;
 	}
 }

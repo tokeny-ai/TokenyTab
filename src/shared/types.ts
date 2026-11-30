@@ -142,7 +142,8 @@ export interface FocusState {
 export type WorkerJob =
 	| { type: "enrich-note"; id: string }
 	| { type: "build-brief"; force?: boolean }
-	| { type: "focus-review"; id: string };
+	| { type: "focus-review"; id: string }
+	| { type: "run-automation"; id: string };
 
 export interface WorkerMessage {
 	target: "offscreen";

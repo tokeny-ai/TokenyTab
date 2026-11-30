@@ -199,10 +199,14 @@ function Process({ calls, state, siteTools, confirmation, confirmCallId }: { cal
 	const [userOpen, setUserOpen] = useState<boolean>();
 	// show_card is pure presentation: its card is the step.
 	const visible = calls.filter((c) => c.name !== "show_card" || isRunning(c, state) || state.results.get(c.id)?.isError);
-	const running = visible.find((c) => isRunning(c, state));
+	const runningCalls = visible.filter((c) => isRunning(c, state));
+	const running = runningCalls[0];
+	const doneCount = visible.length - runningCalls.length;
+	const parallel = visible.length >= 2 && runningCalls.length >= 2;
 	const errors = visible.filter((c) => state.results.get(c.id)?.isError).length;
 	const open = userOpen ?? (!!running || !!confirmCallId);
 	const total = visible.reduce((ms, c) => ms + (state.results.get(c.id)?.durationMs ?? 0), 0);
+	const progressPct = visible.length > 0 ? Math.round((doneCount / visible.length) * 100) : 0;
 	// The model sometimes re-shows a tool's card with show_card: identical cards appear once.
 	const shown = new Set<string>();
 	const primary = calls.flatMap((c) => {
@@ -220,7 +224,11 @@ function Process({ calls, state, siteTools, confirmation, confirmCallId }: { cal
 					<button type="button" className="proc-head" onClick={() => setUserOpen(!open)} aria-expanded={open}>
 						<span className="proc-ico">{running ? <span className="spinner" /> : <Icon name={errors ? "x" : "sparkles"} size="s" />}</span>
 						<span className="proc-title grow ellipsis">
-							{running ? (
+							{parallel ? (
+								<>
+									<b>正在并行调研</b> {runningCalls.length} 项同时进行 · 已完成 {doneCount}/{visible.length}
+								</>
+							) : running ? (
 								<>
 									<b>正在使用</b> {stepLabel(running, siteTools)}
 								</>
@@ -231,11 +239,17 @@ function Process({ calls, state, siteTools, confirmation, confirmCallId }: { cal
 							)}
 						</span>
 						<span className="proc-meta">
-							{visible.length} 步{errors ? ` · ${errors} 个失败` : ""}
+							{running && visible.length >= 2 ? `${doneCount}/${visible.length} 完成` : `${visible.length} 步`}
+							{errors ? ` · ${errors} 个失败` : ""}
 							{total > 0 && !running ? ` · ${formatMs(total)}` : ""}
 						</span>
 						<Icon name="chevd" size="s" className={`proc-chev${open ? " rot" : ""}`} />
 					</button>
+					{running && visible.length >= 2 && (
+						<div className="proc-progress" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+							<div className="proc-progress-bar" style={{ width: `${Math.max(8, progressPct)}%` }} />
+						</div>
+					)}
 					{open && (
 						<ol className="proc-steps">
 							{visible.map((c) => (

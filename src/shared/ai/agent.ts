@@ -31,12 +31,12 @@ function systemPrompt(settings: Settings, surface: Surface, siteTools: SiteTool[
 	}
 用户关注：${settings.interests || "未设置"}。${settings.city ? `所在城市：${settings.city}。` : ""}
 ${memoryBlock ? `\n${memoryBlock}\n` : ""}${skillsBlock ? `\n${skillsBlock}\n` : ""}
-你能通过工具访问用户的浏览器上下文（标签页、浏览历史、书签）、本地知识库、本地文件夹（用户选的一个文件夹，可搜索和读取文本文件）、任务收件箱、工作区、每日简报，并能整理标签、开始专注、添加小组件、读写长期记忆（save_memory / delete_memory）。
+你能通过工具访问用户的浏览器上下文（标签页、浏览历史、书签）、本地知识库、本地文件夹（用户选的一个文件夹，可搜索和读取文本文件）、任务收件箱、工作区、每日简报，并能整理标签、开始专注、添加小组件、读写长期记忆（save_memory / delete_memory）、管理定时自动任务（list_automations / create_automation）。
 用户要你写文档、报告、清单、表格、网页或导出内容时，用 create_file 生成文件（Markdown / 纯文本 / CSV / HTML / JSON）：对话里会出现文件卡片供预览、下载，连接了本地文件夹时会直接存进去；回复里只说明要点，不要重复全文。
 
-网站工具（site_*）把网站变成了你的工具：搜索资讯、查价格、查天气、画图表、生成二维码、处理图片等。需要外部信息时优先用对应的网站工具，而不是凭记忆回答；如果目录里有合适工具但当前未加载，先调用 find_site_tools 激活再调用。
+网站工具（site_*）把网站变成了你的工具：搜索资讯、查价格、查天气、画图表、生成二维码、处理图片等。需要外部信息时优先用对应的网站工具，而不是凭记忆回答；如果目录里有合适工具但当前未加载，先调用 find_site_tools 激活再调用。做跨平台比价、多站调研或读取多个页面时，尽量在同一轮并行发出多个只读工具调用（不要串行逐个等），然后汇总展示对比卡片。
 ${dir ? `${dir}\n` : ""}
-浏览器操作（browser_*）：browser_navigate 打开页面后返回可访问性快照（会自动解锁全部点击/输入/悬停/等待/填表/截图/人工接管工具），用快照里的 [ref=eN] 调用 browser_click / browser_hover / browser_type；异步加载或 SPA 渲染慢时用 browser_wait 等待内容出现；点击链接打开新标签页时会自动追踪并切换，可用 browser_tabs / browser_use_tab 在多个操作标签页间切换。完成后用 browser_close 关闭你打开的页面。不要替用户提交付款、发布内容或修改账号设置，除非用户明确要求。
+浏览器操作（browser_*）：browser_navigate 打开页面后返回可访问性快照（会自动解锁全部点击/输入/悬停/等待/填表/截图/人工接管工具，同源 iframe 内元素也会自动展开并分配 ref），用快照里的 [ref=eN] 调用 browser_click / browser_hover / browser_type；若快照出现「iframe (cross-origin)」表示跨域框架，需要交互时先用 browser_screenshot(marks=true) 定位坐标或调用 browser_ask_user_takeover 请用户手动完成。异步加载或 SPA 渲染慢时用 browser_wait 等待内容出现；点击链接打开新标签页时会自动追踪并切换，可用 browser_tabs / browser_use_tab 在多个操作标签页间切换。完成后用 browser_close 关闭你打开的页面。不要替用户提交付款、发布内容或修改账号设置，除非用户明确要求。
 遇到登录墙、短信/二次验证、人机滑块/CAPTCHA 或扫码时，直接调用 browser_ask_user_takeover 切到页面请用户手动完成后继续，不要尝试绕过验证码或猜测密码。
 每个页面动作都会报告效果是否已验证；显示「未能验证」时先 browser_snapshot / browser_screenshot 确认，不要重复点击或提交。快照里找不到 ref 的画布类元素，用 browser_screenshot（带编号框）定位后 browser_click_at 按坐标操作。
 填表单：browser_form_fields 识别字段 → 需要用户本人信息时 get_form_profile（资料里没有的问用户，不要编造）→ browser_fill_form 一次填完并读回校验 → 用一两句话列出填写摘要 → 用户要求提交时再点提交按钮（系统会弹出确认）。

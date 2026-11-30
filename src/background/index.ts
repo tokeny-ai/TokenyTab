@@ -2,6 +2,7 @@
 // pi-ai lazy-loads provider SDKs with dynamic import(), which service workers do not allow.
 import { hostOf, readTab } from "../shared/browser";
 import { get } from "../shared/db";
+import { findDueAutomations } from "../shared/features/automations";
 import { createNote, finishFocus } from "../shared/records";
 import { loadFocus, loadSettings, type SettingsRequest, saveFocus, startOnboarding, today } from "../shared/settings";
 import type { WorkerJob, WorkerMessage } from "../shared/types";
@@ -19,6 +20,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 		chrome.contextMenus.create({ id: MENU_SAVE_PAGE, title: "保存此页面到 TokenyTab", contexts: ["page"] });
 	});
 	void chrome.alarms.create("brief-check", { periodInMinutes: 30, delayInMinutes: 1 });
+	void chrome.alarms.create("automation-check", { periodInMinutes: 1, delayInMinutes: 1 });
 	// Installs and updates can reset dynamic rules after the worker's startup call already ran.
 	void installImageRefererRules();
 	// Earlier versions cached an AI summary for 工作现场 here; the card now reads browsing history directly.
@@ -32,6 +34,10 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 
 // Dynamic rules persist, but re-applying on every worker start keeps them in sync after updates and reloads.
 void installImageRefererRules();
+// Ensure the lightweight scheduled-automation ticker alarm exists even across extension restarts.
+void chrome.alarms.get("automation-check").then((a) => {
+	if (!a) void chrome.alarms.create("automation-check", { periodInMinutes: 1, delayInMinutes: 1 });
+});
 
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
@@ -81,6 +87,12 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 			await runInOffscreen({ type: "build-brief" });
 		}
 	}
+	if (alarm.name === "automation-check") {
+		const due = await findDueAutomations();
+		for (const rule of due) {
+			await runInOffscreen({ type: "run-automation", id: rule.id });
+		}
+	}
 	if (alarm.name === "focus-end") {
 		const session = await finishFocus();
 		if (!session) return;
@@ -126,5 +138,5 @@ chrome.tabs.onUpdated.addListener(async (_tabId, change, tab) => {
 });
 
 chrome.notifications.onClicked.addListener((id) => {
-	if (id.startsWith("focus-")) void chrome.tabs.create({});
+	if (id.startsWith("focus-") || id.startsWith("auto-")) void chrome.tabs.create({});
 });

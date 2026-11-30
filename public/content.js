@@ -55,10 +55,47 @@ let _visibilityCache = new WeakMap()
 function cachedStyle(el) {
   let s = _styleCache.get(el)
   if (!s) {
-    s = getComputedStyle(el)
+    const win = el.ownerDocument?.defaultView || window
+    s = win.getComputedStyle(el)
     _styleCache.set(el, s)
   }
   return s
+}
+
+/** Sum bounding offsets of enclosing same-origin iframes so coordinates align with the top viewport. */
+function getFrameOffset(el) {
+  let dx = 0
+  let dy = 0
+  let win = el?.ownerDocument?.defaultView
+  while (win && win !== window) {
+    let frame = null
+    try { frame = win.frameElement } catch { break }
+    if (!frame) break
+    const r = frame.getBoundingClientRect()
+    dx += r.left
+    dy += r.top
+    win = frame.ownerDocument?.defaultView
+  }
+  return { dx, dy }
+}
+
+/** Element bounding rect in top-level viewport CSS pixels (works across nested same-origin iframes). */
+function viewportRect(el) {
+  const r = el.getBoundingClientRect()
+  if (!el?.ownerDocument || el.ownerDocument === document) return r
+  const { dx, dy } = getFrameOffset(el)
+  return { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy, width: r.width, height: r.height }
+}
+
+/** Safe same-origin iframe document lookup (returns null for cross-origin or detached iframes). */
+function sameOriginFrameDoc(iframe) {
+  try {
+    const doc = iframe.contentDocument
+    if (!doc || !doc.body) return null
+    return doc
+  } catch {
+    return null
+  }
 }
 
 function clearCaches() {
@@ -77,8 +114,9 @@ function isVisible(el) {
 
   let visible = true
   // BODY/HTML are document roots and commonly have offsetParent === null;
-  // treating them as hidden makes content-mode snapshots empty on real pages.
-  const isDocumentRoot = el === document.body || el === document.documentElement
+  // treating them as hidden makes content-mode snapshots empty on real pages (and same-origin iframes).
+  const doc = el.ownerDocument || document
+  const isDocumentRoot = el === doc.body || el === doc.documentElement
   if (!isDocumentRoot && el.offsetParent === null) {
     const style = cachedStyle(el)
     if (style.position !== 'fixed' && style.position !== 'sticky' && style.display !== 'contents') {
@@ -284,6 +322,45 @@ function buildAriaTree(root, depth, maxDepth) {
     if (child.nodeType !== Node.ELEMENT_NODE) continue
     if (SKIP_TAGS.has(child.tagName)) continue
     if (!isVisible(child)) continue
+
+    if (child.tagName === 'IFRAME') {
+      const fdoc = sameOriginFrameDoc(child)
+      const label = (child.getAttribute('title') || child.getAttribute('name') || child.getAttribute('aria-label') || '').trim()
+      if (fdoc) {
+        const subNodes = buildAriaTree(fdoc.body, depth + 1, maxDepth)
+        if (subNodes.length > 0) {
+          const node = {
+            role: 'iframe',
+            name: label || (fdoc.title || '').slice(0, 60),
+            ref: null,
+            element: child,
+            attrs: {},
+            children: subNodes,
+            pseudoBefore: '',
+            pseudoAfter: '',
+            _fingerprint: null,
+          }
+          node._fingerprint = computeFingerprint(node)
+          nodes.push(node)
+        }
+      } else {
+        const src = (child.getAttribute('src') || '').slice(0, 100)
+        const node = {
+          role: 'iframe',
+          name: `${label ? `${label} ` : ''}(cross-origin${src ? `: ${src}` : ''})`.trim(),
+          ref: null,
+          element: child,
+          attrs: {},
+          children: [],
+          pseudoBefore: '',
+          pseudoAfter: '',
+          _fingerprint: null,
+        }
+        node._fingerprint = computeFingerprint(node)
+        nodes.push(node)
+      }
+      continue
+    }
 
     const role = resolveRole(child)
     if (role === null) continue
@@ -997,7 +1074,7 @@ async function agentPoint(target) {
   if (!a.host) return
   let x, y
   if (target instanceof Element) {
-    const r = target.getBoundingClientRect()
+    const r = viewportRect(target)
     x = r.left + r.width / 2
     y = r.top + r.height / 2
     const ring = a.ring
@@ -1041,11 +1118,30 @@ async function agentBefore(msg, target, status) {
 }
 
 function deepElementFromPoint(x, y) {
-  let el = document.elementFromPoint(x, y)
-  while (el?.shadowRoot) {
-    const inner = el.shadowRoot.elementFromPoint(x, y)
-    if (!inner || inner === el) break
-    el = inner
+  let doc = document
+  let cx = x
+  let cy = y
+  let el = doc.elementFromPoint(cx, cy)
+  for (let depth = 0; el && depth < 12; depth++) {
+    if (el.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(cx, cy)
+      if (!inner || inner === el) break
+      el = inner
+      continue
+    }
+    if (el.tagName === 'IFRAME') {
+      const fdoc = sameOriginFrameDoc(el)
+      if (!fdoc) break
+      const fr = el.getBoundingClientRect()
+      cx -= fr.left
+      cy -= fr.top
+      doc = fdoc
+      const inner = fdoc.elementFromPoint(cx, cy)
+      if (!inner || inner === el) break
+      el = inner
+      continue
+    }
+    break
   }
   return el
 }
@@ -1076,7 +1172,7 @@ function marksShow(labels) {
     if (list.length >= 150) break
     if (seen.has(el) || !el.isConnected || el.tagName === 'FORM') continue
     seen.add(el)
-    const r = el.getBoundingClientRect()
+    const r = viewportRect(el)
     if (r.width < 3 || r.height < 3 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) continue
     const cx = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1)
     const cy = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 1)
@@ -1107,22 +1203,31 @@ function marksHide() {
 let _effect = null
 
 function watchEffect() {
-  _effect?.observer.disconnect()
-  const effect = { mutations: 0, url: location.href, observer: null }
-  effect.observer = new MutationObserver((records) => {
-    for (const r of records) {
-      const host = _agent.host
-      if (host && (r.target === host || [...r.addedNodes, ...r.removedNodes].includes(host))) continue
-      effect.mutations++
-    }
-  })
-  effect.observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true })
+  if (_effect?.observers) for (const o of _effect.observers) o.disconnect()
+  const effect = { mutations: 0, url: location.href, observers: [] }
+  const attach = (doc) => {
+    if (!doc?.documentElement) return
+    const obs = new MutationObserver((records) => {
+      for (const r of records) {
+        const host = _agent.host
+        if (host && (r.target === host || [...r.addedNodes, ...r.removedNodes].includes(host))) continue
+        effect.mutations++
+      }
+    })
+    obs.observe(doc.documentElement, { childList: true, subtree: true, attributes: true, characterData: true })
+    effect.observers.push(obs)
+  }
+  attach(document)
+  for (const iframe of document.querySelectorAll('iframe')) {
+    const fdoc = sameOriginFrameDoc(iframe)
+    if (fdoc) attach(fdoc)
+  }
   _effect = effect
 }
 
 function takeEffect() {
   if (!_effect) return undefined
-  _effect.observer.disconnect()
+  for (const o of _effect.observers) o.disconnect()
   const result = { mutations: _effect.mutations, urlChanged: location.href !== _effect.url }
   _effect = null
   return result
@@ -1136,17 +1241,18 @@ function centerOf(el) {
 }
 
 function pointerSequence(el, x, y) {
-  const base = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: window, button: 0 }
+  const win = el.ownerDocument?.defaultView || window
+  const base = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: win, button: 0 }
   const pointer = { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true }
-  el.dispatchEvent(new PointerEvent('pointerover', pointer))
-  el.dispatchEvent(new MouseEvent('mouseover', base))
-  el.dispatchEvent(new PointerEvent('pointermove', pointer))
-  el.dispatchEvent(new MouseEvent('mousemove', base))
-  el.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }))
-  const proceed = el.dispatchEvent(new MouseEvent('mousedown', { ...base, buttons: 1 }))
-  if (proceed && el !== document.activeElement && typeof el.focus === 'function' && el.tabIndex >= 0) el.focus({ preventScroll: true })
-  el.dispatchEvent(new PointerEvent('pointerup', pointer))
-  el.dispatchEvent(new MouseEvent('mouseup', base))
+  el.dispatchEvent(new win.PointerEvent('pointerover', pointer))
+  el.dispatchEvent(new win.MouseEvent('mouseover', base))
+  el.dispatchEvent(new win.PointerEvent('pointermove', pointer))
+  el.dispatchEvent(new win.MouseEvent('mousemove', base))
+  el.dispatchEvent(new win.PointerEvent('pointerdown', { ...pointer, buttons: 1 }))
+  const proceed = el.dispatchEvent(new win.MouseEvent('mousedown', { ...base, buttons: 1 }))
+  if (proceed && el !== (el.ownerDocument || document).activeElement && typeof el.focus === 'function' && el.tabIndex >= 0) el.focus({ preventScroll: true })
+  el.dispatchEvent(new win.PointerEvent('pointerup', pointer))
+  el.dispatchEvent(new win.MouseEvent('mouseup', base))
 }
 
 /** Press and release, then the element's own click() so default actions (links, toggles, submit) run. */
@@ -1192,9 +1298,16 @@ const DATE_KINDS = new Set(['date', 'time', 'datetime-local', 'month', 'week'])
 const TRUE_WORDS = /^(true|1|yes|y|on|checked|是|勾选|选中|选择|确认|同意)$/i
 const FALSE_WORDS = /^(false|0|no|n|off|unchecked|否|不|不勾选|不选|取消|取消勾选)?$/i
 
-function deepQueryAll(root, selector, out = []) {
+function deepQueryAll(root, selector, out = [], depth = 0) {
+  if (depth > 6) return out
   for (const el of root.querySelectorAll(selector)) out.push(el)
-  for (const el of root.querySelectorAll('*')) if (el.shadowRoot) deepQueryAll(el.shadowRoot, selector, out)
+  for (const el of root.querySelectorAll('*')) {
+    if (el.shadowRoot) deepQueryAll(el.shadowRoot, selector, out, depth + 1)
+    if (el.tagName === 'IFRAME') {
+      const fdoc = sameOriginFrameDoc(el)
+      if (fdoc) deepQueryAll(fdoc, selector, out, depth + 1)
+    }
+  }
   return out
 }
 
