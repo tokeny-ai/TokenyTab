@@ -31,13 +31,13 @@
 
 > **Note on UI Language:** The extension UI and several built-in site tools are currently written in Simplified Chinese (`zh_CN`). English i18n is on the roadmap — PRs and feedback are very welcome!
 
-<div id="demo-video" align="center">
-  <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">
-    <img src="docs/screenshots/promo-cover.webp" alt="Watch TokenyTab 59s Full Demo Video (1080p)" width="100%" />
-  </a>
+<a id="demo-video"></a>
+
+https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
+
+<div align="center">
   <p>
-    <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4"><strong>▶ Watch the 59s Full Product Demo Video (1080p · With Music)</strong></a><br />
-    <sub>Real AI streaming & multi-theme workflows · 107 Website Tools · Resizable interactive widgets · Live themes & weather</sub>
+    <sub>Real AI streaming & multi-theme workflows · 107 Website Tools · Resizable interactive widgets · Live themes & weather · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">Download 1080p Original (42 MB)</a></sub>
   </p>
 </div>
 

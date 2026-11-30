@@ -29,13 +29,13 @@
 
 <br />
 
-<div id="演示视频" align="center">
-  <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">
-    <img src="docs/screenshots/promo-cover.webp" alt="点击观看 TokenyTab 59 秒完整演示视频（1080p）" width="100%" />
-  </a>
+<a id="演示视频"></a>
+
+https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
+
+<div align="center">
   <p>
-    <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4"><strong>▶ 点击观看 59 秒完整实机演示视频（1080p · 含配乐）</strong></a><br />
-    <sub>AI 流式输出与多主题对比 · 107 个网站工具全景 · 自由卡片缩放与互动 · 实时外观与天气主题切换</sub>
+    <sub>AI 流式输出与多主题对比 · 107 个网站工具全景 · 自由卡片缩放与互动 · 实时外观与天气主题切换 · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">下载 1080p 原画质版 (42 MB)</a></sub>
   </p>
 </div>
 
