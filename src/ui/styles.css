@@ -543,10 +543,10 @@ body::before { content: ""; position: fixed; inset: -40px; z-index: -3; backgrou
 body::after { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg); opacity: var(--wp-dim, 0); pointer-events: none; }
 /* glass / outline card styles and the greeting over wallpapers: see material.css */
 /* icon styles */
-html[data-icon-fill="mono"] :is(.nav-grid, .sites-grid) .site-icon:not(.add) { background: var(--surface) !important; color: var(--fg); box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgb(0 0 0 / 6%); }
-html[data-icon-fill="soft"] :is(.nav-grid, .sites-grid) .site-icon:not(.add) { background: color-mix(in srgb, var(--c, #888) 12%, var(--surface)) !important; color: var(--c, var(--fg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, #888) 14%, transparent); }
-html[data-icon-fill="glass"] :is(.nav-grid, .sites-grid) .site-icon:not(.add) { background: color-mix(in srgb, var(--c, var(--surface)) 16%, rgb(255 255 255 / 34%)) !important; color: var(--fg); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 40%, transparent), 0 4px 12px rgb(0 0 0 / 8%); }
-html[data-theme="dark"][data-icon-fill="glass"] :is(.nav-grid, .sites-grid) .site-icon:not(.add) { background: color-mix(in srgb, var(--c, var(--surface)) 24%, rgb(24 28 40 / 48%)) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%), 0 4px 12px rgb(0 0 0 / 28%); }
+html[data-icon-fill="mono"] :is(.nav-grid, .sites-grid, .site-drag-ghost) .site-icon:not(.add) { background: var(--surface) !important; color: var(--fg); box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgb(0 0 0 / 6%); }
+html[data-icon-fill="soft"] :is(.nav-grid, .sites-grid, .site-drag-ghost) .site-icon:not(.add) { background: color-mix(in srgb, var(--c, #888) 12%, var(--surface)) !important; color: var(--c, var(--fg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, #888) 14%, transparent); }
+html[data-icon-fill="glass"] :is(.nav-grid, .sites-grid, .site-drag-ghost) .site-icon:not(.add) { background: color-mix(in srgb, var(--c, var(--surface)) 16%, rgb(255 255 255 / 34%)) !important; color: var(--fg); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 40%, transparent), 0 4px 12px rgb(0 0 0 / 8%); }
+html[data-theme="dark"][data-icon-fill="glass"] :is(.nav-grid, .sites-grid, .site-drag-ghost) .site-icon:not(.add) { background: color-mix(in srgb, var(--c, var(--surface)) 24%, rgb(24 28 40 / 48%)) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%), 0 4px 12px rgb(0 0 0 / 28%); }
 html[data-labels="off"] .site-name { display: none; }
 html[data-labels="off"] .site { padding: 10px 4px; }
 html[data-updown="cn"] .up { color: var(--red); }

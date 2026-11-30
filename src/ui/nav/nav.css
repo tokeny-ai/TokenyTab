@@ -74,7 +74,12 @@ html[data-theme="dark"] .site-icon.fav.white-box > img { mix-blend-mode: normal;
 button.site { border: 0; background: none; font: inherit; color: inherit; }
 .site-icon.add { color: var(--muted); }
 .site:hover .site-icon.add { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.site.dragging { opacity: .4; }
+.site.dragging { opacity: .22; }
+.site.dragging .site-icon { transform: scale(.94); transition: transform .14s; }
+.site[data-site-drag="settling"] { opacity: 0 !important; transition: none !important; }
+.site-drag-ghost { position: fixed; z-index: 95; margin: 0; pointer-events: none; transform: scale(1.08); opacity: .96; filter: drop-shadow(0 14px 24px rgb(0 0 0 / 26%)); transition: transform .12s var(--ease-out); text-decoration: none; }
+.site-drag-ghost .rm-site { display: none !important; }
+body.site-dragging, body.site-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 [data-view="customize"] .nav-grid a.site { cursor: grab; }
 
 /* rows that are not tiles: top-sites permission prompt / empty state */

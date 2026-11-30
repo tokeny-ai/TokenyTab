@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { ACCENTS, type Appearance, DEFAULT_APPEARANCE, measureLuma, saveAppearance, WALLPAPERS, type Wallpaper, WEATHER_SCENE_OPTIONS, wallpaperLook } from "../../shared/appearance";
+import { ACCENTS, type Appearance, cacheCustomWallpaperPreview, DEFAULT_APPEARANCE, measureLuma, saveAppearance, WALLPAPERS, type Wallpaper, WEATHER_SCENE_OPTIONS, wallpaperLook } from "../../shared/appearance";
 import { useLiveSceneId } from "../components/WeatherScene";
 import { kvGet, kvSet } from "../../shared/db";
 import { loadNav, type NavSite, siteColor, siteLetter } from "../../shared/nav";
@@ -142,7 +142,7 @@ export function AppearanceDrawer() {
 	const upload = async (file: File | undefined) => {
 		if (!file) return;
 		if (!file.type.startsWith("image/")) return toast("请选择图片文件");
-		const luma = await measureLuma(file).catch(() => 1);
+		const [luma] = await Promise.all([measureLuma(file).catch(() => 1), cacheCustomWallpaperPreview(file)]);
 		await kvSet(CUSTOM_WALLPAPER_KEY, file);
 		set({
 			wallpaper: "custom",

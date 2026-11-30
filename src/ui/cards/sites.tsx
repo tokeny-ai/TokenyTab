@@ -3,7 +3,7 @@
 // are the card. On a board tile the grid fits the tile — three icons across and two down per grid cell — so a 1×1
 // 网站格子 (`list`: its own list, added from 常用卡片's right-click menu) sits among the cards like six 导航 icons.
 import { Pencil } from "lucide-react";
-import { type CSSProperties, type DragEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { iconRadius } from "../../shared/appearance";
 import { newId } from "../../shared/db";
 import { KV } from "../../shared/features/planner";
@@ -11,9 +11,9 @@ import { hostname, type NavSite, normalizeUrl, siteColor, siteLetter } from "../
 import { toolsForUrl } from "../../shared/sitetools/store";
 import { useKv } from "../hooks";
 import { AddSiteModal, type SiteModalDraft, urlKey } from "../nav/AddSiteModal";
-import { moveItem } from "../nav/NavSites";
 import { SiteIcon } from "../nav/SiteIcon";
 import { siteMenu } from "../nav/siteMenu";
+import { useSiteDrag } from "../nav/useSiteDrag";
 import { addMenuSection } from "../shell/ContextMenu";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
@@ -43,7 +43,6 @@ export function SitesCard({ list }: { list?: string }) {
 	const [sites, setSites] = useKv<NavSite[]>(list ? `${KV.sites}:${list}` : KV.sites, []);
 	const [editingOn, setEditing] = useState(false);
 	const [draft, setDraft] = useState<SiteModalDraft>();
-	const [dragId, setDragId] = useState<string>();
 	const target = useLinkTarget();
 	const enabledTools = useMemo(() => siteTools.filter((t) => enabledToolIds.has(t.id)), [siteTools, enabledToolIds]);
 	const editing = editingOn && sites.length > 0;
@@ -51,6 +50,7 @@ export function SitesCard({ list }: { list?: string }) {
 	const iconVars = { "--icon": `${iconSize}px`, "--icon-r": iconRadius(appearance.iconShape, iconSize) } as CSSProperties;
 	const mention = (refs: Reference[]) => setReferences([...references, ...refs.filter((r) => !references.some((x) => x.id === r.id))]);
 	const scrollRef = useRef<HTMLDivElement>(null);
+	const gridRef = useRef<HTMLDivElement>(null);
 	const [fit, setFit] = useState<{ cols: number; rows: number; row: number }>();
 
 	// Board tiles (not 放大 or chat, which size to their content): columns and row height follow the user's icon size.
@@ -120,25 +120,12 @@ export function SitesCard({ list }: { list?: string }) {
 		});
 	};
 
-	const dragProps = (s: NavSite) =>
-		editing
-			? {
-					draggable: true,
-					onDragStart: (e: DragEvent) => {
-						setDragId(s.id);
-						e.dataTransfer.effectAllowed = "move";
-					},
-					onDragOver: (e: DragEvent) => {
-						if (dragId && dragId !== s.id) e.preventDefault();
-					},
-					onDrop: (e: DragEvent) => {
-						e.preventDefault();
-						if (dragId) setSites((list) => moveItem(list, dragId, s.id));
-						setDragId(undefined);
-					},
-					onDragEnd: () => setDragId(undefined),
-				}
-			: {};
+	const { orderedSites, dragId, itemProps } = useSiteDrag({
+		sites,
+		enabled: sites.length > 1,
+		gridRef,
+		onCommit: (next) => setSites(() => next),
+	});
 
 	return (
 		<CardFrame
@@ -151,6 +138,7 @@ export function SitesCard({ list }: { list?: string }) {
 		>
 			<div ref={scrollRef} className="fun-scroll">
 				<div
+					ref={gridRef}
 					className={`sites-grid${editing ? " editing" : ""}${fit ? " fit" : ""}`}
 					style={{ ...iconVars, ...(fit ? { gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridAutoRows: `${fit.row}px` } : {}) } as CSSProperties}
 					onContextMenu={(e) =>
@@ -158,12 +146,12 @@ export function SitesCard({ list }: { list?: string }) {
 							fallback: true,
 							items: [
 								{ label: "添加网站", icon: <Icon name="plus" size="s" />, run: () => setDraft({ title: "", url: "" }) },
-								...(sites.length ? [{ label: editing ? "完成编辑" : "编辑网站", icon: <Icon name="pencil" size="s" />, hint: "点网站修改 · 拖动排序", run: () => setEditing(!editing) }] : []),
+								...(sites.length ? [{ label: editing ? "完成编辑" : "编辑网站", icon: <Icon name="pencil" size="s" />, hint: "点网站修改 · 直接拖动排序", run: () => setEditing(!editing) }] : []),
 							],
 						})
 					}
 				>
-					{sites.map((s) => {
+					{orderedSites.map((s) => {
 						const brand = toolsForUrl(siteTools, s.url)[0];
 						const tools = toolsForUrl(enabledTools, s.url);
 						return (
@@ -182,7 +170,7 @@ export function SitesCard({ list }: { list?: string }) {
 											}
 										: undefined
 								}
-								{...dragProps(s)}
+								{...itemProps(s)}
 								onContextMenu={(e) =>
 									addMenuSection(
 										e,

@@ -1,4 +1,4 @@
-import { type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../../shared/db";
 import {
 	hasTopSitesAccess,
@@ -24,6 +24,7 @@ import type { Reference } from "../thread/session";
 import { AddSiteModal, type SiteModalDraft } from "./AddSiteModal";
 import { SiteIcon } from "./SiteIcon";
 import { siteMenu } from "./siteMenu";
+import { reorderSiteList, useSiteDrag } from "./useSiteDrag";
 
 const ACTIVE_GROUP_KEY = "tokeny-nav-group";
 
@@ -32,15 +33,7 @@ interface GroupDraft {
 	name: string;
 }
 
-export function moveItem<T extends { id: string }>(list: T[], fromId: string, toId: string): T[] {
-	const from = list.findIndex((x) => x.id === fromId);
-	const to = list.findIndex((x) => x.id === toId);
-	if (from < 0 || to < 0 || from === to) return list;
-	const next = [...list];
-	const [moved] = next.splice(from, 1);
-	next.splice(to, 0, moved);
-	return next;
-}
+export const moveItem = reorderSiteList;
 
 /**
  * 网站导航: group switcher + `.nav-grid`. Shows at most `rows` rows (Infinity = all); the last visible slot then
@@ -55,7 +48,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	const [topAccess, setTopAccess] = useState<boolean>();
 	const [siteDraft, setSiteDraft] = useState<SiteModalDraft>();
 	const [groupDraft, setGroupDraft] = useState<GroupDraft>();
-	const [dragId, setDragId] = useState<string>();
+	const gridRef = useRef<HTMLDivElement>(null);
 
 	const list = groups ?? [];
 	const isTop = activeId === TOP_SITES_GROUP;
@@ -188,25 +181,12 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 
 	useLayoutEffect(onLayout, [group?.id, isTop, tileCount, topAccess, groups === undefined, !!siteDraft, !!groupDraft]);
 
-	const dragProps = (s: NavSite) =>
-		customize && editable
-			? {
-					draggable: true,
-					onDragStart: (e: DragEvent) => {
-						setDragId(s.id);
-						e.dataTransfer.effectAllowed = "move";
-					},
-					onDragOver: (e: DragEvent) => {
-						if (dragId && dragId !== s.id) e.preventDefault();
-					},
-					onDrop: (e: DragEvent) => {
-						e.preventDefault();
-						if (dragId) saveSites((list) => moveItem(list, dragId, s.id));
-						setDragId(undefined);
-					},
-					onDragEnd: () => setDragId(undefined),
-				}
-			: {};
+	const { orderedSites, dragId, itemProps } = useSiteDrag({
+		sites,
+		enabled: editable && sites.length > 1,
+		gridRef,
+		onCommit: (next) => saveSites(() => next),
+	});
 
 	const mention = (refs: Reference[]) => setReferences([...references, ...refs.filter((r) => !references.some((x) => x.id === r.id))]);
 	const navMenu = (e: ReactMouseEvent) =>
@@ -286,7 +266,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 				)}
 			</div>
 
-			<div className="nav-grid">
+			<div ref={gridRef} className="nav-grid">
 				{isTop && topAccess === false && (
 					<button type="button" className="nav-note" onClick={() => void grantTopSites()}>
 						<Icon name="history" size="s" />
@@ -294,7 +274,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 					</button>
 				)}
 				{isTop && topAccess && top.length === 0 && <div className="nav-note">还没有足够的浏览记录</div>}
-				{sites.slice(0, Math.min(visible, sites.length)).map((s) => {
+				{orderedSites.slice(0, Math.min(visible, orderedSites.length)).map((s) => {
 					const brand = toolsForUrl(siteTools, s.url)[0];
 					const tools = toolsForUrl(enabledTools, s.url);
 					return (
@@ -311,7 +291,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 										}
 									: undefined
 							}
-							{...dragProps(s)}
+							{...itemProps(s)}
 							onContextMenu={(e) =>
 								addMenuSection(
 									e,

@@ -1,5 +1,18 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Appearance, applyAppearance, applyUiScale, DEFAULT_APPEARANCE, loadAppearance, measureLuma, onAppearanceChange, uiScaleFor } from "../../shared/appearance";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type Appearance,
+	applyAppearance,
+	applyUiScale,
+	cacheCustomWallpaperPreview,
+	clearCachedCustomWallpaper,
+	DEFAULT_APPEARANCE,
+	loadAppearance,
+	measureLuma,
+	onAppearanceChange,
+	readCachedAppearance,
+	readCachedCustomWallpaper,
+	uiScaleFor,
+} from "../../shared/appearance";
 import { kvGet } from "../../shared/db";
 import { installImageRefererRules } from "../../shared/imageReferers";
 import { listSiteTools, loadEnabledTools } from "../../shared/sitetools/store";
@@ -43,16 +56,34 @@ function writeSession(state: SessionState): void {
 	}
 }
 
+const UNLOADED_BLOB = Symbol("unloaded-blob");
+
 function useAppearance(surface: Surface): Appearance {
-	const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
-	const customBlob = useStoreQuery(["kv"], () => kvGet<Blob>(CUSTOM_WALLPAPER_KEY), undefined);
-	const [customLuma, setCustomLuma] = useState<number>();
+	const cachedBoot = useMemo(() => readCachedAppearance(), []);
+	const cachedCustomUrl = useMemo(() => readCachedCustomWallpaper(), []);
+	const [appearance, setAppearance] = useState<Appearance>(() => cachedBoot?.appearance ?? DEFAULT_APPEARANCE);
+	const [appearanceReady, setAppearanceReady] = useState(() => !!cachedBoot);
+	const customBlob = useStoreQuery<Blob | undefined | typeof UNLOADED_BLOB>(["kv"], () => kvGet<Blob>(CUSTOM_WALLPAPER_KEY), UNLOADED_BLOB);
+	const [customLuma, setCustomLuma] = useState<number | undefined>(() => cachedBoot?.customLuma);
+	const [customObjectUrl, setCustomObjectUrl] = useState<string>();
 	// 实时天气 wallpaper: a new sky (and its light / dark tone) re-applies the appearance.
 	const sceneId = useLiveSceneId();
 	const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
 	useEffect(() => {
-		void loadAppearance().then(setAppearance);
-		return onAppearanceChange(setAppearance);
+		let alive = true;
+		void loadAppearance().then((loaded) => {
+			if (!alive) return;
+			setAppearance(loaded);
+			setAppearanceReady(true);
+		});
+		const off = onAppearanceChange((next) => {
+			setAppearance(next);
+			setAppearanceReady(true);
+		});
+		return () => {
+			alive = false;
+			off();
+		};
 	}, []);
 	useEffect(() => {
 		const mq = matchMedia("(prefers-color-scheme: dark)");
@@ -60,27 +91,50 @@ function useAppearance(surface: Surface): Appearance {
 		mq.addEventListener("change", onChange);
 		return () => mq.removeEventListener("change", onChange);
 	}, []);
-	// An uploaded wallpaper's brightness decides the 自动 theme.
+	// An uploaded wallpaper's brightness decides the 自动 theme; keep the cached preview active until the
+	// full-res Blob URL finishes decoding so reloading never flashes a fallback background.
 	useEffect(() => {
-		setCustomLuma(undefined);
-		if (customBlob) void measureLuma(customBlob).then(setCustomLuma, () => setCustomLuma(undefined));
-	}, [customBlob]);
-	useEffect(() => {
-		const url = customBlob ? URL.createObjectURL(customBlob) : undefined;
-		applyAppearance(appearance, url, customLuma);
+		if (customBlob === UNLOADED_BLOB) return;
+		if (!customBlob) {
+			clearCachedCustomWallpaper();
+			setCustomLuma(undefined);
+			setCustomObjectUrl(undefined);
+			return;
+		}
+		let alive = true;
+		const url = URL.createObjectURL(customBlob);
+		const img = new Image();
+		img.src = url;
+		void img
+			.decode()
+			.catch(() => {})
+			.finally(() => {
+				if (alive) setCustomObjectUrl(url);
+			});
+		void measureLuma(customBlob).then(
+			(luma) => alive && setCustomLuma(luma),
+			() => alive && setCustomLuma(undefined),
+		);
+		void cacheCustomWallpaperPreview(customBlob);
 		return () => {
-			if (url) URL.revokeObjectURL(url);
+			alive = false;
+			URL.revokeObjectURL(url);
 		};
-	}, [appearance, customBlob, customLuma, systemDark, sceneId]);
+	}, [customBlob]);
+	const effectiveCustomUrl = customBlob === UNLOADED_BLOB ? cachedCustomUrl : (customObjectUrl ?? (customBlob ? cachedCustomUrl : undefined));
+	useLayoutEffect(() => {
+		if (!appearanceReady) return;
+		applyAppearance(appearance, effectiveCustomUrl, customLuma);
+	}, [appearanceReady, appearance, effectiveCustomUrl, customLuma, systemDark, sceneId]);
 	// 自动缩放 (new tab only; the side panel is a narrow column at its native size).
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (surface !== "newtab") return applyUiScale(1);
 		let frame = 0;
+		applyUiScale(uiScaleFor(appearance));
 		const update = () => {
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => applyUiScale(uiScaleFor(appearance)));
 		};
-		update();
 		window.addEventListener("resize", update);
 		return () => {
 			cancelAnimationFrame(frame);

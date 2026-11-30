@@ -163,6 +163,7 @@ export async function loadAppearance(): Promise<Appearance> {
 export async function saveAppearance(patch: Partial<Appearance>): Promise<Appearance> {
 	const next = { ...(await loadAppearance()), ...patch };
 	await chrome.storage.local.set({ appearance: next });
+	writeBootAppearanceCache(next);
 	return next;
 }
 
@@ -174,16 +175,131 @@ export function onAppearanceChange(fn: (a: Appearance) => void): () => void {
 	return () => chrome.storage.onChanged.removeListener(listener);
 }
 
+const BOOT_APPEARANCE_KEY = "tokenytab-boot-appearance";
+const BOOT_CUSTOM_WP_KEY = "tokenytab-boot-custom-wp";
+const BOOT_CUSTOM_WP_SIG_KEY = "tokenytab-boot-custom-wp-sig";
+
+export interface BootAppearanceCache {
+	appearance: Appearance;
+	wp: { id: string; dark: boolean; css: string; toned: boolean };
+	customLuma?: number;
+}
+
+/** Synchronously read the last applied appearance cached for pre-paint bootstrap (newtab & sidepanel). */
+export function readCachedAppearance(): { appearance: Appearance; customLuma?: number } | undefined {
+	if (typeof localStorage === "undefined") return undefined;
+	try {
+		const raw = localStorage.getItem(BOOT_APPEARANCE_KEY);
+		if (!raw) return undefined;
+		const parsed = JSON.parse(raw) as Partial<BootAppearanceCache> | null;
+		if (!parsed?.appearance || typeof parsed.appearance !== "object") return undefined;
+		return {
+			appearance: { ...DEFAULT_APPEARANCE, ...parsed.appearance },
+			customLuma: typeof parsed.customLuma === "number" ? parsed.customLuma : undefined,
+		};
+	} catch {
+		return undefined;
+	}
+}
+
+/** Synchronously read the cached fast-paint data URL preview of the user's custom uploaded wallpaper. */
+export function readCachedCustomWallpaper(): string | undefined {
+	if (typeof localStorage === "undefined") return undefined;
+	try {
+		return localStorage.getItem(BOOT_CUSTOM_WP_KEY) || undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export function clearCachedCustomWallpaper(): void {
+	if (typeof localStorage === "undefined") return;
+	try {
+		localStorage.removeItem(BOOT_CUSTOM_WP_KEY);
+		localStorage.removeItem(BOOT_CUSTOM_WP_SIG_KEY);
+	} catch {
+		/* storage unavailable */
+	}
+}
+
+/** Cache a compact JPEG preview of an uploaded custom wallpaper in localStorage for zero-flash first paint. */
+export async function cacheCustomWallpaperPreview(blob: Blob): Promise<string | undefined> {
+	if (typeof localStorage === "undefined") return undefined;
+	const sig = `${blob.size}:${blob.type}`;
+	try {
+		const existing = localStorage.getItem(BOOT_CUSTOM_WP_KEY);
+		if (existing && localStorage.getItem(BOOT_CUSTOM_WP_SIG_KEY) === sig) return existing;
+	} catch {
+		return undefined;
+	}
+	try {
+		const bitmap = await createImageBitmap(blob);
+		const maxDim = 1280;
+		const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+		const w = Math.max(1, Math.round(bitmap.width * scale));
+		const h = Math.max(1, Math.round(bitmap.height * scale));
+		const canvas = new OffscreenCanvas(w, h);
+		const ctx = canvas.getContext("2d");
+		if (!ctx) {
+			bitmap.close();
+			return undefined;
+		}
+		ctx.drawImage(bitmap, 0, 0, w, h);
+		bitmap.close();
+		const encoded = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.82 });
+		const dataUrl = await new Promise<string>((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result || ""));
+			reader.onerror = () => reject(reader.error ?? new Error("read failed"));
+			reader.readAsDataURL(encoded);
+		});
+		if (dataUrl && dataUrl.length < 700_000) {
+			localStorage.setItem(BOOT_CUSTOM_WP_KEY, dataUrl);
+			localStorage.setItem(BOOT_CUSTOM_WP_SIG_KEY, sig);
+			return dataUrl;
+		}
+	} catch {
+		/* ignore quota or decode failure */
+	}
+	return undefined;
+}
+
+/** Persist the resolved appearance snapshot to localStorage so public/boot-theme.js paints it on frame 0. */
+export function writeBootAppearanceCache(a: Appearance, customLuma?: number): void {
+	if (typeof localStorage === "undefined") return;
+	try {
+		const existingLuma = customLuma ?? readCachedAppearance()?.customLuma;
+		const isCustom = a.wallpaper === "custom" && !a.dailyWallpaper;
+		const wp = isCustom
+			? { id: "custom", dark: (existingLuma ?? 1) < 0.5, css: "", toned: existingLuma !== undefined }
+			: (() => {
+					const r = resolveWallpaper(a);
+					return { id: r.id, dark: r.dark, css: r.css, toned: r.toned };
+				})();
+		const payload: BootAppearanceCache = {
+			appearance: a,
+			wp,
+			...(existingLuma !== undefined ? { customLuma: existingLuma } : {}),
+		};
+		localStorage.setItem(BOOT_APPEARANCE_KEY, JSON.stringify(payload));
+	} catch {
+		/* storage unavailable */
+	}
+}
+
 /**
  * `customLuma` (0–1) is the measured brightness of the uploaded image. Built-in images carry their tone; the 柔光 /
  * 纯色 backgrounds have none (they are drawn from the theme's own colours).
  */
 export function resolveWallpaper(a: Appearance, customUrl?: string, customLuma?: number): Wallpaper & { toned: boolean } {
-	if (a.wallpaper === "custom" && customUrl) return { id: "custom", name: "自定义", dark: (customLuma ?? 1) < 0.5, css: `url("${customUrl}")`, toned: customLuma !== undefined };
 	if (a.dailyWallpaper) {
 		const images = WALLPAPERS.filter((w) => w.image);
 		const day = Math.floor(Date.now() / 86400_000);
 		return { ...images[day % images.length], toned: true };
+	}
+	if (a.wallpaper === "custom") {
+		if (customUrl) return { id: "custom", name: "自定义", dark: (customLuma ?? 1) < 0.5, css: `url("${customUrl}")`, toned: customLuma !== undefined };
+		return { id: "none", name: "自定义", dark: (customLuma ?? 1) < 0.5, css: "none", toned: customLuma !== undefined };
 	}
 	const wp = WALLPAPERS.find((w) => w.id === a.wallpaper) ?? WALLPAPERS[0];
 	return { ...wp, ...wallpaperLook(wp, a.weatherScene), toned: !!wp.image || !!wp.live };
@@ -295,4 +411,5 @@ export function applyAppearance(a: Appearance, customWallpaperUrl?: string, cust
 	s.setProperty("--glass-alpha", `${a.glassOpacity}%`);
 	s.setProperty("--glass-blur", `${a.glassBlur}px`);
 	s.fontSize = `${a.fontSize}px`;
+	writeBootAppearanceCache(a, customLuma);
 }
