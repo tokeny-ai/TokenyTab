@@ -23,15 +23,15 @@ const FrameIcon = createContext<IconName | undefined>(undefined);
 
 /** Icon tile colours from the prototype; the tinted background is mixed with --surface so dark theme works. */
 export const TONES = {
-	violet: "#7c5cf5",
+	violet: "#7a5af8",
 	green: "var(--green)",
 	red: "var(--red)",
 	orange: "var(--orange)",
 	yellow: "var(--yellow)",
 	blue: "var(--blue)",
-	indigo: "#4f58e8",
+	indigo: "#4c5df0",
 	teal: "var(--teal)",
-	pink: "#db4b8c",
+	pink: "#e0468f",
 	slate: "var(--fg-2)",
 } as const;
 
@@ -112,7 +112,7 @@ export function CardFrame({
 	if (!host) throw new Error("CardFrame outside CardView");
 	const color = TONES[tone];
 	const mark = badge ?? (
-		<span className="w-icon" style={{ background: `color-mix(in srgb, ${color} 14%, var(--surface))`, color }}>
+		<span className="w-icon" style={{ "--tone": color } as CSSProperties}>
 			<Icon name={icon} size="s" />
 		</span>
 	);
@@ -132,7 +132,7 @@ export function CardFrame({
 		return (
 			<>
 				{sceneLayer}
-				<div className={`w-head${bare ? " bare" : ""}`} style={vars}>
+				<div className={`w-head${bare ? " bare" : ""}`} data-tone={bare ? undefined : tone} style={vars}>
 					{!bare && mark}
 					<div className={bare ? "sr-only" : "grow"}>
 						<div className="w-title ellipsis">{title}</div>
@@ -160,6 +160,7 @@ export function CardFrame({
 	return (
 		<section
 			className="card"
+			data-tone={tone}
 			style={vars}
 			onContextMenu={(e) =>
 				addMenuSection(e, {

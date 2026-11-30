@@ -6,18 +6,18 @@ type RGB = [number, number, number];
 
 /** Presets offered in the card menu; anything else comes from the colour picker. */
 export const CARD_COLORS: { name: string; hex: string }[] = [
-	{ name: "奶白", hex: "#fbf6ea" },
-	{ name: "樱粉", hex: "#ffe3ea" },
-	{ name: "杏黄", hex: "#fff0c2" },
-	{ name: "薄荷", hex: "#d8f3e4" },
-	{ name: "天青", hex: "#d9eaff" },
-	{ name: "薰衣草", hex: "#e9e2ff" },
-	{ name: "珊瑚", hex: "#ff7d6b" },
-	{ name: "明黄", hex: "#ffd23f" },
-	{ name: "翡翠", hex: "#16946b" },
-	{ name: "海蓝", hex: "#2c64d8" },
-	{ name: "紫罗兰", hex: "#6a48e0" },
-	{ name: "墨黑", hex: "#1d1e24" },
+	{ name: "暖瓷", hex: "#faf5eb" },
+	{ name: "樱粉", hex: "#fde8ee" },
+	{ name: "蜜杏", hex: "#fdf0d5" },
+	{ name: "青瓷", hex: "#dff4ea" },
+	{ name: "冰蓝", hex: "#e1efff" },
+	{ name: "雾紫", hex: "#ece7ff" },
+	{ name: "珊瑚", hex: "#e86452" },
+	{ name: "琥珀", hex: "#e5a31a" },
+	{ name: "松绿", hex: "#147d5e" },
+	{ name: "深海", hex: "#2155b8" },
+	{ name: "星紫", hex: "#5a3ed1" },
+	{ name: "玄墨", hex: "#181a24" },
 ];
 
 /** Theme colours a card re-derives for its background (read from the page, so the user's accent carries over). */
@@ -93,16 +93,17 @@ export function cardPalette(
 		"--border": alpha(ink, dark ? 0.16 : 0.12),
 		"--border-2": alpha(ink, dark ? 0.26 : 0.2),
 		"--on-fg": hex(base),
-		// surface material (material.css): hairlines, the top highlight, sheen and glass fills follow the colour
-		"--mat-line": alpha(ink, dark ? 0.14 : 0.1),
-		"--mat-line-strong": alpha(ink, dark ? 0.22 : 0.16),
-		"--mat-hl": dark ? "rgb(255 255 255 / 8%)" : "rgb(255 255 255 / 55%)",
-		"--mat-sheen": `linear-gradient(180deg, rgb(255 255 255 / ${dark ? 5 : 22}%), rgb(255 255 255 / 0%) 60%)`,
-		"--glass-tint": alpha(base, 0.86),
-		"--glass-thick": alpha(base, 0.94),
-		"--glass-line": alpha(dark ? [255, 255, 255] : ink, dark ? 0.12 : 0.1),
+		// surface material (material.css): hairlines, sheen and glass fills follow the colour (no white border rim)
+		"--mat-line": alpha(ink, dark ? 0.14 : 0.08),
+		"--mat-line-strong": alpha(ink, dark ? 0.22 : 0.14),
+		"--mat-hl": "transparent",
+		"--mat-sheen": `linear-gradient(155deg, rgb(255 255 255 / ${dark ? 9 : 26}%) 0%, rgb(255 255 255 / 0%) 52%, rgb(0 0 0 / ${dark ? 12 : 3}%) 100%)`,
+		"--glass-tint": alpha(base, dark ? 0.8 : 0.84),
+		"--glass-thick": alpha(base, 0.92),
+		"--glass-line": "transparent",
 		// the page's glass sheen is a strong white wash meant for near-white cards; on a colour it greys the card out
-		"--glass-sheen": `linear-gradient(180deg, rgb(255 255 255 / ${dark ? 6 : 28}%), rgb(255 255 255 / 0%) 55%)`,
+		"--glass-sheen": `linear-gradient(135deg, rgb(255 255 255 / ${dark ? 11 : 28}%) 0%, rgb(255 255 255 / 0%) 54%, rgb(0 0 0 / ${dark ? 12 : 3}%) 100%)`,
+		"--glass-bevel": "0 0 0 0 transparent",
 	};
 	for (const name of ADAPTED) {
 		const value = theme[name] && parseColor(theme[name]);

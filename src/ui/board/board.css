@@ -60,4 +60,4 @@ html[data-card="glass"] .w-zoom .w-head .acts { background: none; border-color: 
 .w.tinted { color: var(--fg); }
 html[data-card="outline"] .w.tinted { background: var(--mat-sheen), var(--grain), var(--surface); border-color: var(--mat-line-strong); }
 /* the card's icon tile is tinted with a fixed tone colour (inline style); on a coloured card it takes the card's ink */
-.w.tinted .w-head .w-icon { background: var(--surface-3) !important; color: var(--fg) !important; }
+.w.tinted .w-head .w-icon { background: var(--surface-3) !important; color: var(--fg) !important; box-shadow: var(--icon-hl) !important; }

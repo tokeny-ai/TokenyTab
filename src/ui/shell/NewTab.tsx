@@ -261,7 +261,7 @@ function Pages({ children, minimal }: { children: [ReactNode, ReactNode]; minima
 	}, []);
 
 	useEffect(() => {
-		if (view !== "home" || minimal) return;
+		if ((view !== "home" && view !== "appearance") || minimal) return;
 		const onKey = (e: KeyboardEvent) => {
 			if ((e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
 			if (e.key === "ArrowRight") setPage(1);
@@ -274,7 +274,7 @@ function Pages({ children, minimal }: { children: [ReactNode, ReactNode]; minima
 	useEffect(() => {
 		const el = ref.current;
 		const current = el?.children[page] as HTMLElement | undefined;
-		if (!el || !current || view !== "home" || minimal) return;
+		if (!el || !current || (view !== "home" && view !== "appearance") || minimal) return;
 		let acc = 0;
 		// 导航 → 卡片 takes a deliberate pull past the bottom. The pull lives here (not in React state): `pull` is what the
 		// wheel has accumulated, `shown` chases it every frame and is painted as --pull (0–1) / --pull-y on the page, so

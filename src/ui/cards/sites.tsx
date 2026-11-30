@@ -22,11 +22,11 @@ import { CardFrame, IconButton } from "./CardFrame";
 import { useCanvas } from "./context";
 import { useLinkTarget } from "./parts";
 
-/** Icon size in the card: a notch below the 导航 grid, so two rows fit a one-row tile. */
-const ICON = 40;
-/** One icon slot on a board tile: three across and two down fit a 1×1 grid cell. */
-const SLOT_W = 100;
-const SLOT_H = 88;
+/** Minimum slot footprint around one site icon on a board tile, scaled from `appearance.iconSize`. */
+const slotFor = (icon: number, labels: boolean) => ({
+	w: Math.round(icon * 1.2 + 22),
+	h: Math.round(icon + (labels ? 34 : 18)),
+});
 
 const ADD_EVENT = "tt:sites-add";
 const pendingAdd = new Set<string>();
@@ -47,24 +47,28 @@ export function SitesCard({ list }: { list?: string }) {
 	const target = useLinkTarget();
 	const enabledTools = useMemo(() => siteTools.filter((t) => enabledToolIds.has(t.id)), [siteTools, enabledToolIds]);
 	const editing = editingOn && sites.length > 0;
-	const iconVars = { "--icon": `${ICON}px`, "--icon-r": iconRadius(appearance.iconShape, ICON) } as CSSProperties;
+	const iconSize = appearance.iconSize;
+	const iconVars = { "--icon": `${iconSize}px`, "--icon-r": iconRadius(appearance.iconShape, iconSize) } as CSSProperties;
 	const mention = (refs: Reference[]) => setReferences([...references, ...refs.filter((r) => !references.some((x) => x.id === r.id))]);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const [fit, setFit] = useState<{ cols: number; rows: number; row: number }>();
 
-	// Board tiles (not 放大 or chat, which size to their content): columns and row height from the tile's box.
+	// Board tiles (not 放大 or chat, which size to their content): columns and row height follow the user's icon size.
 	useLayoutEffect(() => {
 		const el = scrollRef.current;
 		if (!el?.closest(".w") || el.closest(".w-zoom")) return;
-		const observer = new ResizeObserver(() => {
-			const cols = Math.max(1, Math.round(el.clientWidth / SLOT_W));
-			const rows = Math.max(1, Math.floor(el.clientHeight / SLOT_H));
+		const slot = slotFor(iconSize, appearance.showLabels);
+		const measure = () => {
+			const cols = Math.max(1, Math.floor((el.clientWidth + 4) / slot.w));
+			const rows = Math.max(1, Math.floor(el.clientHeight / slot.h));
 			const row = Math.floor(el.clientHeight / rows);
 			setFit((f) => (f?.cols === cols && f.rows === rows && f.row === row ? f : { cols, rows, row }));
-		});
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, []);
+	}, [iconSize, appearance.showLabels]);
 
 	useEffect(() => {
 		if (!list) return;

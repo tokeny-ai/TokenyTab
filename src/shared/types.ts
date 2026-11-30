@@ -113,7 +113,7 @@ export interface BoardItem {
 	x?: number;
 	y?: number;
 	order: number;
-	/** Background colour the user gave the card (hex); its text and inner colours follow (shared/cardColor.ts). */
+	/** Background colour the user gave the card (hex), or "transparent" to hide the card container (frameless). */
 	bg?: string;
 	createdAt: number;
 }

@@ -1,5 +1,6 @@
-// Weather scenes: one look per sky condition and time of day, shared by the 天气 card (its own animated sky) and the
-// 实时天气 wallpaper. Colours and effect names only; the animated layers are ui/components/WeatherScene.
+// Weather scenes: one atmospheric look per sky condition and time of day, shared by the 天气 card and the
+// 实时天气 wallpaper. Multi-layered sky gradients provide atmospheric depth (zenith, mid-sky, horizon scattering,
+// directional glow); animated physics layers live in ui/components/WeatherScene.
 
 export type Sky = "clear" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
@@ -28,88 +29,292 @@ export interface WeatherScene {
 	id: string;
 	/** The 天气 card: its sky, and the colour its text palette is derived from (light text when `dark`). */
 	card: { sky: string; base: string; dark: boolean };
-	/** The 实时天气 wallpaper: a fuller sky behind the whole page; `dark` drives the 自动 theme. */
+	/** The 实时天气 wallpaper: a fuller atmospheric sky behind the whole page; `dark` drives the 自动 theme. */
 	page: { sky: string; dark: boolean };
 	fx: SceneFx[];
 }
 
-const sky = (...stops: string[]) => `linear-gradient(172deg, ${stops.join(", ")})`;
-const wall = (...stops: string[]) => `linear-gradient(180deg, ${stops.join(", ")})`;
+const layer = (...layers: string[]) => layers.join(", ");
+const grad = (deg: number, ...stops: string[]) => `linear-gradient(${deg}deg, ${stops.join(", ")})`;
+const glow = (at: string, inner: string, mid: string, outer = "transparent 70%") => `radial-gradient(${at}, ${inner} 0%, ${mid}, ${outer})`;
 
 const SCENES: Record<string, Omit<WeatherScene, "id">> = {
 	"clear-day": {
-		card: { sky: sky("#1a69cc", "#3a88de 55%", "#58a0e8"), base: "#2a76d2", dark: true },
-		page: { sky: wall("#3d90e8", "#7db8f2 45%", "#d2e7fb"), dark: false },
+		card: {
+			sky: layer(
+				glow("ellipse 72% 65% at 88% 8%", "rgb(255 245 205 / 42%)", "rgb(255 224 150 / 12%) 38%", "transparent 70%"),
+				grad(168, "#1b5eb8 0%", "#2e7dd4 44%", "#5aa1e6 82%", "#7cb8ed 100%"),
+			),
+			base: "#2872ca",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 56% 52% at 84% 10%", "rgb(255 251 232 / 78%)", "rgb(255 238 196 / 26%) 38%", "transparent 72%"),
+				glow("ellipse 90% 44% at 50% 102%", "rgb(245 250 255 / 86%)", "rgb(218 236 252 / 36%) 48%", "transparent 78%"),
+				grad(180, "#7ab6ef 0%", "#a8d2f7 38%", "#d2e8fc 72%", "#eef6fe 100%"),
+			),
+			dark: false,
+		},
 		fx: ["sun"],
 	},
 	"clear-night": {
-		card: { sky: sky("#0a1230", "#16224a 60%", "#25355f"), base: "#141f45", dark: true },
-		page: { sky: wall("#070d24", "#121c40 55%", "#28345c"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 68% 60% at 84% 16%", "rgb(138 168 242 / 22%)", "rgb(82 110 192 / 8%) 42%", "transparent 72%"),
+				grad(168, "#070d24 0%", "#101b3d 48%", "#1d2e5c 86%", "#273b6e 100%"),
+			),
+			base: "#121d42",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 58% 48% at 82% 14%", "rgb(142 174 245 / 18%)", "rgb(78 102 184 / 7%) 40%", "transparent 72%"),
+				glow("ellipse 80% 42% at 24% 96%", "rgb(54 72 132 / 38%)", "rgb(28 40 84 / 14%) 52%", "transparent 80%"),
+				grad(180, "#050918 0%", "#0b1430 42%", "#16244c 76%", "#243563 100%"),
+			),
+			dark: true,
+		},
 		fx: ["stars", "moon"],
 	},
 	"partly-day": {
-		card: { sky: sky("#2872ca", "#478dd8 55%", "#6ea6e0"), base: "#367ecf", dark: true },
-		page: { sky: wall("#4b93e0", "#8bbbee 45%", "#dae9f7"), dark: false },
+		card: {
+			sky: layer(
+				glow("ellipse 66% 58% at 88% 10%", "rgb(255 244 206 / 38%)", "rgb(255 224 160 / 10%) 38%", "transparent 70%"),
+				grad(168, "#296dc1 0%", "#478bd5 48%", "#72ace2 86%", "#92c0ea 100%"),
+			),
+			base: "#387ece",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 52% 48% at 84% 10%", "rgb(255 250 228 / 72%)", "rgb(255 238 198 / 24%) 36%", "transparent 70%"),
+				glow("ellipse 92% 46% at 50% 102%", "rgb(246 250 255 / 84%)", "rgb(220 234 248 / 34%) 50%", "transparent 78%"),
+				grad(180, "#8abbe8 0%", "#b5d6f4 40%", "#dbeaf8 74%", "#f1f7fd 100%"),
+			),
+			dark: false,
+		},
 		fx: ["sun", "clouds"],
 	},
 	"partly-night": {
-		card: { sky: sky("#0f1834", "#1d2b52 60%", "#30426f"), base: "#1a2750", dark: true },
-		page: { sky: wall("#0b1330", "#1a2650 55%", "#35436b"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 64% 55% at 84% 16%", "rgb(148 176 238 / 20%)", "rgb(88 114 182 / 7%) 42%", "transparent 70%"),
+				grad(168, "#0c142e 0%", "#172549 50%", "#283964 88%", "#344775 100%"),
+			),
+			base: "#19264b",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 55% 46% at 82% 14%", "rgb(148 176 238 / 16%)", "rgb(82 104 170 / 6%) 42%", "transparent 72%"),
+				glow("ellipse 85% 40% at 32% 98%", "rgb(62 78 126 / 34%)", "rgb(34 45 80 / 12%) 50%", "transparent 78%"),
+				grad(180, "#091026 0%", "#142042 46%", "#223159 78%", "#32436c 100%"),
+			),
+			dark: true,
+		},
 		fx: ["stars", "moon", "clouds-dim"],
 	},
 	"cloudy-day": {
-		card: { sky: sky("#53647b", "#6b7b91 55%", "#8594a8"), base: "#607088", dark: true },
-		page: { sky: wall("#8494aa", "#b1bcca 50%", "#e2e6ec"), dark: false },
+		card: {
+			sky: layer(
+				glow("ellipse 76% 52% at 22% 8%", "rgb(218 229 244 / 26%)", "rgb(186 202 224 / 8%) 42%", "transparent 70%"),
+				grad(168, "#4b5d76 0%", "#62758f 48%", "#7d90a9 88%", "#91a3ba 100%"),
+			),
+			base: "#5b6e87",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 68% 46% at 75% 8%", "rgb(244 248 253 / 58%)", "rgb(218 228 240 / 20%) 44%", "transparent 72%"),
+				glow("ellipse 96% 44% at 50% 104%", "rgb(244 247 251 / 82%)", "rgb(220 227 237 / 32%) 48%", "transparent 76%"),
+				grad(180, "#9eb0c6 0%", "#c0cddc 42%", "#dce3ec 74%", "#eff2f7 100%"),
+			),
+			dark: false,
+		},
 		fx: ["clouds"],
 	},
 	"cloudy-night": {
-		card: { sky: sky("#1b2130", "#283041 60%", "#3a4457"), base: "#242b3b", dark: true },
-		page: { sky: wall("#141925", "#232a3a 55%", "#3c4558"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 68% 48% at 78% 12%", "rgb(112 132 168 / 18%)", "rgb(72 88 118 / 6%) 44%", "transparent 72%"),
+				grad(168, "#161d2c 0%", "#232c3f 52%", "#344057 88%", "#404d66 100%"),
+			),
+			base: "#222b3d",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 64% 44% at 74% 12%", "rgb(118 138 176 / 15%)", "rgb(74 90 120 / 5%) 44%", "transparent 72%"),
+				grad(180, "#101622 0%", "#1c2436 48%", "#2d374d 80%", "#3d4962 100%"),
+			),
+			dark: true,
+		},
 		fx: ["clouds-dim"],
 	},
 	"fog-day": {
-		card: { sky: sky("#a1aab6", "#bac1ca 55%", "#d2d7dd"), base: "#b8bfc8", dark: false },
-		page: { sky: wall("#a9b2bd", "#ccd1d8 50%", "#eceef1"), dark: false },
+		card: {
+			sky: layer(
+				glow("ellipse 80% 58% at 50% 24%", "rgb(248 250 252 / 48%)", "rgb(228 234 240 / 16%) 46%", "transparent 74%"),
+				grad(170, "#8f9dac 0%", "#aeb9c5 50%", "#ccd4dc 88%", "#dbe1e8 100%"),
+			),
+			base: "#adb8c4",
+			dark: false,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 74% 50% at 54% 22%", "rgb(252 253 255 / 60%)", "rgb(232 238 244 / 20%) 48%", "transparent 76%"),
+				grad(180, "#97a5b4 0%", "#bcc6d1 44%", "#dce2e8 76%", "#eef1f5 100%"),
+			),
+			dark: false,
+		},
 		fx: ["fog"],
 	},
 	"fog-night": {
-		card: { sky: sky("#232934", "#343b48 60%", "#4a515f"), base: "#2e343f", dark: true },
-		page: { sky: wall("#1d222c", "#2f3541 55%", "#4b5260"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 76% 52% at 52% 28%", "rgb(142 158 182 / 18%)", "rgb(98 112 134 / 6%) 46%", "transparent 72%"),
+				grad(170, "#1c222e 0%", "#2b3342 52%", "#3e485a 90%", "#4a5568 100%"),
+			),
+			base: "#2a3241",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 72% 48% at 50% 26%", "rgb(138 154 178 / 16%)", "rgb(92 106 128 / 6%) 46%", "transparent 74%"),
+				grad(180, "#161c26 0%", "#252d3c 48%", "#384254 80%", "#4a5568 100%"),
+			),
+			dark: true,
+		},
 		fx: ["fog"],
 	},
 	"drizzle-day": {
-		card: { sky: sky("#3f5067", "#55667d 55%", "#6c7d93"), base: "#4b5c73", dark: true },
-		page: { sky: wall("#4e5f75", "#7a8a9e 50%", "#b8c1cc"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 72% 48% at 24% 6%", "rgb(186 210 236 / 26%)", "rgb(138 166 198 / 9%) 42%", "transparent 72%"),
+				grad(168, "#476280 0%", "#5e7b9a 48%", "#7c98b5 88%", "#92acc7 100%"),
+			),
+			base: "#567392",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 70% 44% at 28% 8%", "rgb(234 244 254 / 58%)", "rgb(198 218 238 / 22%) 44%", "transparent 72%"),
+				glow("ellipse 96% 42% at 50% 102%", "rgb(242 248 254 / 84%)", "rgb(212 228 244 / 36%) 52%", "transparent 80%"),
+				grad(180, "#8baac7 0%", "#b2cae0 42%", "#d4e3f0 76%", "#edf4fa 100%"),
+			),
+			dark: false,
+		},
+		fx: ["clouds-heavy", "drizzle"],
+	},
+	"drizzle-night": {
+		card: {
+			sky: layer(
+				glow("ellipse 68% 48% at 74% 12%", "rgb(96 124 166 / 18%)", "rgb(56 76 108 / 6%) 44%", "transparent 72%"),
+				grad(168, "#101826 0%", "#1a2538 52%", "#283750 88%", "#324461 100%"),
+			),
+			base: "#182336",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 66% 42% at 72% 10%", "rgb(96 124 166 / 15%)", "rgb(54 74 106 / 5%) 44%", "transparent 72%"),
+				grad(180, "#0b111c 0%", "#162032 48%", "#243249 80%", "#33445e 100%"),
+			),
+			dark: true,
+		},
 		fx: ["clouds-heavy", "drizzle"],
 	},
 	"rain-day": {
-		card: { sky: sky("#38495f", "#4d5e75 55%", "#64758b"), base: "#44556c", dark: true },
-		page: { sky: wall("#48596f", "#74849a 50%", "#b2bbc7"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 72% 46% at 22% 8%", "rgb(168 198 228 / 26%)", "rgb(116 148 182 / 9%) 42%", "transparent 72%"),
+				grad(168, "#385372 0%", "#4e6c8c 48%", "#6a88a8 88%", "#809dbb 100%"),
+			),
+			base: "#486585",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 68% 44% at 24% 8%", "rgb(226 240 253 / 54%)", "rgb(186 210 234 / 20%) 44%", "transparent 72%"),
+				glow("ellipse 96% 42% at 50% 102%", "rgb(238 246 253 / 82%)", "rgb(204 222 240 / 34%) 52%", "transparent 78%"),
+				grad(180, "#7c9ebe 0%", "#a3bed8 42%", "#c9dbed 76%", "#e7f0f8 100%"),
+			),
+			dark: false,
+		},
 		fx: ["clouds-heavy", "rain"],
 	},
 	"rain-night": {
-		card: { sky: sky("#121822", "#1d2533 60%", "#2c3545"), base: "#19202c", dark: true },
-		page: { sky: wall("#0f141d", "#1c2330 55%", "#313a4a"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 68% 46% at 76% 12%", "rgb(84 114 158 / 18%)", "rgb(48 68 102 / 6%) 44%", "transparent 72%"),
+				grad(168, "#0c1320 0%", "#162133 52%", "#233148 88%", "#2d3d58 100%"),
+			),
+			base: "#151f30",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 66% 42% at 72% 12%", "rgb(88 118 164 / 16%)", "rgb(48 68 102 / 5%) 44%", "transparent 72%"),
+				grad(180, "#080e18 0%", "#131c2c 48%", "#202d43 80%", "#2e3e57 100%"),
+			),
+			dark: true,
+		},
 		fx: ["clouds-heavy", "rain"],
 	},
-	"drizzle-night": {
-		card: { sky: sky("#141a25", "#202836 60%", "#303949"), base: "#1b2230", dark: true },
-		page: { sky: wall("#11161f", "#1f2633 55%", "#343d4d"), dark: true },
-		fx: ["clouds-heavy", "drizzle"],
-	},
 	"snow-day": {
-		card: { sky: sky("#59728f", "#738dab 55%", "#90a8c2"), base: "#67809e", dark: true },
-		page: { sky: wall("#8aa1bb", "#b9c9da 50%", "#eef3f8"), dark: false },
-		fx: ["snow"],
+		card: {
+			sky: layer(
+				glow("ellipse 76% 52% at 78% 10%", "rgb(236 246 255 / 38%)", "rgb(190 218 242 / 14%) 42%", "transparent 72%"),
+				grad(168, "#4b6f96 0%", "#678cb3 48%", "#8aaad0 88%", "#a4c0de 100%"),
+			),
+			base: "#5f84ab",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 68% 48% at 76% 10%", "rgb(248 252 255 / 68%)", "rgb(218 236 252 / 26%) 44%", "transparent 74%"),
+				glow("ellipse 96% 42% at 50% 102%", "rgb(246 250 255 / 86%)", "rgb(218 234 250 / 38%) 52%", "transparent 80%"),
+				grad(180, "#8bb0d6 0%", "#b4cee9 42%", "#d6e6f5 74%", "#eff6fc 100%"),
+			),
+			dark: false,
+		},
+		fx: ["clouds", "snow"],
 	},
 	"snow-night": {
-		card: { sky: sky("#18223a", "#263451 60%", "#3b4b69"), base: "#212d47", dark: true },
-		page: { sky: wall("#121a2e", "#243150 55%", "#3e4e6c"), dark: true },
-		fx: ["snow"],
+		card: {
+			sky: layer(
+				glow("ellipse 68% 50% at 80% 14%", "rgb(142 178 228 / 22%)", "rgb(88 118 168 / 8%) 44%", "transparent 72%"),
+				grad(168, "#121d36 0%", "#1f3052 52%", "#31466d 88%", "#3f5780 100%"),
+			),
+			base: "#1e2e4f",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 66% 46% at 78% 14%", "rgb(142 178 228 / 18%)", "rgb(82 110 162 / 6%) 44%", "transparent 72%"),
+				grad(180, "#0d162a 0%", "#1b2a4a 48%", "#2c4066 80%", "#3f557d 100%"),
+			),
+			dark: true,
+		},
+		fx: ["clouds-dim", "snow"],
 	},
 	storm: {
-		card: { sky: sky("#1c202e", "#2b3143 55%", "#3e465c"), base: "#252a3a", dark: true },
-		page: { sky: wall("#181c28", "#2b3143 55%", "#4a5268"), dark: true },
+		card: {
+			sky: layer(
+				glow("ellipse 70% 48% at 70% 10%", "rgb(122 138 206 / 22%)", "rgb(74 88 148 / 8%) 42%", "transparent 70%"),
+				grad(168, "#14182a 0%", "#212842 50%", "#313b5c 88%", "#3f4b70 100%"),
+			),
+			base: "#202740",
+			dark: true,
+		},
+		page: {
+			sky: layer(
+				glow("ellipse 66% 44% at 68% 10%", "rgb(128 146 216 / 20%)", "rgb(74 88 148 / 7%) 44%", "transparent 72%"),
+				grad(180, "#0f1322 0%", "#1d243b 48%", "#2e3755 80%", "#424d6e 100%"),
+			),
+			dark: true,
+		},
 		fx: ["clouds-heavy", "rain", "flash"],
 	},
 };

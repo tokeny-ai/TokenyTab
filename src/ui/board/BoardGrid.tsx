@@ -1,4 +1,4 @@
-import { Globe, Maximize2, Minimize2, Palette, Pin, PinOff, Quote, X } from "lucide-react";
+import { Globe, Maximize2, Minimize2, Palette, Pin, PinOff, Quote, Square, SquareDashed, X } from "lucide-react";
 import { type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { uiZoom } from "../../shared/appearance";
@@ -48,6 +48,10 @@ const reducedMotion = () => document.documentElement.dataset.motion === "reduced
 
 /** 背景色 → 自定义: the swatch, and the hidden picker input of the last pick (removed when the next one opens). */
 const RAINBOW = "conic-gradient(#ff5f5f, #ffb13d, #ffe14d, #3ccf7a, #3fa8ff, #8b5cf6, #ff5fbf, #ff5f5f)";
+const FRAMELESS = "transparent";
+const CHECKER = "repeating-conic-gradient(var(--surface-3) 0 25%, var(--surface) 0 50%) 50% / 10px 10px";
+const isFrameless = (bg?: string) => bg === FRAMELESS;
+const isTinted = (bg?: string) => !!bg && bg !== FRAMELESS;
 let pickerInput: HTMLInputElement | undefined;
 
 /** Tiles with no header of their own (CardFrame `bare`) are dragged and double-clicked anywhere that is not a control. */
@@ -275,7 +279,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 		const input = document.createElement("input");
 		pickerInput = input;
 		input.type = "color";
-		input.value = item.bg ?? "#ffffff";
+		input.value = isTinted(item.bg) ? item.bg! : "#ffffff";
 		const r = tiles.current.get(item.id)?.getBoundingClientRect();
 		const z = uiZoom();
 		Object.assign(input.style, { position: "fixed", left: `${(r?.left ?? 0) / z}px`, top: `${(r?.bottom ?? 0) / z}px`, width: "1px", height: "1px", opacity: "0", pointerEvents: "none" });
@@ -288,19 +292,23 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 		input.click();
 	};
 
+	const toggleFrameless = (item: BoardItem) => setBg(item, isFrameless(item.bg) ? undefined : FRAMELESS);
+
 	const colorEntry = (item: BoardItem): MenuEntry => ({
 		label: "背景色",
 		icon: <Palette />,
 		choices: [
 			{ label: "默认", swatch: "linear-gradient(135deg, transparent 46%, var(--red) 46% 54%, transparent 54%), var(--surface)", on: !item.bg, run: () => setBg(item, undefined) },
+			{ label: "无背景", swatch: CHECKER, on: isFrameless(item.bg), run: () => setBg(item, FRAMELESS) },
 			...CARD_COLORS.map((c) => ({ label: c.name, swatch: c.hex, on: item.bg === c.hex, run: () => setBg(item, c.hex) })),
-			{ label: "自定义颜色…", swatch: RAINBOW, on: !!item.bg && !CARD_COLORS.some((c) => c.hex === item.bg), run: () => pickBg(item) },
+			{ label: "自定义颜色…", swatch: RAINBOW, on: isTinted(item.bg) && !CARD_COLORS.some((c) => c.hex === item.bg), run: () => pickBg(item) },
 		],
 	});
 
 	/**
 	 * 常用卡片: a 网站 cell (a 1×1 tile of site icons) at `at`, or the first free cell; its site picker opens right away.
-	 * Sites and cards then share the grid.
+	 * Starts frameless (`bg: "transparent"`) so standalone website icons sit cleanly on the wallpaper; users can toggle
+	 * the card background back on anytime from the hover toolbar or right-click menu.
 	 */
 	const addSitesCell = (at?: { x: number; y: number }) => {
 		const mine = boardRef.current.filter((i) => i.pinned);
@@ -312,7 +320,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 			return;
 		}
 		const list = newId();
-		const item: BoardItem = { id: newId(), card: { kind: "sites", list }, cw: 1, ch: 1, pinned: true, x: spot.x, y: spot.y, order: 0, createdAt: Date.now() };
+		const item: BoardItem = { id: newId(), card: { kind: "sites", list }, cw: 1, ch: 1, pinned: true, x: spot.x, y: spot.y, order: 0, bg: FRAMELESS, createdAt: Date.now() };
 		capture();
 		commit([...located(mine, base), item]);
 		requestSiteAdd(list);
@@ -338,11 +346,15 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 		const span = { w: Math.min(item.cw, cols), h: clamp(item.ch, 1, MAX_SPAN_ROWS) };
 		const inner = hasMenuSections(e);
 		const pin: MenuEntry = { label: item.pinned ? "移回卡片页" : "固定到导航页", icon: item.pinned ? <PinOff /> : <Pin />, run: () => togglePin(item) };
+		const frameless: MenuEntry[] =
+			item.card.kind === "sites"
+				? [{ label: isFrameless(item.bg) ? "显示背景卡片" : "移除背景卡片", icon: isFrameless(item.bg) ? <Square /> : <SquareDashed />, run: () => toggleFrameless(item) }]
+				: [];
 		const removeItem: MenuEntry = { label: "移除卡片", icon: <X />, danger: true, run: () => remove(item) };
 		const title = e.currentTarget.querySelector(".w-title")?.textContent || describeCard(item.card);
 		const addSites: MenuEntry[] = item.pinned ? [{ label: "添加网站格子", icon: <Globe />, run: () => addSitesCell() }] : [];
 		if (inner) {
-			addMenuSection(e, { title, items: [{ label: "放大", icon: <Maximize2 />, run: () => openZoom(item) }, pin, colorEntry(item)] }, { items: [...addSites, removeItem] });
+			addMenuSection(e, { title, items: [{ label: "放大", icon: <Maximize2 />, run: () => openZoom(item) }, pin, ...frameless, colorEntry(item)] }, { items: [...addSites, removeItem] });
 			return;
 		}
 		addMenuSection(
@@ -352,6 +364,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 				items: [
 					{ label: "放大", icon: <Maximize2 />, hint: "双击标题", run: () => openZoom(item) },
 					pin,
+					...frameless,
 					{ label: "引用到对话", icon: <Quote />, run: () => quote(item) },
 					{
 						label: "大小",
@@ -532,8 +545,8 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 		return b ? { gridColumn: `${b.x + 1} / span ${b.w}`, gridRow: `${b.y + 1} / span ${b.h}` } : {};
 	};
 	// A coloured card carries its own token set (text, fills, accent) derived from its background.
-	const theme = board.some((i) => i.bg) ? pageTheme() : undefined;
-	const tint = (item: BoardItem): CSSProperties | undefined => (item.bg ? (cardPalette(item.bg, theme) as CSSProperties | undefined) : undefined);
+	const theme = board.some((i) => isTinted(i.bg)) ? pageTheme() : undefined;
+	const tint = (item: BoardItem): CSSProperties | undefined => (isTinted(item.bg) ? (cardPalette(item.bg!, theme) as CSSProperties | undefined) : undefined);
 	const grabbable = (e: ReactMouseEvent<HTMLDivElement>) => {
 		const t = e.target as HTMLElement;
 		return !t.closest("button, a, input, textarea, select, .acts, [contenteditable], [data-nodrag]") && (!!t.closest(".w-head") || isBare(e.currentTarget));
@@ -543,6 +556,14 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 		const span = resize?.id === item.id ? resize : { cw: Math.min(item.cw, cols), ch: item.ch };
 		const actions = (
 			<>
+				{item.card.kind === "sites" && (
+					<IconButton
+						icon={isFrameless(item.bg) ? Square : SquareDashed}
+						label={isFrameless(item.bg) ? "显示背景卡片" : "移除背景卡片"}
+						active={isFrameless(item.bg)}
+						onClick={() => toggleFrameless(item)}
+					/>
+				)}
 				<IconButton icon={Maximize2} label="放大" onClick={() => openZoom(item)} />
 				<IconButton icon={Pin} label={item.pinned ? "取消固定（移回卡片页）" : "固定到导航页"} active={item.pinned} onClick={() => togglePin(item)} />
 				<IconButton icon={X} label="移除卡片" onClick={() => remove(item)} />
@@ -558,7 +579,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 						tiles.current.delete(item.id);
 					};
 				}}
-				className={`w${item.bg ? " tinted" : ""}${resize?.id === item.id ? " resizing" : ""}`}
+				className={`w${isTinted(item.bg) ? " tinted" : ""}${isFrameless(item.bg) ? " frameless" : ""}${resize?.id === item.id ? " resizing" : ""}`}
 				style={{ ...tint(item), "--cw": span.cw, "--ch": span.ch, ...cell(item.id), ...(hidden ? { display: "none" } : {}) } as CSSProperties}
 				onPointerDown={(e) => {
 					if (e.button === 0 && grabbable(e)) startDrag(e, item);
@@ -568,7 +589,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 				}}
 				onContextMenu={(e) => cardMenu(e, item)}
 			>
-				<CardView card={item.card} variant="tile" tileActions={actions} tinted={!!item.bg} />
+				<CardView card={item.card} variant="tile" tileActions={actions} tinted={isTinted(item.bg)} />
 				<div className="rz rz-e" title="拖动调整宽度" onPointerDown={(e) => startResize(e, item, "e")} />
 				<div className="rz rz-s" title="拖动调整高度" onPointerDown={(e) => startResize(e, item, "s")} />
 				<div className="rz rz-se" title="拖动调整大小" onPointerDown={(e) => startResize(e, item, "se")} />
@@ -607,7 +628,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 					<>
 						<div className="zoom-backdrop" onClick={closeZoom} />
 						<div
-							className={`w w-zoom${zoomItem.bg ? " tinted" : ""}`}
+							className={`w w-zoom${isTinted(zoomItem.bg) ? " tinted" : ""}`}
 							role="dialog"
 							aria-modal="true"
 							aria-label={describeCard(zoomItem.card).slice(0, 40)}
@@ -621,7 +642,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 								})
 							}
 						>
-							<CardView card={zoomItem.card} variant="tile" tinted={!!zoomItem.bg} tileActions={<IconButton icon={Minimize2} label="收起" onClick={closeZoom} />} />
+							<CardView card={zoomItem.card} variant="tile" tinted={isTinted(zoomItem.bg)} tileActions={<IconButton icon={Minimize2} label="收起" onClick={closeZoom} />} />
 						</div>
 					</>,
 					document.body,

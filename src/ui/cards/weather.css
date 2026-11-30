@@ -16,10 +16,12 @@ html[data-theme="dark"] .sky-fog { --sky: #aab2be; }
 html[data-theme="dark"] .sky-clear.night, html[data-theme="dark"] .sky-partly.night { --sky: #9aa2f0; }
 /* on the card's own sky: line icons in its text colour, the sun stays golden (deeper on the light fog sky) */
 :is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) .sky { --sky: var(--fg); }
-:is(.w-backdrop.dark ~ .w-body, .card:has(> .w-backdrop.dark)) :is(.sky-clear, .sky-partly):not(.night) { --sky: #ffd34e; }
-:is(.w-backdrop:not(.dark) ~ .w-body, .card:has(> .w-backdrop:not(.dark))) :is(.sky-clear, .sky-partly):not(.night) { --sky: #d08a06; }
+:is(.w-backdrop.dark ~ .w-body, .card:has(> .w-backdrop.dark)) :is(.sky-clear, .sky-partly):not(.night) { --sky: #ffd666; }
+:is(.w-backdrop:not(.dark) ~ .w-body, .card:has(> .w-backdrop:not(.dark))) :is(.sky-clear, .sky-partly):not(.night) { --sky: #c98204; }
 :is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) .wx-alert { color: var(--fg); }
-:is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) :is(.wx-days, .wx-hours, .wx-row + .wx-row) { border-color: color-mix(in srgb, var(--fg) 16%, transparent); }
+:is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) :is(.wx-days, .wx-hours, .wx-row + .wx-row) { border-color: color-mix(in srgb, var(--fg) 14%, transparent); }
+:is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) .wx-range { background: color-mix(in srgb, var(--fg) 18%, transparent); }
+:is(.w-backdrop ~ .w-body, .card:has(> .w-backdrop)) .wx-row-rain { color: color-mix(in srgb, #9bd0ff 82%, var(--fg)); }
 .wx-alert { display: flex; align-items: center; gap: 5px; margin-top: -6px; color: var(--blue); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wx-alert .i { flex-shrink: 0; }
 

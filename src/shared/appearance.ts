@@ -1,6 +1,6 @@
 // Visual preferences: theme, accent, wallpaper, layout width, card and icon styles, charts.
 // Stored in chrome.storage.local so every open new tab and the side panel update together.
-import { liveScene } from "./features/weatherScene";
+import { liveScene, sceneById } from "./features/weatherScene";
 
 export type ThemeMode = "light" | "dark" | "auto";
 export type CardStyle = "solid" | "glass" | "outline";
@@ -20,11 +20,16 @@ export interface Appearance {
 	/** "auto" fits as many rows as the first page allows. */
 	navRows: "auto" | 1 | 2 | 3;
 	wallpaper: string;
+	/** "auto" follows the user's city weather; otherwise locks 实时天气 wallpaper to a specific scene id. */
+	weatherScene: string;
 	/** Rotate through the built-in image wallpapers daily. */
 	dailyWallpaper: boolean;
 	wallpaperBlur: number;
 	wallpaperDim: number;
 	cardStyle: CardStyle;
+	/** Frosted glass card opacity (15–90, %) and backdrop blur (0–48, px) when `cardStyle === "glass"`. */
+	glassOpacity: number;
+	glassBlur: number;
 	radius: number;
 	iconShape: IconShape;
 	iconFill: IconFill;
@@ -53,11 +58,14 @@ export const DEFAULT_APPEARANCE: Appearance = {
 	widgetCols: 4,
 	navCols: 10,
 	navRows: "auto",
-	wallpaper: "glow",
+	wallpaper: "lake",
+	weatherScene: "auto",
 	dailyWallpaper: false,
 	wallpaperBlur: 0,
 	wallpaperDim: 0,
-	cardStyle: "solid",
+	cardStyle: "glass",
+	glassOpacity: 15,
+	glassBlur: 24,
 	radius: 20,
 	iconShape: "squircle",
 	iconFill: "color",
@@ -178,14 +186,28 @@ export function resolveWallpaper(a: Appearance, customUrl?: string, customLuma?:
 		return { ...images[day % images.length], toned: true };
 	}
 	const wp = WALLPAPERS.find((w) => w.id === a.wallpaper) ?? WALLPAPERS[0];
-	return { ...wp, ...wallpaperLook(wp), toned: !!wp.image || !!wp.live };
+	return { ...wp, ...wallpaperLook(wp, a.weatherScene), toned: !!wp.image || !!wp.live };
 }
 
-/** What a wallpaper shows now: its own css and tone, or the live weather sky for 实时天气. */
-export function wallpaperLook(wp: Wallpaper): { css: string; dark: boolean } {
+export const WEATHER_SCENE_OPTIONS: { id: string; name: string }[] = [
+	{ id: "auto", name: "跟随实时" },
+	{ id: "clear-day", name: "晴日" },
+	{ id: "clear-night", name: "星空夜" },
+	{ id: "partly-day", name: "多云" },
+	{ id: "fog-day", name: "雾霭" },
+	{ id: "drizzle-day", name: "细雨" },
+	{ id: "rain-day", name: "雨天" },
+	{ id: "rain-night", name: "雨夜" },
+	{ id: "storm", name: "雷暴" },
+	{ id: "snow-day", name: "雪日" },
+	{ id: "snow-night", name: "雪夜" },
+];
+
+/** What a wallpaper shows now: its own css and tone, or the live/pinned weather sky for 实时天气. */
+export function wallpaperLook(wp: Wallpaper, weatherScene = "auto"): { css: string; dark: boolean } {
 	if (!wp.live) return { css: wp.css, dark: wp.dark };
-	const { sky, dark } = liveScene().page;
-	return { css: sky, dark };
+	const scene = weatherScene && weatherScene !== "auto" ? sceneById(weatherScene) : liveScene();
+	return { css: scene.page.sky, dark: scene.page.dark };
 }
 
 /** 自动: a toned wallpaper decides (dark image → dark theme); otherwise the system setting does. */
@@ -270,5 +292,7 @@ export function applyAppearance(a: Appearance, customWallpaperUrl?: string, cust
 	s.setProperty("--wallpaper", wp.css);
 	s.setProperty("--wp-blur", `${a.wallpaperBlur}px`);
 	s.setProperty("--wp-dim", String(a.wallpaperDim / 100));
+	s.setProperty("--glass-alpha", `${a.glassOpacity}%`);
+	s.setProperty("--glass-blur", `${a.glassBlur}px`);
 	s.fontSize = `${a.fontSize}px`;
 }

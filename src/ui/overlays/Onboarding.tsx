@@ -1,11 +1,12 @@
 // 首次使用引导: after a fresh install (the service worker sets the flag and opens a new tab) the new tab walks the user
 // through the optional browser permissions, connecting one model channel, and what to try first. Closing it at any step
 // ends it for good; everything stays changeable in 设置.
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { pingModel } from "../../shared/ai/complete";
 import { CUSTOM_PROVIDER, listModels, listProviders } from "../../shared/ai/models";
 import { PROVIDER_ORDER, providerMeta } from "../../shared/ai/providerMeta";
+import { type Appearance, saveAppearance, WALLPAPERS, wallpaperLook } from "../../shared/appearance";
 import { finishOnboarding, type Settings, saveSettings, watchOnboarding } from "../../shared/settings";
 import { Status } from "../cards/CardFrame";
 import { useAsyncAction, usePermission, useSettings } from "../hooks";
@@ -16,13 +17,68 @@ import "./onboarding.css";
 
 type Permission = "history" | "bookmarks" | "topSites";
 
+interface StylePreset {
+	id: string;
+	name: string;
+	desc: string;
+	badge?: string;
+	dark: boolean;
+	patch: Partial<Appearance>;
+}
+
+const STYLE_PRESETS: StylePreset[] = [
+	{
+		id: "lake-glass",
+		name: "晨湖清透",
+		desc: "晨湖壁纸 · 15% 清透毛玻璃",
+		badge: "推荐",
+		dark: false,
+		patch: { wallpaper: "lake", dailyWallpaper: false, theme: "auto", cardStyle: "glass", glassOpacity: 15, glassBlur: 24, accent: "#5b55f0", iconFill: "color", wallpaperBlur: 0, wallpaperDim: 0 },
+	},
+	{
+		id: "glow-solid",
+		name: "极简柔光",
+		desc: "纯净浅瓷卡片 · 轻盈无干扰",
+		dark: false,
+		patch: { wallpaper: "glow", dailyWallpaper: false, theme: "light", cardStyle: "solid", accent: "#5b55f0", iconFill: "color", wallpaperBlur: 0, wallpaperDim: 0 },
+	},
+	{
+		id: "weather-live",
+		name: "实时天色",
+		desc: "晴雨雪夜 · 随当地天气呼吸",
+		dark: false,
+		patch: { wallpaper: "weather", weatherScene: "auto", dailyWallpaper: false, theme: "auto", cardStyle: "glass", glassOpacity: 15, glassBlur: 24, accent: "#2f7bf0", iconFill: "color", wallpaperBlur: 0, wallpaperDim: 0 },
+	},
+	{
+		id: "starry-dark",
+		name: "星河深邃",
+		desc: "星河夜空 · 深色流光毛玻璃",
+		dark: true,
+		patch: { wallpaper: "starry", dailyWallpaper: false, theme: "dark", cardStyle: "glass", glassOpacity: 25, glassBlur: 24, accent: "#5b55f0", iconFill: "color", wallpaperBlur: 0, wallpaperDim: 0 },
+	},
+	{
+		id: "inkwash-soft",
+		name: "水墨淡雅",
+		desc: "东方水墨 · 柔和青绿点缀",
+		dark: false,
+		patch: { wallpaper: "inkwash", dailyWallpaper: false, theme: "light", cardStyle: "glass", glassOpacity: 35, glassBlur: 20, accent: "#0f9a94", iconFill: "soft", wallpaperBlur: 0, wallpaperDim: 0 },
+	},
+	{
+		id: "silk-night",
+		name: "流光暗夜",
+		desc: "暗夜丝绸 · 玻璃质感图标",
+		dark: true,
+		patch: { wallpaper: "silk", dailyWallpaper: false, theme: "dark", cardStyle: "glass", glassOpacity: 20, glassBlur: 28, accent: "#db4b8c", iconFill: "glass", wallpaperBlur: 0, wallpaperDim: 0 },
+	},
+];
+
 const PERMISSIONS: { id: Permission; icon: IconName; label: string; hint: string }[] = [
 	{ id: "history", icon: "history", label: "浏览历史", hint: "「工作现场」推荐接着打开的网站；输入框联想看过的网页；AI 帮你找回浏览过的内容" },
 	{ id: "bookmarks", icon: "bookmark", label: "书签", hint: "在对话里搜索和引用书签" },
 	{ id: "topSites", icon: "trend", label: "最常访问", hint: "导航里的「最常访问」分组，列出你最常打开的网站" },
 ];
 
-const STEPS = ["浏览器权限", "连接模型", "开始使用"];
+const STEPS = ["选择风格", "浏览器权限", "连接模型", "开始使用"];
 
 const EXAMPLES = ["帮我把打开的标签页按主题分组", "今天有什么值得看的科技新闻？", "写一份本周工作周报模板，生成 Markdown 文件"];
 
@@ -54,6 +110,73 @@ function PermissionItem({ id, icon, label, hint }: (typeof PERMISSIONS)[number])
 				disabled={granted === undefined}
 				onClick={() => void (granted ? chrome.permissions.remove({ permissions: [id] }) : chrome.permissions.request({ permissions: [id] }))}
 			/>
+		</div>
+	);
+}
+
+function presetBackground(preset: StylePreset): string {
+	const wp = WALLPAPERS.find((w) => w.id === preset.patch.wallpaper) ?? WALLPAPERS[0];
+	const look = wallpaperLook(wp, "clear-day");
+	if (wp.id === "glow") return `${look.css}, #f1f1ee`;
+	return look.css === "none" ? "#f1f1ee" : look.css;
+}
+
+function StyleStep({ activeId, onPick }: { activeId: string; onPick: (preset: StylePreset) => void }) {
+	return (
+		<div className="ob-body">
+			<p className="ob-lead">先挑一种顺眼的首页气质，点击即可实时预览背景与卡片效果，之后随时可以在「外观」里微调细节。</p>
+			<div className="ob-styles" role="radiogroup" aria-label="初始风格">
+				{STYLE_PRESETS.map((preset) => {
+					const on = preset.id === activeId;
+					const isGlass = preset.patch.cardStyle === "glass";
+					const styleVars: Record<string, string> = {
+						"--ob-bg": presetBackground(preset),
+						"--ob-accent": preset.patch.accent ?? "#5b55f0",
+					};
+					const style = styleVars as CSSProperties;
+					return (
+						<button
+							key={preset.id}
+							type="button"
+							role="radio"
+							aria-checked={on}
+							className={`ob-style${on ? " on" : ""}${preset.dark ? " dark" : ""}${isGlass ? " glass" : " solid"}`}
+							style={style}
+							onClick={() => onPick(preset)}
+						>
+							<div className="ob-style-stage" aria-hidden>
+								<div className="ob-mini-nav">
+									<span />
+									<span />
+									<span />
+									<span />
+								</div>
+								<div className="ob-mini-grid">
+									<div className="ob-mini-card wide">
+										<i />
+										<b />
+									</div>
+									<div className="ob-mini-card accent" />
+								</div>
+								{preset.badge && <span className="ob-style-badge">{preset.badge}</span>}
+								{on && (
+									<span className="ob-style-check">
+										<Icon name="check" size="s" />
+									</span>
+								)}
+							</div>
+							<div className="ob-style-meta">
+								<b>{preset.name}</b>
+								<span>{preset.desc}</span>
+							</div>
+						</button>
+					);
+				})}
+			</div>
+			<p className="ob-note">
+				<Icon name="sliders" size="s" />
+				毛玻璃不透明度、模糊度、图标大小和实时天气场景都支持后续在右上角「外观」中自由调整。
+			</p>
 		</div>
 	);
 }
@@ -258,13 +381,22 @@ function DoneStep({ settings, onAsk }: { settings: Settings; onAsk: (text: strin
 }
 
 export function Onboarding() {
-	const { ask } = useShell();
+	const { ask, appearance } = useShell();
 	const settings = useSettings();
 	const [open, setOpen] = useState(false);
 	const [step, setStep] = useState(0);
+	const [pickedStyle, setPickedStyle] = useState<string>(STYLE_PRESETS[0].id);
 	useEffect(() => watchOnboarding(setOpen), []);
+	useEffect(() => {
+		const matched = STYLE_PRESETS.find((p) => p.patch.wallpaper === appearance.wallpaper && p.patch.cardStyle === appearance.cardStyle);
+		if (matched) setPickedStyle(matched.id);
+	}, [appearance.wallpaper, appearance.cardStyle]);
 	if (!open) return null;
 
+	const pickStyle = (preset: StylePreset) => {
+		setPickedStyle(preset.id);
+		void saveAppearance(preset.patch);
+	};
 	const close = () => {
 		setOpen(false);
 		void finishOnboarding();
@@ -288,7 +420,7 @@ export function Onboarding() {
 
 	return createPortal(
 		<>
-			<div className="modal-backdrop" />
+			<div className={`modal-backdrop${step === 0 ? " ob-preview-backdrop" : ""}`} />
 			<section className="modal ob" role="dialog" aria-modal="true" aria-label="欢迎使用 TokenyTab">
 				<header className="ob-head">
 					<img className="ob-logo" src="/icons/128.png" alt="" />
@@ -309,7 +441,7 @@ export function Onboarding() {
 				</header>
 				{step === 0 && (
 					<>
-						<PermissionsStep />
+						<StyleStep activeId={pickedStyle} onPick={pickStyle} />
 						{footer(
 							<button type="button" className="btn primary" onClick={() => setStep(1)}>
 								下一步
@@ -317,8 +449,18 @@ export function Onboarding() {
 						)}
 					</>
 				)}
-				{step === 1 && <ModelStep settings={settings} onSaved={() => setStep(2)} footer={footer} />}
-				{step === 2 && (
+				{step === 1 && (
+					<>
+						<PermissionsStep />
+						{footer(
+							<button type="button" className="btn primary" onClick={() => setStep(2)}>
+								下一步
+							</button>,
+						)}
+					</>
+				)}
+				{step === 2 && <ModelStep settings={settings} onSaved={() => setStep(3)} footer={footer} />}
+				{step === 3 && (
 					<>
 						<DoneStep
 							settings={settings}

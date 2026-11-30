@@ -29,7 +29,7 @@
 .card-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px; text-align: center; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh); }
 .card-empty > span:not(.card-empty-ico) { max-width: 36em; }
 .empty-cta { display: flex; width: fit-content; margin: 10px auto 0; }
-.card-empty-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.card-empty-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: color-mix(in srgb, var(--card-tone, var(--fg-2)) 11%, var(--surface-2)); color: color-mix(in srgb, var(--card-tone, var(--muted)) 78%, var(--fg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-tone, var(--fg)) 10%, transparent); }
 .w-body .card-empty { padding: 10px 8px; gap: 6px; }
 /* an empty state centres in its tile instead of hanging from the top (and never causes a scrollbar) */
 .w-body:has(> .card-empty) { align-content: center; }
@@ -290,13 +290,27 @@ input.mini-input.flush { margin: 0; width: 100%; }
 
 /* live backdrop (CardFrame `backdrop`: the 天气 card's sky) painted under the card's content; the content carries the
    backdrop's text palette inline */
-.w:has(> .w-backdrop), .card:has(> .w-backdrop) { isolation: isolate; }
-/* the sky runs to the card's edge: no border and no inset edge highlight, only the lift (on every card style, so :root
-   outranks html[data-card] .w) */
-:root :is(.w, .card):has(> .w-backdrop) { border-width: 0; box-shadow: var(--elev-1); }
-:root .w:has(> .w-backdrop):hover { box-shadow: var(--elev-2); }
-.card:has(> .w-backdrop) { position: relative; overflow: hidden; }
-.w-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.w:has(> .w-backdrop), .card:has(> .w-backdrop) { isolation: isolate; overflow: hidden; }
+/* the sky runs cleanly edge-to-edge: strip base surface, border, blur and white inset highlights on every card style */
+:root :is(.w, .card):has(> .w-backdrop),
+html[data-card] :is(.w, .card):has(> .w-backdrop),
+html[data-card] :is(.w, .card).w-zoom:has(> .w-backdrop) {
+	border: 0;
+	outline: 0;
+	background: transparent;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	box-shadow: var(--elev-1);
+}
+:root .w:has(> .w-backdrop):hover,
+html[data-card] .w:has(> .w-backdrop):hover {
+	border: 0;
+	background: transparent;
+	box-shadow: var(--elev-2);
+}
+.card:has(> .w-backdrop) { position: relative; }
+/* bleed 1px past the rounded clip box to prevent subpixel white seams under DPI scaling or page zoom */
+.w-backdrop { position: absolute; inset: -1px; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .w-backdrop ~ :is(.w-head, .w-body, .w-foot), .card:has(> .w-backdrop) { color: var(--fg); }
-.w-backdrop.dark ~ .w-body, .card:has(> .w-backdrop.dark) .card-body { text-shadow: 0 1px 2px rgb(0 0 0 / 16%); }
-html[data-card="glass"] .w:has(> .w-backdrop) .w-head .acts { background: color-mix(in srgb, var(--surface) 88%, transparent); }
+.w-backdrop.dark ~ .w-body, .card:has(> .w-backdrop.dark) .card-body { text-shadow: 0 1px 3px rgb(0 0 0 / 20%); }
+html[data-card="glass"] .w:has(> .w-backdrop) .w-head .acts { background: color-mix(in srgb, var(--surface) 78%, transparent); border-color: color-mix(in srgb, var(--fg) 18%, transparent); }

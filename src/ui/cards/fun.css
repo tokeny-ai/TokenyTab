@@ -170,12 +170,12 @@
 .moyu-form input:focus { border-color: var(--accent); }
 
 /* ── 网站: the 导航 tiles (.site in styles.css / nav.css) in a denser auto-fill grid; the card sets --icon ── */
-.sites-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 0 4px; align-content: start; }
+.sites-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--icon, 46px) + 32px), 1fr)); gap: 0 4px; align-content: start; }
 .sites-grid .site { gap: 6px; padding: 8px 2px 6px; color: inherit; text-decoration: none; }
 .sites-grid.editing a.site { cursor: grab; }
 .sites-grid.editing .site .rm-site { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
 @container card (min-width: 720px) {
-	.sites-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px 8px; }
+	.sites-grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--icon, 46px) + 46px), 1fr)); gap: 4px 8px; }
 }
 /* on a board tile the grid fits the tile (sites.tsx sets columns and row height): icons centred in equal slots */
 .w-body.sites-body { padding-inline: 10px; }

@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { ACCENTS, type Appearance, DEFAULT_APPEARANCE, measureLuma, saveAppearance, WALLPAPERS, type Wallpaper, wallpaperLook } from "../../shared/appearance";
+import { ACCENTS, type Appearance, DEFAULT_APPEARANCE, measureLuma, saveAppearance, WALLPAPERS, type Wallpaper, WEATHER_SCENE_OPTIONS, wallpaperLook } from "../../shared/appearance";
 import { useLiveSceneId } from "../components/WeatherScene";
 import { kvGet, kvSet } from "../../shared/db";
 import { loadNav, type NavSite, siteColor, siteLetter } from "../../shared/nav";
@@ -92,6 +92,12 @@ function IconPreview() {
 	);
 }
 
+const GLASS_PRESETS = [
+	{ id: "clear", label: "清透", opacity: 15, blur: 24 },
+	{ id: "balanced", label: "标准", opacity: 45, blur: 24 },
+	{ id: "frosted", label: "雾面", opacity: 75, blur: 36 },
+] as const;
+
 /** 外观: every control writes through `saveAppearance`; the shell applies the stored value to the page live. */
 export function AppearanceDrawer() {
 	const { appearance, go, toast } = useShell();
@@ -118,10 +124,20 @@ export function AppearanceDrawer() {
 		set({
 			wallpaper: w.id,
 			dailyWallpaper: false,
-			theme: w.image || w.live ? themeFor(wallpaperLook(w).dark) : ap.theme,
+			theme: w.image || w.live ? themeFor(wallpaperLook(w, ap.weatherScene).dark) : ap.theme,
 			// Image wallpapers read better with glass cards.
 			cardStyle: w.id !== "none" && w.id !== "glow" && ap.cardStyle === "solid" ? "glass" : ap.cardStyle,
 		});
+
+	const pickWeatherScene = (weatherScene: string) => {
+		const wp = WALLPAPERS.find((w) => w.live);
+		set({
+			wallpaper: "weather",
+			dailyWallpaper: false,
+			weatherScene,
+			theme: wp ? themeFor(wallpaperLook(wp, weatherScene).dark) : ap.theme,
+		});
+	};
 
 	const upload = async (file: File | undefined) => {
 		if (!file) return;
@@ -259,7 +275,7 @@ export function AppearanceDrawer() {
 				<Section icon="image" title="壁纸">
 					<div className="wps">
 						{WALLPAPERS.map((w) => {
-							const look = wallpaperLook(w);
+							const look = wallpaperLook(w, ap.weatherScene);
 							return (
 								<button
 									key={w.id}
@@ -298,6 +314,23 @@ export function AppearanceDrawer() {
 							e.target.value = "";
 						}}
 					/>
+					{!ap.dailyWallpaper && ap.wallpaper === "weather" && (
+						<div className="ap-wx-scenes">
+							<span className="ap-wx-label">天气场景</span>
+							<div className="wx-scene-pills">
+								{WEATHER_SCENE_OPTIONS.map((opt) => (
+									<button
+										key={opt.id}
+										type="button"
+										className={ap.weatherScene === opt.id ? "on" : ""}
+										onClick={() => pickWeatherScene(opt.id)}
+									>
+										{opt.name}
+									</button>
+								))}
+							</div>
+						</div>
+					)}
 					<Row label="模糊">
 						<Range value={ap.wallpaperBlur} min={0} max={30} step={1} output={`${ap.wallpaperBlur}px`} onChange={(wallpaperBlur) => set({ wallpaperBlur })} />
 					</Row>
@@ -321,6 +354,26 @@ export function AppearanceDrawer() {
 							onChange={(cardStyle) => set({ cardStyle })}
 						/>
 					</Row>
+					{ap.cardStyle === "glass" && (
+						<>
+							<Row label="玻璃质感">
+								<Choice
+									value={GLASS_PRESETS.find((p) => p.opacity === ap.glassOpacity && p.blur === ap.glassBlur)?.id ?? ""}
+									options={GLASS_PRESETS.map((p) => [p.id, p.label])}
+									onChange={(id) => {
+										const p = GLASS_PRESETS.find((x) => x.id === id);
+										if (p) set({ glassOpacity: p.opacity, glassBlur: p.blur });
+									}}
+								/>
+							</Row>
+							<Row label="不透明度">
+								<Range value={ap.glassOpacity} min={5} max={90} step={5} output={`${ap.glassOpacity}%`} onChange={(glassOpacity) => set({ glassOpacity })} />
+							</Row>
+							<Row label="模糊度">
+								<Range value={ap.glassBlur} min={0} max={48} step={2} output={`${ap.glassBlur}px`} onChange={(glassBlur) => set({ glassBlur })} />
+							</Row>
+						</>
+					)}
 					<Row label="圆角">
 						<Range value={ap.radius} min={6} max={28} step={1} output={`${ap.radius}px`} onChange={(radius) => set({ radius })} />
 					</Row>
