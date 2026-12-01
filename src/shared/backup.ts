@@ -82,7 +82,7 @@ function decode(value: unknown, files: Record<string, Uint8Array>): unknown {
 const json = (value: unknown) => strToU8(JSON.stringify(value, null, 2));
 
 function withoutSecrets(settings: Settings): Settings {
-	return { ...settings, apiKeys: {}, custom: { ...settings.custom, apiKey: "" } };
+	return { ...settings, apiKeys: {}, oauth: {}, custom: { ...settings.custom, apiKey: "" } };
 }
 
 export function backupFileName(at = new Date()): string {
@@ -173,7 +173,7 @@ export async function restoreBackup(backup: ParsedBackup): Promise<void> {
 	if (!backup.manifest.secrets && isPlainObject(next.settings) && current.settings) {
 		const own = current.settings as Settings;
 		const restored = next.settings as unknown as Settings;
-		next.settings = { ...restored, apiKeys: own.apiKeys ?? {}, custom: { ...restored.custom, apiKey: own.custom?.apiKey ?? "" } };
+		next.settings = { ...restored, apiKeys: own.apiKeys ?? {}, oauth: own.oauth ?? {}, custom: { ...restored.custom, apiKey: own.custom?.apiKey ?? "" } };
 	}
 	// Remove only what the backup does not set: a remove-then-set would flash default settings in open views.
 	const stale = Object.keys(current).filter((k) => !TRANSIENT_KEYS.has(k) && !(k in next));

@@ -1,30 +1,37 @@
-import { type Api, createModels, createProvider, type Model, type MutableModels } from "@earendil-works/pi-ai";
+import { type Api, createModels, createProvider, type Model, type MutableModels, type Provider } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
+import { githubCopilotProvider } from "@earendil-works/pi-ai/providers/github-copilot";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import { groqProvider } from "@earendil-works/pi-ai/providers/groq";
+import { kimiCodingProvider } from "@earendil-works/pi-ai/providers/kimi-coding";
 import { minimaxCnProvider } from "@earendil-works/pi-ai/providers/minimax-cn";
 import { mistralProvider } from "@earendil-works/pi-ai/providers/mistral";
 import { moonshotaiProvider } from "@earendil-works/pi-ai/providers/moonshotai";
 import { moonshotaiCnProvider } from "@earendil-works/pi-ai/providers/moonshotai-cn";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { opencodeProvider } from "@earendil-works/pi-ai/providers/opencode";
 import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import type { CustomEndpoint, Settings } from "../settings";
+import { browserOAuthAuth, createChromeCredentialStore, isOAuthProvider } from "./oauth";
 
 export const CUSTOM_PROVIDER = "custom";
 
 /** Providers offered in settings. Each import pulls only that provider's catalog; SDKs load lazily. */
-const PROVIDER_FACTORIES = [
+const PROVIDER_FACTORIES: Array<() => Provider<Api>> = [
 	anthropicProvider,
 	openaiProvider,
+	openaiCodexProvider,
+	githubCopilotProvider,
 	googleProvider,
 	deepseekProvider,
 	moonshotaiCnProvider,
+	kimiCodingProvider,
 	moonshotaiProvider,
 	zaiProvider,
 	minimaxCnProvider,
@@ -35,6 +42,17 @@ const PROVIDER_FACTORIES = [
 	mistralProvider,
 	groqProvider,
 ];
+
+function patchBrowserOAuth(provider: Provider<Api>): Provider<Api> {
+	if (!isOAuthProvider(provider.id)) return provider;
+	return {
+		...provider,
+		auth: {
+			...provider.auth,
+			oauth: browserOAuthAuth(provider.id),
+		},
+	};
+}
 
 function customModel(c: CustomEndpoint): Model<"openai-completions"> {
 	const vision = c.vision !== false;
@@ -57,12 +75,14 @@ function customModel(c: CustomEndpoint): Model<"openai-completions"> {
 
 let models: MutableModels | undefined;
 let customKey = "";
+let latestSettings: Settings | undefined;
 
-/** The shared pi-ai Models collection, with the OpenAI-compatible endpoint rebuilt from settings. */
+/** The shared pi-ai Models collection, wired to our chrome.storage OAuth credential store and custom endpoint. */
 export function getModels(settings: Settings): MutableModels {
+	latestSettings = settings;
 	if (!models) {
-		models = createModels();
-		for (const factory of PROVIDER_FACTORIES) models.setProvider(factory());
+		models = createModels({ credentials: createChromeCredentialStore(() => latestSettings) });
+		for (const factory of PROVIDER_FACTORIES) models.setProvider(patchBrowserOAuth(factory()));
 	}
 	const key = JSON.stringify(settings.custom);
 	if (key !== customKey) {
@@ -90,12 +110,31 @@ export function listProviders(settings: Settings): { id: string; name: string }[
 }
 
 export function listModels(settings: Settings, provider: string): readonly Model<Api>[] {
-	return getModels(settings).getModels(provider);
+	const all = getModels(settings).getModels(provider);
+	if (provider === "github-copilot") {
+		const ids = settings.oauth?.["github-copilot"]?.availableModelIds;
+		if (Array.isArray(ids) && ids.length > 0) {
+			const allow = new Set(ids.filter((x): x is string => typeof x === "string"));
+			const filtered = all.filter((m) => allow.has(m.id));
+			if (filtered.length > 0) return filtered;
+		}
+	}
+	return all;
 }
 
-/** Providers the user can switch to: those with an API key, plus the custom endpoint once it names a model. */
+export function hasOAuthCredential(settings: Settings, provider: string): boolean {
+	const cred = settings.oauth?.[provider];
+	return cred?.type === "oauth" && !!cred.access;
+}
+
+export function hasProviderCredentials(settings: Settings, provider: string): boolean {
+	if (provider === CUSTOM_PROVIDER) return !!settings.custom.modelId && !!settings.custom.baseUrl;
+	return hasOAuthCredential(settings, provider) || !!apiKeyFor(settings, provider);
+}
+
+/** Providers the user can switch to: those with an API key or OAuth session, plus the custom endpoint once configured. */
 export function configuredProviders(settings: Settings): { id: string; name: string }[] {
-	return listProviders(settings).filter((p) => (p.id === CUSTOM_PROVIDER ? !!settings.custom.modelId : !!apiKeyFor(settings, p.id)));
+	return listProviders(settings).filter((p) => hasProviderCredentials(settings, p.id));
 }
 
 /** The model id shown in the composer for the current settings. */
@@ -124,14 +163,11 @@ export function resolveModel(settings: Settings): Model<Api> {
  */
 export function resolveFastModel(settings: Settings): Model<Api> {
 	const provider = settings.fastProvider?.trim();
-	if (provider) {
-		const hasCreds = provider === CUSTOM_PROVIDER ? !!settings.custom.modelId && !!settings.custom.baseUrl : !!apiKeyFor(settings, provider);
-		if (hasCreds) {
-			const all = listModels(settings, provider);
-			const wanted = provider === CUSTOM_PROVIDER ? settings.custom.modelId : settings.fastModelId;
-			const match = all.find((m) => m.id === wanted) ?? all[0];
-			if (match) return match;
-		}
+	if (provider && hasProviderCredentials(settings, provider)) {
+		const all = listModels(settings, provider);
+		const wanted = provider === CUSTOM_PROVIDER ? settings.custom.modelId : settings.fastModelId;
+		const match = all.find((m) => m.id === wanted) ?? all[0];
+		if (match) return match;
 	}
 	return resolveModel(settings);
 }
@@ -141,8 +177,18 @@ export function apiKeyFor(settings: Settings, provider: string): string | undefi
 	return settings.apiKeys[provider] || undefined;
 }
 
+/**
+ * Value to pass as `options.apiKey` to pi-ai. Returns `undefined` when an OAuth credential is active
+ * so pi-ai's CredentialStore resolves OAuth, auto-refreshes expiring tokens, and applies per-account
+ * headers/baseUrl (GitHub Copilot, Kimi Code, OpenAI Codex, xAI).
+ */
+export function apiKeyOverrideFor(settings: Settings, provider: string): string | undefined {
+	if (hasOAuthCredential(settings, provider)) return undefined;
+	return apiKeyFor(settings, provider);
+}
+
 export function assertConfigured(settings: Settings): void {
-	if (settings.provider !== CUSTOM_PROVIDER && !apiKeyFor(settings, settings.provider)) {
-		throw new AiNotConfiguredError("尚未配置 API Key：打开「设置 → 模型」，选择渠道并填写 API Key。");
+	if (!hasProviderCredentials(settings, settings.provider)) {
+		throw new AiNotConfiguredError("尚未配置模型凭据：打开「设置 → 模型」，选择渠道并登录账号或填写 API Key。");
 	}
 }

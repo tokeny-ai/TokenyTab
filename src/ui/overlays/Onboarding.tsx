@@ -4,7 +4,8 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { pingModel } from "../../shared/ai/complete";
-import { CUSTOM_PROVIDER, listModels, listProviders } from "../../shared/ai/models";
+import { CUSTOM_PROVIDER, hasOAuthCredential, listModels, listProviders } from "../../shared/ai/models";
+import { isOAuthProvider, oauthProviderInfo } from "../../shared/ai/oauth";
 import { PROVIDER_ORDER, providerMeta } from "../../shared/ai/providerMeta";
 import { type Appearance, saveAppearance, WALLPAPERS, wallpaperLook } from "../../shared/appearance";
 import { finishOnboarding, type Settings, saveSettings, watchOnboarding } from "../../shared/settings";
@@ -12,6 +13,7 @@ import { Status } from "../cards/CardFrame";
 import { useAsyncAction, usePermission, useSettings } from "../hooks";
 import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
+import { OAuthLoginBox } from "../views/OAuthLoginBox";
 import { isConfigured, ProviderIcon, SecretInput } from "../views/SettingsView";
 import "./onboarding.css";
 
@@ -220,35 +222,37 @@ function PermissionsStep() {
 function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved: () => void; footer: (actions: ReactNode) => ReactNode }) {
 	const [provider, setProvider] = useState(settings.provider);
 	const [apiKeys, setApiKeys] = useState(settings.apiKeys);
+	const [oauth, setOauth] = useState(settings.oauth);
 	const [custom, setCustom] = useState(settings.custom);
 	const [models, setModels] = useState<Record<string, string>>({});
 	const [reply, setReply] = useState<string>();
 	const test = useAsyncAction();
 	const save = useAsyncAction();
-	const draft: Settings = { ...settings, provider, apiKeys, custom };
+	const draft: Settings = { ...settings, provider, apiKeys, oauth, custom };
 	const isCustom = provider === CUSTOM_PROVIDER;
+	const oauthInfo = oauthProviderInfo(provider);
 	const catalog = listModels(draft, provider);
-	const modelId = isCustom ? custom.modelId : (models[provider] ?? startModel(settings, provider));
+	const modelId = isCustom ? custom.modelId : (models[provider] ?? startModel(draft, provider));
 	const ready = isConfigured(draft, provider) && !!modelId;
 	const meta = providerMeta(provider);
 	const providers = PROVIDER_ORDER.filter((id) => listProviders(draft).some((p) => p.id === id));
 
-	// A different channel, key or endpoint invalidates the last test.
+	// A different channel, key, OAuth session or endpoint invalidates the last test.
 	useEffect(() => {
 		setReply(undefined);
 		test.clearError();
-	}, [provider, apiKeys, custom, modelId]);
+	}, [provider, apiKeys, oauth, custom, modelId]);
 
 	return (
 		<>
 			<div className="ob-body">
-				<p className="ob-lead">AI 对话、网站工具和每日简报都需要一个模型。选一个渠道，填入它的 API Key：密钥只保存在本机，请求直接从浏览器发给服务商。</p>
+				<p className="ob-lead">AI 对话、网站工具和每日简报都需要一个模型。选一个渠道，一键登录账号或填入 API Key：凭据只保存在本机，请求直接从浏览器发给服务商。</p>
 				<div className="ob-provs" role="radiogroup" aria-label="渠道">
 					{providers.map((id) => (
 						<button key={id} type="button" role="radio" aria-checked={id === provider} className={`ob-prov${id === provider ? " on" : ""}`} onClick={() => setProvider(id)}>
 							<ProviderIcon id={id} size={22} />
 							<span className="ellipsis">{providerMeta(id).name}</span>
-							{id !== CUSTOM_PROVIDER && apiKeys[id] && <span className="st-dot" title="已填写 API Key" />}
+							{id !== CUSTOM_PROVIDER && isConfigured(draft, id) && <span className="st-dot" title={hasOAuthCredential(draft, id) ? "已 OAuth 登录" : "已填写 API Key"} />}
 						</button>
 					))}
 				</div>
@@ -270,18 +274,41 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 						</>
 					) : (
 						<>
-							<div className="ob-field">
-								<span className="ob-field-head">
-									{meta.name} API Key
-									{meta.keyUrl && (
-										<a className="ob-link" href={meta.keyUrl} target="_blank" rel="noreferrer">
-											获取 API Key
-											<Icon name="ext" size="s" />
-										</a>
-									)}
-								</span>
-								<SecretInput value={apiKeys[provider] ?? ""} placeholder="粘贴 API Key" onChange={(key) => setApiKeys({ ...apiKeys, [provider]: key })} />
-							</div>
+							{isOAuthProvider(provider) && (
+								<OAuthLoginBox
+									providerId={provider}
+									draft={draft}
+									compact
+									onAuthorized={(result) => {
+										if (result.type === "api_key") {
+											setApiKeys((prev) => ({ ...prev, [provider]: result.apiKey }));
+										} else {
+											setOauth((prev) => ({ ...prev, [provider]: result.credential }));
+										}
+									}}
+									onLogout={() => {
+										setOauth((prev) => {
+											const next = { ...prev };
+											delete next[provider];
+											return next;
+										});
+									}}
+								/>
+							)}
+							{!oauthInfo?.oauthOnly && (
+								<div className="ob-field">
+									<span className="ob-field-head">
+										{meta.name} API Key
+										{meta.keyUrl && (
+											<a className="ob-link" href={meta.keyUrl} target="_blank" rel="noreferrer">
+												获取 API Key
+												<Icon name="ext" size="s" />
+											</a>
+										)}
+									</span>
+									<SecretInput value={apiKeys[provider] ?? ""} placeholder="粘贴 API Key" onChange={(key) => setApiKeys({ ...apiKeys, [provider]: key })} />
+								</div>
+							)}
 							<label className="ob-field">
 								<span>默认模型</span>
 								<select className="inp" value={modelId} onChange={(e) => setModels({ ...models, [provider]: e.target.value })}>
@@ -316,10 +343,10 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 					type="button"
 					className="btn primary"
 					disabled={!ready || save.busy}
-					title={ready ? undefined : isCustom ? "先填写 Base URL 和模型 ID" : "先填写 API Key"}
+					title={ready ? undefined : isCustom ? "先填写 Base URL 和模型 ID" : oauthInfo?.oauthOnly ? "先完成登录" : "先登录账号或填写 API Key"}
 					onClick={() =>
 						save.run(async () => {
-							await saveSettings(isCustom ? { provider, apiKeys, custom } : { provider, modelId, apiKeys, custom });
+							await saveSettings(isCustom ? { provider, apiKeys, oauth, custom } : { provider, modelId, apiKeys, oauth, custom });
 							onSaved();
 						})
 					}

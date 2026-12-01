@@ -1,6 +1,6 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { loadSettings, type Settings } from "../settings";
-import { apiKeyFor, assertConfigured, getModels, resolveFastModel, resolveModel } from "./models";
+import { apiKeyOverrideFor, assertConfigured, getModels, hasOAuthCredential, listModels, resolveFastModel, resolveModel } from "./models";
 import { completeWithRetry } from "./retry";
 
 export interface CompleteRequest {
@@ -31,7 +31,7 @@ export async function completeText(req: CompleteRequest): Promise<string> {
 			models.completeSimple(
 				model,
 				{ systemPrompt: req.system, messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }] },
-				{ apiKey: apiKeyFor(settings, model.provider), signal: req.signal, maxTokens: req.maxTokens, sessionId: crypto.randomUUID() },
+				{ apiKey: apiKeyOverrideFor(settings, model.provider), signal: req.signal, maxTokens: req.maxTokens, sessionId: crypto.randomUUID() },
 			),
 		req.signal,
 	);
@@ -44,13 +44,14 @@ export async function completeText(req: CompleteRequest): Promise<string> {
 /** Settings → 测试: one short reply from a specific provider/model with the given (unsaved) settings. */
 export async function pingModel(settings: Settings, provider: string, modelId: string, signal?: AbortSignal): Promise<string> {
 	const models = getModels(settings);
-	const model = models.getModels(provider).find((m) => m.id === modelId) ?? models.getModels(provider)[0];
+	const available = listModels(settings, provider);
+	const model = available.find((m) => m.id === modelId) ?? available[0];
 	if (!model) throw new Error("这个渠道还没有可用的模型");
 	const reply = await models.completeSimple(
 		model,
 		{ systemPrompt: "简短回答。", messages: [{ role: "user", content: "用一句话打个招呼，并说出你是什么模型。", timestamp: Date.now() }] },
 		{
-			apiKey: apiKeyFor(settings, provider) ?? (provider === "custom" ? "local" : undefined),
+			apiKey: hasOAuthCredential(settings, provider) ? undefined : (apiKeyOverrideFor(settings, provider) ?? (provider === "custom" ? "local" : undefined)),
 			signal,
 			maxTokens: Math.min(1024, model.maxTokens || 1024),
 			sessionId: crypto.randomUUID(),

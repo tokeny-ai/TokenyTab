@@ -65,6 +65,24 @@ html[data-theme="dark"] .prov-ico img[src*="moonshot"] { filter: invert(1); }
 .st-note { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 4px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); font-size: var(--fs-xs); color: var(--fg-2); line-height: var(--lh); }
 .st-note svg { margin-top: 2px; color: var(--muted); }
 
+/* OAuth login card inside Settings & Onboarding */
+.st-oauth { display: grid; gap: 10px; padding: 12px 14px; margin: 6px 0 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: color-mix(in srgb, var(--accent) 4%, var(--surface-2)); }
+.st-oauth.compact { margin: 0; padding: 11px 12px; }
+.st-oauth-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.st-oauth-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--fg); flex-wrap: wrap; }
+.st-oauth-desc { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); line-height: var(--lh-tight); }
+.st-oauth-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.st-oauth-ent { display: grid; gap: 5px; font-size: var(--fs-xs); color: var(--muted); }
+.st-oauth-ent .inp { max-width: 280px; height: 32px; }
+.st-oauth-flow { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border-2); }
+.st-oauth-msg { font-size: var(--fs-xs); color: var(--fg-2); line-height: var(--lh-tight); }
+.st-oauth-code-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.st-oauth-code { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--accent-line); background: var(--surface); color: var(--accent); font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 700; letter-spacing: .12em; user-select: all; }
+.st-oauth-pkce { display: grid; gap: 8px; }
+.st-oauth-manual { display: flex; align-items: center; gap: 8px; }
+.st-oauth-manual .inp { flex: 1; height: 32px; min-width: 0; }
+.st-oauth-err { font-size: var(--fs-xs); color: var(--red); line-height: var(--lh-tight); }
+
 /* 数据备份: the chosen backup, before it replaces the current data */
 .st-restore { display: grid; gap: 6px; margin: 4px 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
 .st-restore-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }

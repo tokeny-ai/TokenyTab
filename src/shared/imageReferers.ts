@@ -15,6 +15,71 @@ const CDNS: [domains: string[], referer: string][] = [
 
 /** First id of this block; dynamic rule ids are global to the extension. */
 const BASE_ID = 1000;
+const OAUTH_BASE_ID = 1100;
+const COPILOT_UA = "GitHubCopilotChat/0.35.0";
+
+/**
+ * Browser fetch() forbids overriding User-Agent and automatically attaches `Origin: chrome-extension://...`,
+ * which causes GitHub Copilot's `/copilot_internal/v2/token` (and ChatGPT Codex backend) to reject extension
+ * requests with HTTP 403 anti-scraping errors. Scope strictly to TokenyTab's own XHR/fetch requests.
+ */
+export async function installOAuthHeaderRules(enterpriseDomain?: string): Promise<void> {
+	if (typeof chrome === "undefined" || !chrome.declarativeNetRequest?.updateDynamicRules) return;
+	const { MODIFY_HEADERS } = chrome.declarativeNetRequest.RuleActionType;
+	const { SET, REMOVE } = chrome.declarativeNetRequest.HeaderOperation;
+	const resourceTypes = [chrome.declarativeNetRequest.ResourceType.XMLHTTPREQUEST, chrome.declarativeNetRequest.ResourceType.OTHER];
+	const initiatorDomains = [chrome.runtime.id];
+	const copilotHeaders: chrome.declarativeNetRequest.ModifyHeaderInfo[] = [
+		{ header: "user-agent", operation: SET, value: COPILOT_UA },
+		{ header: "origin", operation: REMOVE },
+		{ header: "cookie", operation: REMOVE },
+	];
+	const rules: chrome.declarativeNetRequest.Rule[] = [
+		{
+			id: OAUTH_BASE_ID,
+			priority: 1,
+			action: { type: MODIFY_HEADERS, requestHeaders: copilotHeaders },
+			condition: { urlFilter: "||api.github.com/copilot_internal/", initiatorDomains, resourceTypes },
+		},
+		{
+			id: OAUTH_BASE_ID + 1,
+			priority: 1,
+			action: { type: MODIFY_HEADERS, requestHeaders: copilotHeaders },
+			condition: { requestDomains: ["githubcopilot.com"], initiatorDomains, resourceTypes },
+		},
+		{
+			id: OAUTH_BASE_ID + 2,
+			priority: 1,
+			action: { type: MODIFY_HEADERS, requestHeaders: copilotHeaders },
+			condition: { urlFilter: "||github.com/login/", initiatorDomains, resourceTypes },
+		},
+		{
+			id: OAUTH_BASE_ID + 3,
+			priority: 1,
+			action: {
+				type: MODIFY_HEADERS,
+				requestHeaders: [
+					{ header: "origin", operation: REMOVE },
+					{ header: "cookie", operation: REMOVE },
+				],
+			},
+			condition: { urlFilter: "||chatgpt.com/backend-api/", initiatorDomains, resourceTypes },
+		},
+	];
+	if (enterpriseDomain) {
+		rules.push({
+			id: OAUTH_BASE_ID + 4,
+			priority: 1,
+			action: { type: MODIFY_HEADERS, requestHeaders: copilotHeaders },
+			condition: { requestDomains: [enterpriseDomain], initiatorDomains, resourceTypes },
+		});
+	}
+	const existing = await chrome.declarativeNetRequest.getDynamicRules();
+	const ours = existing.filter((r) => r.id >= OAUTH_BASE_ID && r.id < OAUTH_BASE_ID + 50);
+	const key = (r: chrome.declarativeNetRequest.Rule) => JSON.stringify([r.id, r.action.requestHeaders, r.condition]);
+	if (ours.length === rules.length && rules.every((r) => ours.some((o) => key(o) === key(r)))) return;
+	await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ours.map((r) => r.id), addRules: rules });
+}
 
 /** Idempotent: called by the service worker and by every TokenyTab page, writes only when the rules differ. */
 export async function installImageRefererRules(): Promise<void> {
@@ -30,6 +95,8 @@ export async function installImageRefererRules(): Promise<void> {
 	const existing = await chrome.declarativeNetRequest.getDynamicRules();
 	const ours = existing.filter((r) => r.id >= BASE_ID && r.id < BASE_ID + 100);
 	const key = (r: chrome.declarativeNetRequest.Rule) => JSON.stringify([r.id, r.action.requestHeaders?.[0]?.value, r.condition.requestDomains, r.condition.initiatorDomains]);
-	if (ours.length === rules.length && rules.every((r) => ours.some((o) => key(o) === key(r)))) return;
-	await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ours.map((r) => r.id), addRules: rules });
+	if (!(ours.length === rules.length && rules.every((r) => ours.some((o) => key(o) === key(r))))) {
+		await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ours.map((r) => r.id), addRules: rules });
+	}
+	await installOAuthHeaderRules();
 }

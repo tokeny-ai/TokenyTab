@@ -15,6 +15,15 @@ export interface CustomEndpoint {
 	reasoning?: boolean;
 }
 
+export interface OAuthCredential {
+	type: "oauth";
+	access: string;
+	refresh: string;
+	/** Expiry epoch ms; Number.MAX_SAFE_INTEGER for non-expiring credentials. */
+	expires: number;
+	[key: string]: unknown;
+}
+
 export interface Settings {
 	/** pi-ai provider id, or "custom" for the OpenAI-compatible endpoint. */
 	provider: string;
@@ -23,6 +32,8 @@ export interface Settings {
 	fastProvider: string;
 	fastModelId: string;
 	apiKeys: Record<string, string>;
+	/** OAuth credentials keyed by provider id (auto-refreshed by pi-ai's CredentialStore). */
+	oauth: Record<string, OAuthCredential>;
 	custom: CustomEndpoint;
 	thinkingLevel: ThinkingLevel;
 	userName: string;
@@ -49,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	fastProvider: "",
 	fastModelId: "",
 	apiKeys: {},
+	oauth: {},
 	custom: { baseUrl: "http://localhost:11434/v1", modelId: "qwen3:8b", apiKey: "", contextWindow: 32768, vision: true, reasoning: false },
 	thinkingLevel: "off",
 	userName: "",
@@ -72,7 +84,13 @@ export async function loadSettings(): Promise<Settings> {
 	if (!chrome.storage) return chrome.runtime.sendMessage<SettingsRequest, Settings>({ target: "background", type: "get-settings" });
 	const { settings } = await chrome.storage.local.get("settings");
 	const stored = (settings ?? {}) as Partial<Settings>;
-	return { ...DEFAULT_SETTINGS, ...stored, custom: { ...DEFAULT_SETTINGS.custom, ...stored.custom } };
+	return {
+		...DEFAULT_SETTINGS,
+		...stored,
+		apiKeys: { ...DEFAULT_SETTINGS.apiKeys, ...stored.apiKeys },
+		oauth: { ...DEFAULT_SETTINGS.oauth, ...stored.oauth },
+		custom: { ...DEFAULT_SETTINGS.custom, ...stored.custom },
+	};
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

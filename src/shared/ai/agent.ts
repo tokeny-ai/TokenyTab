@@ -8,7 +8,7 @@ import { assistantText } from "./complete";
 import { createContextTransformer } from "./contextManager";
 import { createAgentGuardrails } from "./guardrails";
 import { convertToLlm } from "./messages";
-import { apiKeyFor, getModels, resolveFastModel, resolveModel } from "./models";
+import { apiKeyOverrideFor, getModels, resolveFastModel, resolveModel } from "./models";
 import { completeWithRetry, withRetryStream } from "./retry";
 import { createToolRouter, siteToolsDirectory } from "./toolRouter";
 import { createWorkbenchToolGroups, type ToolHost } from "./tools";
@@ -132,7 +132,7 @@ export function createWorkbenchAgent(options: {
 							messages: [{ role: "user", content: transcript, timestamp: Date.now() }],
 						},
 						{
-							apiKey: apiKeyFor(settings, compactModel.provider),
+							apiKey: apiKeyOverrideFor(settings, compactModel.provider),
 							signal,
 							maxTokens: Math.min(1024, compactModel.maxTokens || 1024),
 							sessionId,
@@ -163,7 +163,7 @@ export function createWorkbenchAgent(options: {
 		transformContext,
 		convertToLlm,
 		streamFn: withRetryStream(models.streamSimple.bind(models)),
-		getApiKey: (provider) => apiKeyFor(settings, provider),
+		getApiKey: (provider) => apiKeyOverrideFor(settings, provider),
 		beforeToolCall: guardrails.beforeToolCall,
 		afterToolCall: guardrails.afterToolCall,
 		prepareNextTurnWithContext: (turn) => {

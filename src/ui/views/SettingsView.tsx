@@ -4,7 +4,8 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { backupFileName, exportBackup, type ParsedBackup, readBackup, restoreBackup } from "../../shared/backup";
 import { pingModel } from "../../shared/ai/complete";
-import { apiKeyFor, CUSTOM_PROVIDER, listModels, listProviders } from "../../shared/ai/models";
+import { CUSTOM_PROVIDER, hasOAuthCredential, hasProviderCredentials, listModels, listProviders } from "../../shared/ai/models";
+import { isOAuthProvider, oauthProviderInfo } from "../../shared/ai/oauth";
 import { PROVIDER_ORDER, providerMeta } from "../../shared/ai/providerMeta";
 import { clearTelemetry, loadTelemetry, summarizeTelemetry, type TelemetrySummary } from "../../shared/ai/telemetry";
 import { describeToolCall } from "../../shared/ai/tools";
@@ -30,6 +31,7 @@ import { useAsyncAction, usePermission, useSettings, useStoreQuery } from "../ho
 import { ToolIcon } from "../overlays/ToolIcon";
 import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
+import { OAuthLoginBox } from "./OAuthLoginBox";
 import "./settings.css";
 
 type Patch = (patch: Partial<Settings>) => void;
@@ -44,7 +46,7 @@ const THINKING: { value: ThinkingLevel; label: string }[] = [
 
 const SAVE_DELAY_MS = 400;
 
-export const isConfigured = (s: Settings, provider: string) => (provider === CUSTOM_PROVIDER ? !!s.custom.modelId && !!s.custom.baseUrl : !!apiKeyFor(s, provider));
+export const isConfigured = (s: Settings, provider: string) => hasProviderCredentials(s, provider);
 
 const ctx = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : `${Math.round(n / 1000)}K`);
 
@@ -164,7 +166,7 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 	const fastValue = draft.fastProvider ? `${draft.fastProvider}::${draft.fastProvider === CUSTOM_PROVIDER ? draft.custom.modelId : draft.fastModelId}` : "";
 	return (
 		<>
-			<PageHead icon={<span className="st-page-ico"><Icon name="sliders" /></span>} title="全局设置" hint="选择对话默认使用的模型。渠道在左侧配置，填写 API Key 后它的模型才会出现在这里。" />
+			<PageHead icon={<span className="st-page-ico"><Icon name="sliders" /></span>} title="全局设置" hint="选择对话默认使用的模型。渠道在左侧配置，登录账号或填写 API Key 后它的模型才会出现在这里。" />
 			<Section title="默认模型" hint="对话默认使用这个模型；输入框里也可以临时切换。后台轻量任务可单独指定快模型以提速省费。">
 				{providers.length === 0 ? (
 					<div className="st-empty">
@@ -242,15 +244,16 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 					</div>
 				</Row>
 			</Section>
-			<Section title="渠道" hint="点击进入渠道配置 API Key 与模型。">
+			<Section title="渠道" hint="点击进入渠道进行一键 OAuth 登录或配置 API Key。">
 				<div className="st-chans">
 					{providerList(draft).map((p) => {
 						const on = isConfigured(draft, p.id);
+						const viaOAuth = hasOAuthCredential(draft, p.id);
 						return (
 							<button key={p.id} type="button" className={`st-chan${on ? " on" : ""}`} onClick={() => open(p.id)}>
 								<ProviderIcon id={p.id} size={22} />
 								<span className="grow ellipsis">{providerMeta(p.id, p.name).name}</span>
-								<span className={`st-state${on ? " on" : ""}`}>{on ? "已配置" : "未配置"}</span>
+								<span className={`st-state${on ? " on" : ""}`}>{viaOAuth ? "已登录" : on ? "已配置" : "未配置"}</span>
 							</button>
 						);
 					})}
@@ -279,7 +282,7 @@ function ModelRow({ model, isDefault, canUse, onDefault }: { model: Model<Api>; 
 					默认
 				</span>
 			) : (
-				<button type="button" className="btn ghost sm st-set-default" disabled={!canUse} title={canUse ? undefined : "先填写 API Key"} onClick={onDefault}>
+				<button type="button" className="btn ghost sm st-set-default" disabled={!canUse} title={canUse ? undefined : "先登录账号或填写 API Key"} onClick={onDefault}>
 					设为默认
 				</button>
 			)}
@@ -289,13 +292,16 @@ function ModelRow({ model, isDefault, canUse, onDefault }: { model: Model<Api>; 
 
 /** One channel: header with status and key link, credentials, then its models. */
 function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }) {
+	const { toast } = useShell();
 	const meta = providerMeta(id);
 	const models = listModels(draft, id);
 	const [query, setQuery] = useState("");
 	const on = isConfigured(draft, id);
+	const viaOAuth = hasOAuthCredential(draft, id);
+	const oauthInfo = oauthProviderInfo(id);
 	const custom = id === CUSTOM_PROVIDER;
 	const shown = query ? models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(query.toLowerCase())) : models;
-	const testModel = draft.provider === id ? draft.modelId : models[0]?.id ?? "";
+	const testModel = draft.provider === id ? draft.modelId : (models.find((m) => m.id === meta.model)?.id ?? models[0]?.id ?? "");
 
 	return (
 		<>
@@ -311,7 +317,7 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 				}
 				actions={
 					<div className="row">
-						<span className={`st-state${on ? " on" : ""}`}>{on ? "已配置" : "未配置"}</span>
+						<span className={`st-state${on ? " on" : ""}`}>{viaOAuth ? "已登录" : on ? "已配置" : "未配置"}</span>
 						{meta.keyUrl && (
 							<a className="btn sm" href={meta.keyUrl} target="_blank" rel="noreferrer">
 								获取 API Key
@@ -365,11 +371,37 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 					</p>
 				</Section>
 			) : (
-				<Section title="API Key" hint="只保存在本机（chrome.storage.local），请求直接从浏览器发往服务商。">
-					<Row label="密钥">
-						<SecretInput value={draft.apiKeys[id] ?? ""} placeholder="粘贴 API Key" onChange={(key) => set({ apiKeys: { ...draft.apiKeys, [id]: key } })} />
-					</Row>
-					<Row label="连接测试" hint={on ? `使用 ${testModel}` : "填写密钥后可测试"}>
+				<Section
+					title={oauthInfo ? (oauthInfo.oauthOnly ? "账号登录" : "账号登录与密钥") : "API Key"}
+					hint="凭据只保存在本机（chrome.storage.local），请求直接从浏览器发往服务商。"
+				>
+					{isOAuthProvider(id) && (
+						<OAuthLoginBox
+							providerId={id}
+							draft={draft}
+							onAuthorized={(result) => {
+								if (result.type === "api_key") {
+									set({ apiKeys: { ...draft.apiKeys, [id]: result.apiKey } });
+									toast(`已通过 OAuth 获取并保存 ${meta.name} API Key`);
+								} else {
+									set({ oauth: { ...draft.oauth, [id]: result.credential } });
+									toast(`已登录 ${meta.name}`);
+								}
+							}}
+							onLogout={() => {
+								const next = { ...draft.oauth };
+								delete next[id];
+								set({ oauth: next });
+								toast(`已退出 ${meta.name} 登录`);
+							}}
+						/>
+					)}
+					{!oauthInfo?.oauthOnly && (
+						<Row label="密钥" hint={viaOAuth ? "已使用 OAuth 登录，密钥为可选备用" : undefined}>
+							<SecretInput value={draft.apiKeys[id] ?? ""} placeholder="粘贴 API Key" onChange={(key) => set({ apiKeys: { ...draft.apiKeys, [id]: key } })} />
+						</Row>
+					)}
+					<Row label="连接测试" hint={on ? `使用 ${testModel}` : oauthInfo?.oauthOnly ? "登录后可测试" : "登录或填写密钥后可测试"}>
 						<TestButton draft={draft} provider={id} modelId={testModel} />
 					</Row>
 				</Section>
@@ -377,7 +409,7 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 
 			<Section
 				title="模型"
-				hint={on ? "设为默认后，对话将使用该模型。" : "填写 API Key 后即可使用这些模型。"}
+				hint={on ? "设为默认后，对话将使用该模型。" : oauthInfo?.oauthOnly ? "登录账号后即可使用这些模型。" : "登录账号或填写 API Key 后即可使用这些模型。"}
 				actions={
 					models.length > 8 ? (
 						<div className="search st-filter">
