@@ -4,6 +4,7 @@ import { parseHtml } from "../browser";
 import { groupAgentTab, sleep, waitForTabLoad } from "../browserOps";
 import { EPIC_FREE_PAGE, fetchEpicFreeGames } from "../features/games";
 import { describeWeather, getWeather } from "../features/weather";
+import { getLocale, isEn } from "../i18n";
 import { loadSettings } from "../settings";
 import { type ExtractedPage, extractPage } from "./extract";
 import { CAPABILITY_BUILTINS } from "./capabilities";
@@ -55,7 +56,7 @@ function formatValue(value: unknown, filter?: string): string {
 			return typeof value === "number" ? `¥${(value / 100).toFixed(2)}` : String(value);
 		case "date": {
 			const d = new Date(typeof value === "number" && value < 1e12 ? value * 1000 : String(value));
-			return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString("zh-CN");
+			return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString(getLocale());
 		}
 		case "strip":
 			return String(value)
@@ -72,6 +73,7 @@ function formatValue(value: unknown, filter?: string): string {
 		case "count": {
 			const n = Number(value);
 			if (!Number.isFinite(n)) return String(value);
+			if (isEn()) return n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n);
 			return n >= 1e8 ? `${(n / 1e8).toFixed(1)}亿` : n >= 1e4 ? `${(n / 1e4).toFixed(1)}万` : String(n);
 		}
 		default:

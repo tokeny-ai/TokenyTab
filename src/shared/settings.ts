@@ -1,3 +1,4 @@
+import { defaultCityForLocale, getLocale, type LanguagePref, setActiveLanguage } from "./i18n";
 import type { SearchEngineId } from "./search";
 import type { FocusState } from "./types";
 
@@ -48,31 +49,43 @@ export interface Settings {
 	city: string;
 	/** Free-text personal details for filling web forms (name, email, phone, address…); only the get_form_profile tool reads it. */
 	formProfile: string;
+	/** UI & AI language preference: "auto" follows browser UI language. */
+	language: LanguagePref;
 	/** Search engine for the composer's 搜索 mode and Shift+Enter (see shared/search.ts). */
 	searchEngine: SearchEngineId;
 	/** Template with %s for the query; used when searchEngine is "custom". */
 	customSearchUrl: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = {
-	provider: "deepseek",
-	modelId: "deepseek-flash",
-	fastProvider: "",
-	fastModelId: "",
-	apiKeys: {},
-	oauth: {},
-	custom: { baseUrl: "http://localhost:11434/v1", modelId: "qwen3:8b", apiKey: "", contextWindow: 32768, vision: true, reasoning: false },
-	thinkingLevel: "off",
-	userName: "",
-	interests: "AI、软件工程、产品设计",
-	feeds: ["https://hnrss.org/frontpage", "https://www.ruanyifeng.com/blog/atom.xml"],
-	briefHour: 8,
-	distractions: ["weibo.com", "bilibili.com", "douyin.com", "youtube.com", "x.com", "twitter.com", "reddit.com"],
-	city: "北京",
-	formProfile: "",
-	searchEngine: "google",
-	customSearchUrl: "",
-};
+export function defaultSettingsFor(locale = getLocale()): Settings {
+	const en = locale === "en";
+	return {
+		language: "auto",
+		provider: en ? "openrouter" : "deepseek",
+		modelId: en ? "~anthropic/claude-sonnet-latest" : "deepseek-flash",
+		fastProvider: "",
+		fastModelId: "",
+		apiKeys: {},
+		oauth: {},
+		custom: { baseUrl: "http://localhost:11434/v1", modelId: "qwen3:8b", apiKey: "", contextWindow: 32768, vision: true, reasoning: false },
+		thinkingLevel: "off",
+		userName: "",
+		interests: en ? "AI, Software Engineering, Product Design" : "AI、软件工程、产品设计",
+		feeds: en
+			? ["https://hnrss.org/frontpage", "https://www.theverge.com/rss/index.xml", "https://techcrunch.com/feed/"]
+			: ["https://hnrss.org/frontpage", "https://www.ruanyifeng.com/blog/atom.xml"],
+		briefHour: 8,
+		distractions: en
+			? ["x.com", "twitter.com", "reddit.com", "youtube.com", "instagram.com", "tiktok.com", "twitch.tv"]
+			: ["weibo.com", "bilibili.com", "douyin.com", "youtube.com", "x.com", "twitter.com", "reddit.com"],
+		city: defaultCityForLocale(locale),
+		formProfile: "",
+		searchEngine: "google",
+		customSearchUrl: "",
+	};
+}
+
+export const DEFAULT_SETTINGS: Settings = defaultSettingsFor();
 
 export interface SettingsRequest {
 	target: "background";
@@ -84,17 +97,21 @@ export async function loadSettings(): Promise<Settings> {
 	if (!chrome.storage) return chrome.runtime.sendMessage<SettingsRequest, Settings>({ target: "background", type: "get-settings" });
 	const { settings } = await chrome.storage.local.get("settings");
 	const stored = (settings ?? {}) as Partial<Settings>;
+	const resolvedLocale = setActiveLanguage(stored.language);
+	const defaults = defaultSettingsFor(resolvedLocale);
 	return {
-		...DEFAULT_SETTINGS,
+		...defaults,
 		...stored,
-		apiKeys: { ...DEFAULT_SETTINGS.apiKeys, ...stored.apiKeys },
-		oauth: { ...DEFAULT_SETTINGS.oauth, ...stored.oauth },
-		custom: { ...DEFAULT_SETTINGS.custom, ...stored.custom },
+		apiKeys: { ...defaults.apiKeys, ...stored.apiKeys },
+		oauth: { ...defaults.oauth, ...stored.oauth },
+		custom: { ...defaults.custom, ...stored.custom },
 	};
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
-	const next = { ...(await loadSettings()), ...patch };
+	const current = await loadSettings();
+	const next = { ...current, ...patch };
+	if (patch.language !== undefined) setActiveLanguage(patch.language);
 	await chrome.storage.local.set({ settings: next });
 	return next;
 }

@@ -79,6 +79,15 @@ export interface SiteTool {
 	confirm?: boolean;
 	free?: boolean;
 	defaultOn?: boolean;
+	/** Enabled by default when the UI locale is English / international. */
+	defaultOnEn?: boolean;
+	/** "cn" for mainland China-centric sites, "global" for worldwide / English sites. */
+	region?: "cn" | "global";
+	/** Optional English display overrides for international locale. */
+	siteEn?: string;
+	actionEn?: string;
+	descriptionEn?: string;
+	exampleEn?: string;
 	/** Created by the user (stored in IndexedDB) rather than shipped in the catalog. */
 	custom?: boolean;
 	/** Saved by the AI from a task it did (save_site_tool), not written by hand. */

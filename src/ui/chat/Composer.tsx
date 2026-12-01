@@ -5,9 +5,10 @@ import { searchNotes } from "../../shared/features/notes";
 import { listSkills, skillPrompt } from "../../shared/features/skills";
 import { loadNav, normalizeUrl, siteColor, siteLetter } from "../../shared/nav";
 import { searchEngine, searchUrl } from "../../shared/search";
+import { toolDisplay } from "../../shared/sitetools/i18n";
 import type { SiteTool } from "../../shared/sitetools/types";
 import type { Skill } from "../../shared/types";
-import { useLocalFolder, useSettings, useStoreQuery } from "../hooks";
+import { useBi, useLocale, useLocalFolder, useSettings, useStoreQuery } from "../hooks";
 import { useShell, type View } from "../shell/context";
 import { Icon } from "../shell/Icon";
 import type { Reference } from "../thread/session";
@@ -33,17 +34,23 @@ interface MenuItem {
 const URL_LIKE = /^(https?:\/\/)?(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#]\S*)?$/i;
 const HISTORY_DAYS = 90;
 
-const PLACEHOLDER: Record<Variant, string> = {
+const PLACEHOLDER_ZH: Record<Variant, string> = {
 	home: "问 AI 任何事，或 @ 一个网站让它去办…",
 	chat: "继续对话… 用 @ 指定网站工具、标签页或笔记",
 	side: "关于这个页面…   / 指令 · @ 引用",
 };
 
-const PANELS: [string, View, string][] = [
-	["知识库", "knowledge", "book"],
-	["工作区", "workspaces", "briefcase"],
-	["设置", "settings", "settings"],
-	["模型", "models", "sparkles"],
+const PLACEHOLDER_EN: Record<Variant, string> = {
+	home: "Ask AI anything, or @ a website tool to run it…",
+	chat: "Continue chatting… use @ to mention tools, tabs, or notes",
+	side: "Ask about this page…   / commands · @ mention",
+};
+
+const PANELS: [string, string, View, string][] = [
+	["知识库", "Knowledge", "knowledge", "book"],
+	["工作区", "Workspaces", "workspaces", "briefcase"],
+	["设置", "Settings", "settings", "settings"],
+	["模型", "Models", "models", "sparkles"],
 ];
 
 const iconTile = (content: ReactNode, background?: string) => (
@@ -62,6 +69,9 @@ async function focusTab(tabId: number, windowId: number) {
 /** The AI composer (`.omni-wrap` for home/chat, `.panel .composer` in the side panel). */
 export function Composer({ variant, leading }: { variant: Variant; leading?: ReactNode }) {
 	const shell = useShell();
+	const locale = useLocale();
+	const t = useBi();
+	const en = locale === "en";
 	const { thread, references, setReferences, siteTools, enabledToolIds, go, toast, surface } = shell;
 	const folder = useLocalFolder();
 	const input = useRef<HTMLTextAreaElement>(null);
@@ -69,7 +79,8 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 	const [text, setText] = useState("");
 	const [mode, setMode] = useState<"ai" | "search">("ai");
 	const settings = useSettings();
-	const engine = searchEngine(settings);
+	const engine = searchEngine(settings, locale);
+	const engineName = engine.name;
 	const [focused, setFocused] = useState(false);
 	const [dismissed, setDismissed] = useState(false);
 	const [selected, setSelected] = useState(0);
@@ -186,19 +197,22 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 	 * again (or typed text) sends it to the AI with the instruction attached as a chip. A command that needs input
 	 * waits for it.
 	 */
-	const slashEntry = (id: string, section: "指令" | "技能", entry: Pick<Skill, "name" | "instruction">, hint: string, arg?: string): MenuItem => ({
-		id,
-		section,
-		icon: iconTile(section === "指令" ? <b>/</b> : <Icon name="wand" size="s" />),
-		title: <b>/{entry.name}</b>,
-		hint: arg && !slashArg ? `${hint} · 后接${arg}` : hint,
-		run: () => {
-			if (arg ? !slashArg : !slashArg && text !== `/${entry.name} `) {
-				setText(`/${entry.name} `);
-				focusInput();
-			} else sendAI(`/${entry.name}${slashArg ? ` ${slashArg}` : ""}`, [{ id, label: `${section} /${entry.name}`, context: skillPrompt(entry, slashArg) }]);
-		},
-	});
+	const slashEntry = (id: string, section: "指令" | "技能", entry: Pick<Skill, "name" | "instruction">, hint: string, arg?: string): MenuItem => {
+		const secLabel = section === "指令" ? t("指令", "Commands") : t("技能", "Skills");
+		return {
+			id,
+			section: secLabel,
+			icon: iconTile(section === "指令" ? <b>/</b> : <Icon name="wand" size="s" />),
+			title: <b>/{entry.name}</b>,
+			hint: arg && !slashArg ? t(`${hint} · 后接${arg}`, `${hint} · + ${arg}`) : hint,
+			run: () => {
+				if (arg ? !slashArg : !slashArg && text !== `/${entry.name} `) {
+					setText(`/${entry.name} `);
+					focusInput();
+				} else sendAI(`/${entry.name}${slashArg ? ` ${slashArg}` : ""}`, [{ id, label: `${secLabel} /${entry.name}`, context: skillPrompt(entry, slashArg) }]);
+			},
+		};
+	};
 
 	// "/" menu: built-in commands, the user's skills, panels.
 	const slash = text.startsWith("/") ? text.slice(1) : undefined;
@@ -209,15 +223,15 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 			? []
 			: [
 					...COMMANDS.filter((c) => c.name.startsWith(slashName)).map((c) => slashEntry(`cmd-${c.name}`, "指令", c, c.description, c.arg)),
-					...skills.filter((s) => s.name.startsWith(slashName)).map((s) => slashEntry(`skill-${s.id}`, "技能", s, s.description)),
+					...skills.filter((s) => s.name.toLowerCase().startsWith(slashName.toLowerCase())).map((s) => slashEntry(`skill-${s.id}`, "技能", s, s.description)),
 					...(surface === "newtab" ? PANELS : ([] as typeof PANELS))
-						.filter(([name]) => name.startsWith(slashName))
-						.map(([name, view, icon]) => ({
+						.filter(([zhName, enName]) => (en ? enName : zhName).toLowerCase().startsWith(slashName.toLowerCase()))
+						.map(([zhName, enName, view, icon]) => ({
 							id: `panel-${view}`,
-							section: "面板",
+							section: t("面板", "Panels"),
 							icon: iconTile(<Icon name={icon} size="s" />),
-							title: <b>/{name}</b>,
-							hint: "打开面板",
+							title: <b>/{en ? enName : zhName}</b>,
+							hint: t("打开面板", "Open panel"),
 							run: () => {
 								setText("");
 								go(view);
@@ -233,13 +247,20 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		const q = atQuery.toLowerCase();
 		const pick = (ref: Reference) => () => {
 			addReferences([ref]);
-			setText((t) => t.replace(/@[^\s@]*$/, ""));
+			setText((s) => s.replace(/@[^\s@]*$/, ""));
 			focusInput();
 		};
 		const toolItems: MenuItem[] = tools
-			.filter((t) => !q || `${t.site} ${t.action} ${t.domain}`.toLowerCase().includes(q))
+			.filter((tool) => {
+				if (!q) return true;
+				const d = toolDisplay(tool, locale);
+				return `${tool.site} ${tool.action} ${d.site} ${d.action} ${tool.domain}`.toLowerCase().includes(q);
+			})
 			.slice(0, 6)
-			.map((t) => ({ id: `tool-${t.id}`, section: "网站工具", icon: toolTile(t), title: <b>{`${t.site} · ${t.action}`}</b>, hint: t.description, run: pick(toolReference(t)) }));
+			.map((tool) => {
+				const d = toolDisplay(tool, locale);
+				return { id: `tool-${tool.id}`, section: t("网站工具", "Site Tools"), icon: toolTile(tool), title: <b>{`${d.site} · ${d.action}`}</b>, hint: d.description, run: pick(toolReference(tool)) };
+			});
 		setMentionItems(toolItems);
 		void (async () => {
 			const [tabs, workspaces, notes] = await Promise.all([listTabs(), getAll("workspaces"), q ? searchNotes(q, 4) : Promise.resolve([])]);
@@ -247,21 +268,21 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 			setMentionItems([
 				...toolItems,
 				...tabs
-					.filter((t) => !q || t.title.toLowerCase().includes(q) || t.url.toLowerCase().includes(q))
+					.filter((tab) => !q || tab.title.toLowerCase().includes(q) || tab.url.toLowerCase().includes(q))
 					.slice(0, 6)
-					.map((t) => ({ id: `tab-${t.id}`, section: "标签页", icon: iconTile(<Icon name="globe" size="s" />), title: t.title || t.url, hint: hostOf(t.url), run: pick(tabReference(t)) })),
-				...notes.map((n) => ({ id: `note-${n.id}`, section: "笔记", icon: iconTile(<Icon name="book" size="s" />), title: n.title, hint: n.summary, run: pick(noteReference(n)) })),
+					.map((tab) => ({ id: `tab-${tab.id}`, section: t("标签页", "Open Tabs"), icon: iconTile(<Icon name="globe" size="s" />), title: tab.title || tab.url, hint: hostOf(tab.url), run: pick(tabReference(tab)) })),
+				...notes.map((n) => ({ id: `note-${n.id}`, section: t("笔记", "Notes"), icon: iconTile(<Icon name="book" size="s" />), title: n.title, hint: n.summary, run: pick(noteReference(n)) })),
 				...workspaces
 					.filter((w) => !q || w.name.toLowerCase().includes(q))
 					.slice(0, 3)
-					.map((w) => ({ id: `ws-${w.id}`, section: "工作区", icon: iconTile(<Icon name="briefcase" size="s" />), title: w.name, hint: `${w.tabs.length} 个标签`, run: pick(workspaceReference(w)) })),
+					.map((w) => ({ id: `ws-${w.id}`, section: t("工作区", "Workspaces"), icon: iconTile(<Icon name="briefcase" size="s" />), title: w.name, hint: t(`${w.tabs.length} 个标签`, `${w.tabs.length} tabs`), run: pick(workspaceReference(w)) })),
 			]);
 		})();
 		return () => {
 			alive = false;
 		};
 		// Pickers read refsRef, so only the query and the tool list re-run this.
-	}, [atQuery, tools]);
+	}, [atQuery, tools, locale]);
 
 	// Typing dropdown (home): ask AI, matching website tools, web search and matching tabs/sites/history.
 	const query = text.trim();
@@ -269,9 +290,10 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 	const lowerQuery = query.toLowerCase();
 	const matchedTools = typingOpen
 		? tools
-				.filter((t) => {
-					const site = t.site.toLowerCase();
-					return lowerQuery.includes(site) || (lowerQuery.length >= 2 && (site.includes(lowerQuery) || t.domain.includes(lowerQuery)));
+				.filter((tool) => {
+					const d = toolDisplay(tool, locale);
+					const site = d.site.toLowerCase();
+					return lowerQuery.includes(site) || (lowerQuery.length >= 2 && (site.includes(lowerQuery) || tool.domain.includes(lowerQuery)));
 				})
 				.slice(0, 3)
 		: [];
@@ -291,24 +313,25 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 			const match = (title: string, url: string) => title.toLowerCase().includes(q) || url.toLowerCase().includes(q);
 			const seen = new Set<string>();
 			const fresh = (url: string) => !seen.has(url) && !!seen.add(url);
+			const navSec = t("搜索与导航", "Search & Navigate");
 			const tabItems = tabs
-				.filter((t) => match(t.title, t.url) && fresh(t.url))
+				.filter((tab) => match(tab.title, tab.url) && fresh(tab.url))
 				.slice(0, 3)
-				.map((t) => ({ id: `open-tab-${t.id}`, section: "搜索与导航", icon: iconTile(<Icon name="layers" size="s" />), title: t.title || t.url, hint: `切换到标签页 · ${hostOf(t.url)}`, run: () => void focusTab(t.id, t.windowId) }));
+				.map((tab) => ({ id: `open-tab-${tab.id}`, section: navSec, icon: iconTile(<Icon name="layers" size="s" />), title: tab.title || tab.url, hint: t(`切换到标签页 · ${hostOf(tab.url)}`, `Switch to tab · ${hostOf(tab.url)}`), run: () => void focusTab(tab.id, tab.windowId) }));
 			const siteItems = groups
 				.flatMap((g) => g.sites)
 				.filter((s) => match(s.title, s.url) && fresh(s.url))
 				.slice(0, 2)
-				.map((s) => ({ id: `site-${s.id}`, section: "搜索与导航", icon: iconTile(siteLetter(s.title, s.url), siteColor(s.url)), title: `打开 ${hostOf(s.url) || s.title}`, hint: `${s.title} · 常用网站`, run: () => openUrl(s.url) }));
+				.map((s) => ({ id: `site-${s.id}`, section: navSec, icon: iconTile(siteLetter(s.title, s.url), siteColor(s.url)), title: t(`打开 ${hostOf(s.url) || s.title}`, `Open ${hostOf(s.url) || s.title}`), hint: t(`${s.title} · 常用网站`, `${s.title} · Saved site`), run: () => openUrl(s.url) }));
 			const historyItems = history
 				.filter((h) => h.url && fresh(h.url))
 				.slice(0, 3)
 				.map((h) => ({
 					id: `history-${h.id}`,
-					section: "搜索与导航",
+					section: navSec,
 					icon: iconTile(<Icon name="history" size="s" />),
 					title: h.title || h.url,
-					hint: `${hostOf(h.url ?? "")} · ${h.lastVisitTime ? new Date(h.lastVisitTime).toLocaleDateString("zh-CN") : ""} 访问`,
+					hint: `${hostOf(h.url ?? "")} · ${h.lastVisitTime ? new Date(h.lastVisitTime).toLocaleDateString(locale) : ""}${en ? "" : " 访问"}`,
 					run: () => openUrl(h.url!),
 				}));
 			setLookupItems([...tabItems, ...siteItems, ...historyItems]);
@@ -317,7 +340,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 			alive = false;
 			clearTimeout(timer);
 		};
-	}, [typingOpen, query]);
+	}, [typingOpen, query, locale]);
 
 	const typingItems: MenuItem[] = typingOpen
 		? [
@@ -327,25 +350,28 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 					icon: iconTile(<Icon name="sparkles" size="s" />, "linear-gradient(135deg,#6a5cf6,#8c5cf6)"),
 					title: (
 						<>
-							问 AI：<b>{query}</b>
+							{t("问 AI：", "Ask AI: ")}<b>{query}</b>
 						</>
 					),
 					kbd: "Enter",
 					run: () => sendAI(text),
 				},
-				...matchedTools.map((t, i) => ({
-					id: `tool-${t.id}`,
-					section: "网站工具",
-					icon: toolTile(t),
-					title: <b>{`${t.site} · ${t.action}`}</b>,
-					hint: t.description,
-					kbd: i === 0 ? "Tab" : undefined,
-					run: () => mentionTool(t),
-				})),
+				...matchedTools.map((tool, i) => {
+					const d = toolDisplay(tool, locale);
+					return {
+						id: `tool-${tool.id}`,
+						section: t("网站工具", "Site Tools"),
+						icon: toolTile(tool),
+						title: <b>{`${d.site} · ${d.action}`}</b>,
+						hint: d.description,
+						kbd: i === 0 ? "Tab" : undefined,
+						run: () => mentionTool(tool),
+					};
+				}),
 				...(URL_LIKE.test(query)
-					? [{ id: "open-url", section: "搜索与导航", icon: iconTile(<Icon name="globe" size="s" />), title: <>打开 {query}</>, run: () => openOrSearch(query) }]
+					? [{ id: "open-url", section: t("搜索与导航", "Search & Navigate"), icon: iconTile(<Icon name="globe" size="s" />), title: <>{t("打开 ", "Open ")}{query}</>, run: () => openOrSearch(query) }]
 					: []),
-				{ id: "web-search", section: "搜索与导航", icon: iconTile(<Icon name="search" size="s" />), title: `用 ${engine.name} 搜索「${query}」`, kbd: "Shift Enter", run: () => webSearch(query) },
+				{ id: "web-search", section: t("搜索与导航", "Search & Navigate"), icon: iconTile(<Icon name="search" size="s" />), title: t(`用 ${engineName} 搜索「${query}」`, `Search ${engineName} for "${query}"`), kbd: "Shift Enter", run: () => webSearch(query) },
 				...lookupItems,
 			]
 		: [];
@@ -440,8 +466,9 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 
 	const chips: { key: string; icon: ReactNode; label: string; run: () => void }[] = [];
 	if (variant === "home") {
-		const exampleTool = tools.find((t) => t.example);
-		if (exampleTool)
+		const exampleTool = tools.find((tool) => toolDisplay(tool, locale).example);
+		if (exampleTool) {
+			const disp = toolDisplay(exampleTool, locale);
 			chips.push({
 				key: "tool",
 				icon: (
@@ -449,24 +476,26 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 						<Icon name="zap" size="s" filled />
 					</span>
 				),
-				label: `@${exampleTool.site} ${exampleTool.example}`,
+				label: `@${disp.site} ${disp.example}`,
 				run: () => {
 					mentionTool(exampleTool);
-					setText(exampleTool.example);
+					setText(disp.example);
 				},
 			});
+		}
 		const conv = lastConversation[0];
 		if (conv)
 			chips.push({
 				key: "conversation",
 				icon: <Icon name="msg" size="s" />,
-				label: `继续「${conv.title}」`,
+				label: t(`继续「${conv.title}」`, `Resume "${conv.title}"`),
 				run: async () => {
 					if (thread.conversationId !== conv.id) await thread.openConversation(conv.id);
 					go("chat");
 				},
 			});
-		chips.push({ key: "plan", icon: <Icon name="listchecks" size="s" />, label: "帮我排今天的计划", run: () => shell.ask("帮我排今天的计划", undefined, { fresh: true }) });
+		const planPrompt = t("帮我排今天的计划", "Plan my day");
+		chips.push({ key: "plan", icon: <Icon name="listchecks" size="s" />, label: planPrompt, run: () => shell.ask(planPrompt, undefined, { fresh: true }) });
 	}
 
 	const canSend = !!query || images.length > 0;
@@ -475,8 +504,8 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 			<button
 				type="button"
 				className={`send${variant === "side" ? " sm" : " big"}`}
-				title="停止生成"
-				aria-label="停止"
+				title={t("停止生成", "Stop generating")}
+				aria-label={t("停止", "Stop")}
 				onClick={() => {
 					// Messages still waiting for the AI come back into the composer instead of being lost.
 					const dropped = thread.abort();
@@ -489,8 +518,8 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 			<button
 				type="button"
 				className={`send${variant === "side" ? " sm" : " big"}`}
-				title={mode === "search" ? "搜索（Enter）" : steering ? "插话（Enter）· Alt+Enter 等它答完再发" : "发送（Enter）"}
-				aria-label={steering ? "插话" : "发送"}
+				title={mode === "search" ? t("搜索（Enter）", "Search (Enter)") : steering ? t("插话（Enter）· Alt+Enter 等它答完再发", "Steer (Enter) · Alt+Enter to queue") : t("发送（Enter）", "Send (Enter)")}
+				aria-label={steering ? t("插话", "Steer") : t("发送", "Send")}
 				disabled={!canSend}
 				onClick={submit}
 			>
@@ -504,7 +533,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 				<span key={r.id} className="mention ref-chip" title={r.context.slice(0, 200)}>
 					<Icon name={isToolReference(r) ? "zap" : "at"} size="s" filled={isToolReference(r)} />
 					<span className="ellipsis">{r.label}</span>
-					<button type="button" aria-label="移除引用" onClick={() => setReferences(references.filter((x) => x.id !== r.id))}>
+					<button type="button" aria-label={t("移除引用", "Remove reference")} onClick={() => setReferences(references.filter((x) => x.id !== r.id))}>
 						<Icon name="x" size="s" />
 					</button>
 				</span>
@@ -513,7 +542,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 				<span key={img.id} className="att-chip">
 					<img src={img.url} alt="" />
 					<span className="ellipsis">{img.name}</span>
-					<button type="button" aria-label="移除图片" onClick={() => setImages(images.filter((x) => x.id !== img.id))}>
+					<button type="button" aria-label={t("移除图片", "Remove image")} onClick={() => setImages(images.filter((x) => x.id !== img.id))}>
 						<Icon name="x" size="s" />
 					</button>
 				</span>
@@ -546,13 +575,20 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		</div>
 	);
 
+	const placeholders = en ? PLACEHOLDER_EN : PLACEHOLDER_ZH;
 	const textarea = (
 		<textarea
 			ref={input}
 			value={text}
 			rows={variant === "side" ? 1 : 2}
 			autoFocus
-			placeholder={mode === "search" ? `用 ${engine.name} 搜索，或输入网址` : steering ? "插话：AI 做完当前这一步就会看到 · Alt+Enter 等它答完再发" : PLACEHOLDER[variant]}
+			placeholder={
+				mode === "search"
+					? t(`用 ${engineName} 搜索，或输入网址`, `Search ${engineName}, or enter a URL`)
+					: steering
+						? t("插话：AI 做完当前这一步就会看到 · Alt+Enter 等它答完再发", "Steer AI after this step · Alt+Enter to queue")
+						: placeholders[variant]
+			}
 			onChange={(e) => setText(e.target.value)}
 			onFocus={() => setFocused(true)}
 			onBlur={() => setFocused(false)}
@@ -565,32 +601,32 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 			<button
 				type="button"
 				className="tb"
-				title="@ 网站工具 / 标签页 / 笔记 / 工作区"
+				title={t("@ 网站工具 / 标签页 / 笔记 / 工作区", "@ Site tools / tabs / notes / workspaces")}
 				onClick={() => {
-					setText((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}@`);
+					setText((s) => `${s}${s && !s.endsWith(" ") ? " " : ""}@`);
 					focusInput();
 				}}
 			>
 				<Icon name="at" size="s" />
-				{variant !== "side" && "网站 / 标签"}
+				{variant !== "side" && t("网站 / 标签", "Tools / Tabs")}
 			</button>
 			<button
 				type="button"
 				className="tb"
-				title={variant === "side" ? "截图提问（当前网页，无权限时将请求授权）" : "截图提问（选择标签页、窗口或屏幕）"}
+				title={variant === "side" ? t("截图提问（当前网页，无权限时将请求授权）", "Capture screenshot of current page") : t("截图提问（选择标签页、窗口或屏幕）", "Capture screenshot")}
 				onClick={() => void attachScreenshot()}
 			>
 				<Icon name="camera" size="s" />
-				{variant !== "side" && "截图"}
+				{variant !== "side" && t("截图", "Screen")}
 			</button>
-			<button type="button" className="tb" title="添加图片或文本文件" onClick={() => fileInput.current?.click()}>
+			<button type="button" className="tb" title={t("添加图片或文本文件", "Attach image or text file")} onClick={() => fileInput.current?.click()}>
 				<Icon name="file" size="s" />
-				{variant !== "side" && "文件"}
+				{variant !== "side" && t("文件", "File")}
 			</button>
 			<button
 				type="button"
 				className="tb mono"
-				title="指令与技能"
+				title={t("指令与技能", "Commands & Skills")}
 				onClick={() => {
 					setText("/");
 					focusInput();
@@ -659,30 +695,33 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 					{attachRow}
 					{textarea}
 					<div className="omni-bar">
-						<button type="button" className="mode" title="切换：AI / 搜索引擎" onClick={() => setMode(mode === "ai" ? "search" : "ai")}>
+						<button type="button" className="mode" title={t("切换：AI / 搜索引擎", "Switch: AI / Web Search")} onClick={() => setMode(mode === "ai" ? "search" : "ai")}>
 							<Icon name={mode === "ai" ? "sparkles" : "search"} size="s" />
-							{mode === "ai" ? "AI" : "搜索"}
+							{mode === "ai" ? "AI" : t("搜索", "Search")}
 							<Icon name="chevd" size="s" />
 						</button>
 						{toolButtons}
 						<span className="grow" />
-						<button type="button" className="cap-chip" title="AI 可调用的网站工具" onClick={() => go("tools")}>
+						<button type="button" className="cap-chip" title={t("AI 可调用的网站工具", "Enabled AI site tools")} onClick={() => go("tools")}>
 							<span className="zap">
 								<Icon name="zap" size="s" filled />
 							</span>
-							{tools.length} 个网站工具
+							{t(`${tools.length} 个网站工具`, `${tools.length} site tools`)}
 						</button>
 						{variant === "chat" && (
-							<span className="cap-chip" title="AI 可以在专用标签页中打开网页、点击和输入">
+							<span className="cap-chip" title={t("AI 可以在专用标签页中打开网页、点击和输入", "AI can browse, click, and type in dedicated tabs")}>
 								<Icon name="pointer" size="s" />
-								浏览器操作
+								{t("浏览器操作", "Browser")}
 							</span>
 						)}
 						{folder && (
 							<button
 								type="button"
 								className="cap-chip"
-								title={`本地文件夹「${folder.name}」：AI 可以搜索和读取其中的文本文件，生成的文件${folder.writable ? "会存进这里" : "保存前会请你授权"}`}
+								title={t(
+									`本地文件夹「${folder.name}」：AI 可以搜索和读取其中的文本文件，生成的文件${folder.writable ? "会存进这里" : "保存前会请你授权"}`,
+									`Local folder "${folder.name}": AI can search & read text files${folder.writable ? " and save outputs here" : ""}`,
+								)}
 								onClick={() => go("knowledge")}
 							>
 								<Icon name="folder" size="s" />

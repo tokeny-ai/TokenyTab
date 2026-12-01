@@ -15,6 +15,7 @@ import {
 } from "../../shared/cardDsl";
 import { getAll, kvGet, kvSet, newId, watchStores } from "../../shared/db";
 import { fetchFeed } from "../../shared/features/brief";
+import { isEn } from "../../shared/i18n";
 import { loadFocus, today } from "../../shared/settings";
 import { copyText } from "../shell/ContextMenu";
 import { useCanvas } from "./context";
@@ -32,7 +33,8 @@ interface CachedAiResult {
 	value: unknown;
 }
 
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const TZ_CITY_ZH: Record<string, string> = {
 	"Asia/Shanghai": "上海",
@@ -64,12 +66,14 @@ const TZ_CITY_ZH: Record<string, string> = {
 };
 
 function clockCityName(tz: string): string {
+	if (isEn()) return tz.split("/").at(-1)?.replaceAll("_", " ") ?? tz;
 	return TZ_CITY_ZH[tz] ?? tz.split("/").at(-1)?.replaceAll("_", " ") ?? tz;
 }
 
 /** Rich computed time snapshot so AI cards can replicate 摸鱼日历 / 世界时钟 / 进度条 natively. */
 export function buildClockSnapshot(nowMs: number, source: Extract<CardSource, { kind: "clock" }>): Record<string, unknown> {
 	const d = new Date(nowMs);
+	const en = isEn();
 	const hh = String(d.getHours()).padStart(2, "0");
 	const mm = String(d.getMinutes()).padStart(2, "0");
 	const ss = String(d.getSeconds()).padStart(2, "0");
@@ -86,22 +90,22 @@ export function buildClockSnapshot(nowMs: number, source: Extract<CardSource, { 
 	const workStart = new Date(y, m, day, 9, 0, 0).getTime();
 	const workEnd = new Date(y, m, day, offHour, 0, 0).getTime();
 	const isWeekend = dow === 0 || dow === 6;
-	let offWorkText = "周末愉快";
+	let offWorkText = en ? "Happy Weekend" : "周末愉快";
 	let offWorkMinutes = 0;
 	let workProgress = 100;
 	if (!isWeekend) {
 		if (nowMs < workStart) {
 			const mins = Math.ceil((workStart - nowMs) / 60_000);
-			offWorkText = `距上班 ${Math.floor(mins / 60)}时${mins % 60}分`;
+			offWorkText = en ? `Starts in ${Math.floor(mins / 60)}h ${mins % 60}m` : `距上班 ${Math.floor(mins / 60)}时${mins % 60}分`;
 			workProgress = 0;
 		} else if (nowMs < workEnd) {
 			offWorkMinutes = Math.ceil((workEnd - nowMs) / 60_000);
 			const h = Math.floor(offWorkMinutes / 60);
 			const r = offWorkMinutes % 60;
-			offWorkText = h > 0 ? `${h}小时${r}分` : `${r}分钟`;
+			offWorkText = en ? (h > 0 ? `${h}h ${r}m` : `${r}m`) : h > 0 ? `${h}小时${r}分` : `${r}分钟`;
 			workProgress = Math.min(100, Math.max(0, Math.round(((nowMs - workStart) / (workEnd - workStart)) * 100)));
 		} else {
-			offWorkText = "已下班";
+			offWorkText = en ? "Off work" : "已下班";
 			workProgress = 100;
 		}
 	}
@@ -127,22 +131,24 @@ export function buildClockSnapshot(nowMs: number, source: Extract<CardSource, { 
 		const tz = typeof entry === "string" ? entry : entry.tz;
 		const city = (typeof entry === "string" ? undefined : entry.city ?? entry.label) ?? clockCityName(tz);
 		try {
-			const time = new Intl.DateTimeFormat("zh-CN", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
-			const zDate = new Intl.DateTimeFormat("zh-CN", { timeZone: tz, month: "numeric", day: "numeric", weekday: "short" }).format(d);
+			const loc = en ? "en-US" : "zh-CN";
+			const time = new Intl.DateTimeFormat(loc, { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+			const zDate = new Intl.DateTimeFormat(loc, { timeZone: tz, month: en ? "short" : "numeric", day: "numeric", weekday: "short" }).format(d);
 			const hourNum = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hour12: false }).format(d));
 			const isDay = hourNum >= 6 && hourNum < 19;
-			return { tz, city, time, date: zDate, isDay, badge: isDay ? "白天" : "夜晚" };
+			return { tz, city, time, date: zDate, isDay, badge: isDay ? (en ? "Day" : "白天") : en ? "Night" : "夜晚" };
 		} catch {
-			return { tz, city, time: "--:--", date: "", isDay: true, badge: "无效时区" };
+			return { tz, city, time: "--:--", date: "", isDay: true, badge: en ? "Invalid TZ" : "无效时区" };
 		}
 	});
+	const wd = (en ? WEEKDAYS_EN : WEEKDAYS_ZH)[dow];
 
 	return {
 		time: `${hh}:${mm}`,
 		seconds: `${hh}:${mm}:${ss}`,
 		date: `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-		cnDate: `${m + 1}月${day}日 ${WEEKDAYS[dow]}`,
-		weekday: WEEKDAYS[dow],
+		cnDate: en ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", weekday: "short" }) : `${m + 1}月${day}日 ${wd}`,
+		weekday: wd,
 		hour: d.getHours(),
 		minute: d.getMinutes(),
 		dayProgress,

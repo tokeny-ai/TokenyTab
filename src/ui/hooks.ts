@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { OptionalPermission } from "../shared/browser";
 import { kvGet, kvSet, type StoreName, watchStores } from "../shared/db";
 import { type FolderStatus, getFolderStatus } from "../shared/features/localfiles";
+import { bi, getLocale, type Locale, onLocaleChange } from "../shared/i18n";
 import { DEFAULT_SETTINGS, loadFocus, loadSettings, onFocusChange, onSettingsChange, type Settings } from "../shared/settings";
 import type { FocusState } from "../shared/types";
 
@@ -35,6 +36,21 @@ export function useLocalFolder(): FolderStatus | undefined {
 		};
 	}, []);
 	return folder;
+}
+
+export function useLocale(): Locale {
+	const [locale, setLocale] = useState<Locale>(getLocale);
+	useEffect(() => {
+		setLocale(getLocale());
+		return onLocaleChange(setLocale);
+	}, []);
+	return locale;
+}
+
+/** Reactive bilingual selector inside React components. */
+export function useBi() {
+	const locale = useLocale();
+	return useCallback(<T = string,>(zh: T, en: T): T => bi(zh, en, locale), [locale]);
 }
 
 export function useSettings(): Settings {

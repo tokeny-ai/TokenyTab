@@ -22,6 +22,7 @@ import {
 } from "../../shared/cardDsl";
 import { deleteWidget } from "../../shared/cards";
 import { newId } from "../../shared/db";
+import { bi } from "../../shared/i18n";
 import type { Widget } from "../../shared/types";
 import { Markdown } from "../components/Markdown";
 import { Icon, type IconName } from "../shell/Icon";
@@ -1150,10 +1151,13 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 	const editWithAi = () => {
 		canvas.quote({
 			id: newId(),
-			label: `修改卡片「${widget.title}」`,
-			context: `请使用 update_widget(id="${widget.id}") 修改桌面卡片「${widget.title}」。当前 spec：\n${JSON.stringify(spec)}`,
+			label: bi(`修改卡片「${widget.title}」`, `Edit card "${widget.title}"`),
+			context: bi(
+				`请使用 update_widget(id="${widget.id}") 修改桌面卡片「${widget.title}」。当前 spec：\n${JSON.stringify(spec)}`,
+				`Use update_widget(id="${widget.id}") to update the desktop card "${widget.title}". Current spec:\n${JSON.stringify(spec)}`,
+			),
 		});
-		canvas.toast("已将卡片引用到输入框，直接说想怎么修改即可");
+		canvas.toast(bi("已将卡片引用到输入框，直接说想怎么修改即可", "Card quoted in composer — describe your changes"));
 	};
 
 	return (
@@ -1166,12 +1170,12 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 			backdrop={backdrop}
 			actions={
 				<>
-					{hasRefreshable && <IconButton icon={RotateCw} label="刷新数据" disabled={runtime.loading} onClick={() => runtime.refreshAll(true)} />}
-					<IconButton icon={WandSparkles} label="让 AI 修改此卡片" onClick={editWithAi} />
+					{hasRefreshable && <IconButton icon={RotateCw} label={bi("刷新数据", "Refresh")} disabled={runtime.loading} onClick={() => runtime.refreshAll(true)} />}
+					<IconButton icon={WandSparkles} label={bi("让 AI 修改此卡片", "Edit with AI")} onClick={editWithAi} />
 					<IconButton
 						icon={Trash2}
-						label="删除小组件"
-						onClick={() => void deleteWidget(widget.id).then(() => canvas.report(`删除了小组件「${widget.title}」`))}
+						label={bi("删除小组件", "Delete widget")}
+						onClick={() => void deleteWidget(widget.id).then(() => canvas.report(bi(`删除了小组件「${widget.title}」`, `Deleted widget "${widget.title}"`)))}
 					/>
 				</>
 			}

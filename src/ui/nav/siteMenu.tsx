@@ -1,6 +1,8 @@
 // Right-click menu of a site tile (导航 grid, 网站 card): open it in different ways, copy its link, hand its AI tools
 // to the composer, edit / remove it where the list is editable.
+import { bi, getLocale } from "../../shared/i18n";
 import { hostname } from "../../shared/nav";
+import { toolDisplay } from "../../shared/sitetools/i18n";
 import type { SiteTool } from "../../shared/sitetools/types";
 import { toolReference } from "../chat/references";
 import { copyText, type MenuSection } from "../shell/ContextMenu";
@@ -21,37 +23,38 @@ export interface SiteMenuContext {
 
 export function siteMenu(site: { title: string; url: string }, ctx: SiteMenuContext): MenuSection[] {
 	const { url } = site;
+	const locale = getLocale();
 	const sections: MenuSection[] = [
 		{
 			title: `${site.title} · ${hostname(url)}`,
 			link: true,
 			items: [
-				{ label: "打开", icon: <Icon name="globe" size="s" />, run: () => void (ctx.sameTab ? chrome.tabs.update({ url }) : chrome.tabs.create({ url })) },
-				{ label: "在新标签页打开", icon: <Icon name="ext" size="s" />, run: () => void chrome.tabs.create({ url, active: false }) },
-				{ label: "在新窗口打开", icon: <Icon name="monitor" size="s" />, run: () => void chrome.windows.create({ url }) },
-				{ label: "复制链接", icon: <Icon name="link" size="s" />, run: () => copyText(url, ctx.toast, "已复制链接") },
+				{ label: bi("打开", "Open", locale), icon: <Icon name="globe" size="s" />, run: () => void (ctx.sameTab ? chrome.tabs.update({ url }) : chrome.tabs.create({ url })) },
+				{ label: bi("在新标签页打开", "Open in new tab", locale), icon: <Icon name="ext" size="s" />, run: () => void chrome.tabs.create({ url, active: false }) },
+				{ label: bi("在新窗口打开", "Open in new window", locale), icon: <Icon name="monitor" size="s" />, run: () => void chrome.windows.create({ url }) },
+				{ label: bi("复制链接", "Copy link", locale), icon: <Icon name="link" size="s" />, run: () => copyText(url, ctx.toast, bi("已复制链接", "Link copied", locale)) },
 			],
 		},
 	];
 	if (ctx.tools.length) {
-		const name = ctx.tools[0].site;
+		const first = toolDisplay(ctx.tools[0], locale);
 		sections.push({
 			items: [
 				{
-					label: `让 AI 用 ${name}`,
+					label: bi(`让 AI 用 ${first.site}`, `Ask AI with ${first.site}`, locale),
 					icon: <Icon name="zap" size="s" />,
-					hint: ctx.tools.length > 1 ? `${ctx.tools.length} 个工具` : ctx.tools[0].action,
+					hint: ctx.tools.length > 1 ? bi(`${ctx.tools.length} 个工具`, `${ctx.tools.length} tools`, locale) : first.action,
 					run: () => {
 						ctx.mention(ctx.tools.map(toolReference));
-						ctx.toast(`已在输入框引用「${name}」，接着说要它做什么`);
+						ctx.toast(bi(`已在输入框引用「${first.site}」，接着说要它做什么`, `Mentioned "${first.site}" — tell AI what to do`, locale));
 					},
 				},
 			],
 		});
 	}
 	const manage = [
-		...(ctx.edit ? [{ label: "编辑", icon: <Icon name="pencil" size="s" />, run: ctx.edit }] : []),
-		...(ctx.remove ? [{ label: "删除", icon: <Icon name="trash" size="s" />, danger: true, run: ctx.remove }] : []),
+		...(ctx.edit ? [{ label: bi("编辑", "Edit", locale), icon: <Icon name="pencil" size="s" />, run: ctx.edit }] : []),
+		...(ctx.remove ? [{ label: bi("删除", "Remove", locale), icon: <Icon name="trash" size="s" />, danger: true, run: ctx.remove }] : []),
 	];
 	if (manage.length) sections.push({ items: manage });
 	return sections;

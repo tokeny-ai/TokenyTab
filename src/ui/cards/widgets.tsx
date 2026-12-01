@@ -6,9 +6,10 @@ import { deleteWidget } from "../../shared/cards";
 import { get, kvGet, kvSet } from "../../shared/db";
 import { type FeedItem, fetchFeed } from "../../shared/features/brief";
 import { readJsonPath, refreshPromptWidget } from "../../shared/features/widgets";
+import { bi } from "../../shared/i18n";
 import type { Widget, WidgetSpec } from "../../shared/types";
 import { Markdown } from "../components/Markdown";
-import { useAsyncAction, useStoreQuery } from "../hooks";
+import { useAsyncAction, useBi, useLocale, useStoreQuery } from "../hooks";
 import { useShell } from "../shell/context";
 import type { IconName } from "../shell/Icon";
 import { CardFrame, Empty, IconButton, Status, type Tone } from "./CardFrame";
@@ -31,21 +32,21 @@ export const WIDGET_LOOK: Record<WidgetSpec["type"], { icon: IconName; tone: Ton
 export function widgetSubtitle(spec: WidgetSpec): string {
 	switch (spec.type) {
 		case "card":
-			return spec.subtitle ?? "AI 智能桌面卡片";
+			return spec.subtitle ?? bi("AI 智能桌面卡片", "AI Desktop Card");
 		case "json":
-			return `${hostOf(spec.url)} · ${spec.refreshMinutes ?? 5} 分钟刷新`;
+			return bi(`${hostOf(spec.url)} · ${spec.refreshMinutes ?? 5} 分钟刷新`, `${hostOf(spec.url)} · every ${spec.refreshMinutes ?? 5}m`);
 		case "feed":
-			return `订阅 · ${hostOf(spec.url)}`;
+			return bi(`订阅 · ${hostOf(spec.url)}`, `Feed · ${hostOf(spec.url)}`);
 		case "countdown":
-			return spec.label ?? "倒计时";
+			return spec.label ?? bi("倒计时", "Countdown");
 		case "clock":
-			return "世界时钟";
+			return bi("世界时钟", "World Clock");
 		case "prompt":
-			return `AI 生成 · 每 ${spec.refreshHours ?? 24} 小时更新`;
+			return bi(`AI 生成 · 每 ${spec.refreshHours ?? 24} 小时更新`, `AI · every ${spec.refreshHours ?? 24}h`);
 		case "markdown":
-			return "一句话生成";
+			return bi("一句话生成", "AI Generated");
 		case "links":
-			return `${spec.links.length} 个链接`;
+			return bi(`${spec.links.length} 个链接`, `${spec.links.length} links`);
 	}
 }
 
@@ -88,35 +89,39 @@ function Spark({ values }: { values: number[] }) {
 }
 
 function Countdown({ target, label }: { target: string; label?: string }) {
+	const locale = useLocale();
+	const t = useBi();
 	const now = useTicker(1000);
 	const diff = Date.parse(target) - now;
-	if (Number.isNaN(diff)) return <div className="status error">无效日期：{target}</div>;
+	if (Number.isNaN(diff)) return <div className="status error">{t(`无效日期：${target}`, `Invalid date: ${target}`)}</div>;
 	const days = Math.floor(Math.abs(diff) / 86400_000);
 	const hours = Math.floor((Math.abs(diff) % 86400_000) / 3600_000);
 	return (
 		<>
 			<div className="big">
-				{diff < 0 ? "已过 " : ""}
+				{diff < 0 ? t("已过 ", "Past ") : ""}
 				{days}
-				<small className="unit">天</small> {hours}
-				<small className="unit">小时</small>
+				<small className="unit">{t("天", "d")}</small> {hours}
+				<small className="unit">{t("小时", "h")}</small>
 			</div>
 			<div className="meta">
 				{label ? `${label} · ` : ""}
-				{new Date(target).toLocaleString("zh-CN", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+				{new Date(target).toLocaleString(locale, { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
 			</div>
 		</>
 	);
 }
 
 function Clock({ timezones }: { timezones: string[] }) {
+	const locale = useLocale();
+	const t = useBi();
 	const now = useTicker(1000);
 	return timezones.map((tz) => {
 		let time: string;
 		try {
-			time = new Date(now).toLocaleTimeString("zh-CN", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+			time = new Date(now).toLocaleTimeString(locale, { timeZone: tz, hour: "2-digit", minute: "2-digit" });
 		} catch {
-			time = "无效时区";
+			time = t("无效时区", "Invalid TZ");
 		}
 		return (
 			<div key={tz} className="stat-row">
@@ -128,6 +133,7 @@ function Clock({ timezones }: { timezones: string[] }) {
 }
 
 function Feed({ url, limit }: { url: string; limit?: number }) {
+	const t = useBi();
 	const [items, setItems] = useState<FeedItem[]>();
 	const action = useAsyncAction();
 	useEffect(() => {
@@ -135,8 +141,8 @@ function Feed({ url, limit }: { url: string; limit?: number }) {
 	}, [url, limit]);
 	return (
 		<>
-			<Status action={action} label="加载中…" />
-			{items && items.length === 0 && <Empty>订阅源暂无内容。</Empty>}
+			<Status action={action} label={t("加载中…", "Loading…")} />
+			{items && items.length === 0 && <Empty>{t("订阅源暂无内容。", "Feed is empty.")}</Empty>}
 			{items && items.length > 0 && (
 				<div className="rows">
 					{items.map((i) => (
@@ -252,6 +258,8 @@ function WidgetBody({ widget }: { widget: Widget }) {
 
 export function WidgetCard({ id }: { id: string }) {
 	const canvas = useCanvas();
+	const locale = useLocale();
+	const t = useBi();
 	const widget = useStoreQuery(["widgets"], () => get("widgets", id), undefined as Widget | undefined, [id]);
 	const prompt = useAsyncAction();
 	const [text, setText] = useState<string>();
@@ -264,8 +272,8 @@ export function WidgetCard({ id }: { id: string }) {
 
 	if (!widget)
 		return (
-			<CardFrame icon="blocks" tone="indigo" title="小组件">
-				<Empty>这个小组件已被删除。</Empty>
+			<CardFrame icon="blocks" tone="indigo" title={t("小组件", "Widget")}>
+				<Empty>{t("这个小组件已被删除。", "This widget has been deleted.")}</Empty>
 			</CardFrame>
 		);
 	if (widget.spec.type === "card") {
@@ -278,14 +286,24 @@ export function WidgetCard({ id }: { id: string }) {
 			tone={look.tone}
 			title={widget.title}
 			subtitle={widgetSubtitle(widget.spec)}
-			actions={<IconButton icon={Trash2} label="删除小组件" onClick={() => deleteWidget(id).then(() => canvas.report(`删除了小组件「${widget.title}」`))} />}
+			actions={
+				<IconButton
+					icon={Trash2}
+					label={t("删除小组件", "Delete widget")}
+					onClick={() => deleteWidget(id).then(() => canvas.report(t(`删除了小组件「${widget.title}」`, `Deleted widget "${widget.title}"`)))}
+				/>
+			}
 			footer={
 				widget.spec.type === "prompt" && (
 					<>
-						<span>{widget.cache ? `更新于 ${new Date(widget.cache.at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}</span>
+						<span>
+							{widget.cache
+								? `${t("更新于 ", "Updated ")}${new Date(widget.cache.at).toLocaleString(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}`
+								: ""}
+						</span>
 						<span className="grow" />
 						<button type="button" className="foot-link" disabled={prompt.busy} onClick={() => prompt.run(async () => setText(await refreshPromptWidget(widget, true)))}>
-							<RotateCw className="i s" /> 换一个
+							<RotateCw className="i s" /> {t("换一个", "Refresh")}
 						</button>
 					</>
 				)

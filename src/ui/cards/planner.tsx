@@ -6,26 +6,29 @@ import { addDays, dayLabel, daysBetween, type Holiday, HOLIDAYS_UNTIL, holidayOf
 import {
 	type CountdownItem,
 	countdownTarget,
-	DEFAULT_CLOCKS,
-	DEFAULT_COUNTDOWNS,
-	DEFAULT_HABITS,
+	defaultClocksFor,
+	defaultCountdownsFor,
+	defaultHabitsFor,
 	DEFAULT_MEMO,
 	type HabitState,
 	habitStreak,
 	KV,
 	type MemoState,
+	zoneCityLabel,
 	ZONES,
 } from "../../shared/features/planner";
 import { today } from "../../shared/settings";
-import { useKv } from "../hooks";
+import { useBi, useKv, useLocale } from "../hooks";
 import { CardFrame, Empty, IconButton } from "./CardFrame";
 import { useCanvas } from "./context";
 import { useTicker } from "./widgets";
 import "./planner.css";
 import "./fun.css";
 
-const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEK_ZH = ["一", "二", "三", "四", "五", "六", "日"];
+const WEEK_EN = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEKDAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // ── 便签 ───────────────────────────────────────────────────────────
 
@@ -33,6 +36,7 @@ const SAVE_DELAY = 400;
 
 export function MemoCard() {
 	const canvas = useCanvas();
+	const t = useBi();
 	const [memo, setMemo, loaded] = useKv<MemoState>(KV.memo, DEFAULT_MEMO);
 	const note = memo.notes.find((n) => n.id === memo.active) ?? memo.notes[0];
 	const [text, setText] = useState(note.text);
@@ -77,20 +81,25 @@ export function MemoCard() {
 		pending.current = undefined;
 		const rest = memo.notes.filter((n) => n.id !== note.id);
 		setMemo(rest.length ? { notes: rest, active: rest[Math.max(0, memo.notes.indexOf(note) - 1)].id } : DEFAULT_MEMO);
-		canvas.toast(rest.length ? "已删除便签" : "已清空便签");
+		canvas.toast(rest.length ? t("已删除便签", "Note deleted") : t("已清空便签", "Note cleared"));
 	};
 
 	return (
 		<CardFrame
 			icon="note"
 			tone="yellow"
-			title="便签"
-			subtitle={text ? `${text.length} 字 · 自动保存` : "自动保存在本地"}
+			title={t("便签", "Sticky Note")}
+			subtitle={text ? t(`${text.length} 字 · 自动保存`, `${text.length} chars · auto-saved`) : t("自动保存在本地", "Saved locally")}
 			className="fun-col memo-body"
 			actions={
 				<>
-					<IconButton icon={Plus} label="新便签" onClick={add} />
-					<IconButton icon={Trash2} label={memo.notes.length > 1 ? "删除这张便签" : "清空便签"} disabled={memo.notes.length === 1 && !text} onClick={removeNote} />
+					<IconButton icon={Plus} label={t("新便签", "New note")} onClick={add} />
+					<IconButton
+						icon={Trash2}
+						label={memo.notes.length > 1 ? t("删除这张便签", "Delete note") : t("清空便签", "Clear note")}
+						disabled={memo.notes.length === 1 && !text}
+						onClick={removeNote}
+					/>
 				</>
 			}
 		>
@@ -98,7 +107,7 @@ export function MemoCard() {
 				<div className="memo-tabs">
 					{memo.notes.map((n, i) => (
 						<button key={n.id} type="button" className={n.id === note.id ? "on" : ""} onClick={() => select(n.id)}>
-							{(n.id === note.id ? text : n.text).trim().split("\n")[0].slice(0, 10) || `便签 ${i + 1}`}
+							{(n.id === note.id ? text : n.text).trim().split("\n")[0].slice(0, 10) || t(`便签 ${i + 1}`, `Note ${i + 1}`)}
 						</button>
 					))}
 				</div>
@@ -106,7 +115,7 @@ export function MemoCard() {
 			<textarea
 				className="memo-text"
 				value={text}
-				placeholder="随手记点什么… 自动保存"
+				placeholder={t("随手记点什么… 自动保存", "Jot anything down… auto-saved")}
 				spellCheck={false}
 				onChange={(e) => edit(e.target.value)}
 				onBlur={flush}
@@ -137,7 +146,11 @@ function holidayRange(h: Holiday): string {
 }
 
 /** What kind of day `key` is: a holiday (day N of M), a 调休 workday, a weekend or a workday, plus its festival. */
-function dayStatus(key: string): { kind: "off" | "work" | "wk" | "day"; text: string } {
+function dayStatus(key: string, en: boolean): { kind: "off" | "work" | "wk" | "day"; text: string } {
+	const day = parseDateKey(key).getDay();
+	if (en) {
+		return day === 0 || day === 6 ? { kind: "wk", text: "Weekend" } : { kind: "day", text: "Weekday" };
+	}
 	const holiday = holidayOf(key);
 	const festival = dayLabel(key);
 	const extra = festival.festival && festival.text !== holiday?.name ? ` · ${festival.text}` : "";
@@ -146,12 +159,14 @@ function dayStatus(key: string): { kind: "off" | "work" | "wk" | "day"; text: st
 		return { kind: "off", text: `${holiday.name}假期 · 第 ${daysBetween(h.from, key) + 1} 天，共 ${daysBetween(h.from, h.to) + 1} 天${extra}` };
 	}
 	if (holiday?.kind === "work") return { kind: "work", text: `${holiday.name}调休 · 这天要上班${extra}` };
-	const day = parseDateKey(key).getDay();
 	return day === 0 || day === 6 ? { kind: "wk", text: `周末休息${extra}` } : { kind: "day", text: `工作日${extra}` };
 }
 
-/** 日历: month grid with lunar dates and 休 / 班 marks; the side shows the selected day and the coming holidays. */
+/** 日历: month grid with lunar dates and 休 / 班 marks (zh-CN) or clean Gregorian calendar (en). */
 export function CalendarCard() {
+	const locale = useLocale();
+	const t = useBi();
+	const en = locale === "en";
 	const now = today(new Date(useTicker(60_000)));
 	const [month, setMonth] = useState(now.slice(0, 7));
 	const [selected, setSelected] = useState(now);
@@ -167,40 +182,50 @@ export function CalendarCard() {
 	};
 
 	const [y, m] = month.split("-").map(Number);
+	const monthDate = parseDateKey(`${month}-01`);
+	const monthTitle = en ? monthDate.toLocaleDateString("en-US", { month: "long", year: "numeric" }) : `${y}年${m}月`;
 	const sel = parseDateKey(selected);
-	const selLunar = toLunar(selected);
-	const selHoliday = holidayOf(selected);
-	const status = dayStatus(selected);
+	const selLunar = en ? undefined : toLunar(selected);
+	const selHoliday = en ? undefined : holidayOf(selected);
+	const status = dayStatus(selected, en);
 	const offset = daysBetween(now, selected);
-	const coming = upcomingHolidays(now, 4);
+	const coming = en ? [] : upcomingHolidays(now, 4);
+	const weekLabels = en ? WEEK_EN : WEEK_ZH;
+	const weekdays = en ? WEEKDAYS_EN : WEEKDAYS_ZH;
 
 	return (
 		<CardFrame
 			icon="calendar"
 			tone="indigo"
-			title={`${y}年${m}月`}
-			subtitle={selLunar ? `农历${selLunar.monthName}${selLunar.dayName}${selHoliday ? ` · ${selHoliday.name}${selHoliday.kind === "off" ? "假期" : "调休上班"}` : ""}` : "日历"}
+			title={monthTitle}
+			subtitle={
+				en
+					? sel.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+					: selLunar
+						? `农历${selLunar.monthName}${selLunar.dayName}${selHoliday ? ` · ${selHoliday.name}${selHoliday.kind === "off" ? "假期" : "调休上班"}` : ""}`
+						: "日历"
+			}
 			className="cal-body"
 			actions={
 				<>
-					<IconButton icon={ChevronLeft} label="上个月" onClick={() => shift(-1)} />
-					<IconButton icon={Undo2} label="回到今天" disabled={month === now.slice(0, 7) && selected === now} onClick={() => show(now)} />
-					<IconButton icon={ChevronRight} label="下个月" onClick={() => shift(1)} />
+					<IconButton icon={ChevronLeft} label={t("上个月", "Previous month")} onClick={() => shift(-1)} />
+					<IconButton icon={Undo2} label={t("回到今天", "Jump to today")} disabled={month === now.slice(0, 7) && selected === now} onClick={() => show(now)} />
+					<IconButton icon={ChevronRight} label={t("下个月", "Next month")} onClick={() => shift(1)} />
 				</>
 			}
 		>
 			<div className="cal">
 				<div className="cal-in">
-					<div className="cal-grid" role="grid" aria-label={`${y}年${m}月`}>
-						{WEEK.map((w, i) => (
-							<span key={w} className={`cal-wd${i > 4 ? " wk" : ""}`}>
+					<div className="cal-grid" role="grid" aria-label={monthTitle}>
+						{weekLabels.map((w, i) => (
+							<span key={`${w}-${i}`} className={`cal-wd${i > 4 ? " wk" : ""}`}>
 								{w}
 							</span>
 						))}
 						{monthGrid(month).map((key) => {
 							const d = parseDateKey(key);
-							const holiday = holidayOf(key);
-							const label = dayLabel(key);
+							const holiday = en ? undefined : holidayOf(key);
+							const label = en ? { text: "", festival: false } : dayLabel(key);
 							const cls = [
 								"cal-day",
 								key.slice(0, 7) !== month && "out",
@@ -221,7 +246,7 @@ export function CalendarCard() {
 									onClick={() => show(key)}
 								>
 									<span className="n">{d.getDate()}</span>
-									<span className={`lu${label.festival ? " fest" : ""}`}>{label.text}</span>
+									{!en && <span className={`lu${label.festival ? " fest" : ""}`}>{label.text}</span>}
 									{holiday && <span className="cal-tag">{holiday.kind === "off" ? "休" : "班"}</span>}
 								</button>
 							);
@@ -232,12 +257,16 @@ export function CalendarCard() {
 							<b>{sel.getDate()}</b>
 							<span>
 								<span className="cal-wday">
-									{WEEKDAYS[sel.getDay()]}
-									{offset === 0 ? " · 今天" : offset === 1 ? " · 明天" : offset === -1 ? " · 昨天" : ""}
+									{weekdays[sel.getDay()]}
+									{offset === 0 ? t(" · 今天", " · Today") : offset === 1 ? t(" · 明天", " · Tomorrow") : offset === -1 ? t(" · 昨天", " · Yesterday") : ""}
 								</span>
 								<span className="meta ellipsis">
-									{selLunar ? `${selLunar.monthName}${selLunar.dayName}` : `${sel.getMonth() + 1}月${sel.getDate()}日`}
-									{offset > 1 ? ` · ${offset} 天后` : offset < -1 ? ` · ${-offset} 天前` : ""}
+									{en
+										? sel.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+										: selLunar
+											? `${selLunar.monthName}${selLunar.dayName}`
+											: `${sel.getMonth() + 1}月${sel.getDate()}日`}
+									{offset > 1 ? t(` · ${offset} 天后`, ` · in ${offset}d`) : offset < -1 ? t(` · ${-offset} 天前`, ` · ${-offset}d ago`) : ""}
 								</span>
 							</span>
 						</div>
@@ -245,23 +274,25 @@ export function CalendarCard() {
 							<i aria-hidden />
 							<span className="ellipsis">{status.text}</span>
 						</div>
-						<div className="cal-hols">
-							<div className="cal-hols-head">接下来的假期</div>
-							{coming.length === 0 && <span className="meta">已收录到 {HOLIDAYS_UNTIL.slice(0, 4)} 年，之后的放假安排还没公布</span>}
-							{coming.map((h) => {
-								const until = daysBetween(now, h.from);
-								const detail = `${holidayRange(h)} · 放假 ${daysBetween(h.from, h.to) + 1} 天${h.work.length ? ` · ${h.work.map((w) => md(w, true)).join("、")} 补班` : ""}`;
-								return (
-									<button key={h.from} type="button" className={`cal-hol${until <= 0 ? " now" : ""}`} title={`${h.name}：${detail}`} onClick={() => show(h.from)}>
-										<span className="cal-hol-main">
-											<b>{h.name}</b>
-											<span className="meta ellipsis">{detail}</span>
-										</span>
-										<span className="cal-hol-in">{until <= 0 ? "放假中" : until === 1 ? "明天" : `${until} 天后`}</span>
-									</button>
-								);
-							})}
-						</div>
+						{!en && (
+							<div className="cal-hols">
+								<div className="cal-hols-head">接下来的假期</div>
+								{coming.length === 0 && <span className="meta">已收录到 {HOLIDAYS_UNTIL.slice(0, 4)} 年，之后的放假安排还没公布</span>}
+								{coming.map((h) => {
+									const until = daysBetween(now, h.from);
+									const detail = `${holidayRange(h)} · 放假 ${daysBetween(h.from, h.to) + 1} 天${h.work.length ? ` · ${h.work.map((w) => md(w, true)).join("、")} 补班` : ""}`;
+									return (
+										<button key={h.from} type="button" className={`cal-hol${until <= 0 ? " now" : ""}`} title={`${h.name}：${detail}`} onClick={() => show(h.from)}>
+											<span className="cal-hol-main">
+												<b>{h.name}</b>
+												<span className="meta ellipsis">{detail}</span>
+											</span>
+											<span className="cal-hol-in">{until <= 0 ? "放假中" : until === 1 ? "明天" : `${until} 天后`}</span>
+										</button>
+									);
+								})}
+							</div>
+						)}
 					</div>
 				</div>
 			</div>
@@ -272,12 +303,15 @@ export function CalendarCard() {
 // ── 倒数日 ─────────────────────────────────────────────────────────
 
 export function CountdownDaysCard() {
-	const [items, setItems] = useKv<CountdownItem[]>(KV.countdowns, DEFAULT_COUNTDOWNS);
+	const locale = useLocale();
+	const t = useBi();
+	const [items, setItems] = useKv<CountdownItem[]>(KV.countdowns, defaultCountdownsFor(locale));
 	const [editing, setEditing] = useState(false);
 	const [name, setName] = useState("");
 	const [date, setDate] = useState("");
 	const [yearly, setYearly] = useState(false);
 	const day = today(new Date(useTicker(60_000)));
+	const weekdays = locale === "en" ? WEEKDAYS_EN : WEEKDAYS_ZH;
 	const rows = items
 		.map((item) => ({ item, ...countdownTarget(item, day) }))
 		.sort((a, b) => Number(a.days < 0) - Number(b.days < 0) || Math.abs(a.days) - Math.abs(b.days));
@@ -294,25 +328,25 @@ export function CountdownDaysCard() {
 		<CardFrame
 			icon="hourglass"
 			tone="pink"
-			title="倒数日"
-			subtitle={`${items.length} 个日子`}
+			title={t("倒数日", "Countdowns")}
+			subtitle={t(`${items.length} 个日子`, `${items.length} events`)}
 			className="fun-col cd-body"
-			actions={<IconButton icon={Pencil} label={editing ? "完成编辑" : "编辑"} active={editing} onClick={() => setEditing(!editing)} />}
+			actions={<IconButton icon={Pencil} label={editing ? t("完成编辑", "Done") : t("编辑", "Edit")} active={editing} onClick={() => setEditing(!editing)} />}
 		>
-			{!editing && !hero && <Empty>记下考试、旅行、生日，看看还有几天</Empty>}
+			{!editing && !hero && <Empty>{t("记下考试、旅行、生日，看看还有几天", "Track trips, launches, and birthdays")}</Empty>}
 			<div className="cd-main">
 				{!editing && hero && (
 					<div className={`cd-hero${hero.days < 0 ? " past" : ""}`}>
 						<span className="meta ellipsis">
-							{hero.days === 0 ? "就是今天" : hero.days > 0 ? "距离" : "已经过去"} · {hero.item.name}
+							{hero.days === 0 ? t("就是今天", "Today") : hero.days > 0 ? t("距离", "Until") : t("已经过去", "Since")} · {hero.item.name}
 						</span>
 						<span className="cd-big">
 							{hero.days === 0 ? "🎉" : Math.abs(hero.days)}
-							{hero.days !== 0 && <small>天</small>}
+							{hero.days !== 0 && <small>{t("天", "d")}</small>}
 						</span>
 						<span className="meta ellipsis">
-							{hero.date} {WEEKDAYS[parseDateKey(hero.date).getDay()]}
-							{hero.item.yearly ? " · 每年" : ""}
+							{hero.date} {weekdays[parseDateKey(hero.date).getDay()]}
+							{hero.item.yearly ? t(" · 每年", " · yearly") : ""}
 						</span>
 					</div>
 				)}
@@ -324,9 +358,11 @@ export function CountdownDaysCard() {
 							</span>
 							<span className="meta">{d.slice(5).replace("-", "/")}</span>
 							{editing ? (
-								<IconButton icon={Trash2} label="删除" onClick={() => setItems(items.filter((x) => x.id !== item.id))} />
+								<IconButton icon={Trash2} label={t("删除", "Delete")} onClick={() => setItems(items.filter((x) => x.id !== item.id))} />
 							) : (
-								<b className={`cd-days${days < 0 ? " past" : ""}`}>{days === 0 ? "今天" : days > 0 ? `${days} 天` : `已过 ${-days} 天`}</b>
+								<b className={`cd-days${days < 0 ? " past" : ""}`}>
+									{days === 0 ? t("今天", "Today") : days > 0 ? t(`${days} 天`, `${days}d`) : t(`已过 ${-days} 天`, `${-days}d ago`)}
+								</b>
 							)}
 						</div>
 					))}
@@ -334,14 +370,20 @@ export function CountdownDaysCard() {
 			</div>
 			{editing && (
 				<div className="cd-form">
-					<input className="mini-input flush" value={name} placeholder="名称，如：考研" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && add()} />
+					<input
+						className="mini-input flush"
+						value={name}
+						placeholder={t("名称，如：考研", "Name, e.g. Launch day")}
+						onChange={(e) => setName(e.target.value)}
+						onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && add()}
+					/>
 					<input className="mini-input flush" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-					<label className="cd-yearly" title="生日、纪念日每年重复">
+					<label className="cd-yearly" title={t("生日、纪念日每年重复", "Repeat every year")}>
 						<input type="checkbox" checked={yearly} onChange={(e) => setYearly(e.target.checked)} />
-						每年
+						{t("每年", "Yearly")}
 					</label>
 					<button type="button" className="btn sm primary" disabled={!name.trim() || !date} onClick={add}>
-						添加
+						{t("添加", "Add")}
 					</button>
 				</div>
 			)}
@@ -389,7 +431,9 @@ function Dial({ h, m, night }: { h: number; m: number; night: boolean }) {
 }
 
 export function WorldClockCard() {
-	const [zones, setZones] = useKv<string[]>(KV.clocks, DEFAULT_CLOCKS);
+	const locale = useLocale();
+	const t = useBi();
+	const [zones, setZones] = useKv<string[]>(KV.clocks, defaultClocksFor(locale));
 	const [editing, setEditing] = useState(false);
 	const now = useTicker(1000);
 	const local = zoned(now, Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -399,12 +443,12 @@ export function WorldClockCard() {
 		<CardFrame
 			icon="earth"
 			tone="blue"
-			title="世界时钟"
-			subtitle={`本地 ${String(local.h).padStart(2, "0")}:${String(local.m).padStart(2, "0")} · ${zones.length} 个时区`}
+			title={t("世界时钟", "World Clock")}
+			subtitle={t(`本地 ${String(local.h).padStart(2, "0")}:${String(local.m).padStart(2, "0")} · ${zones.length} 个时区`, `Local ${String(local.h).padStart(2, "0")}:${String(local.m).padStart(2, "0")} · ${zones.length} zones`)}
 			className="fun-col wc-body"
-			actions={<IconButton icon={Pencil} label={editing ? "完成编辑" : "编辑时区"} active={editing} onClick={() => setEditing(!editing)} />}
+			actions={<IconButton icon={Pencil} label={editing ? t("完成编辑", "Done") : t("编辑时区", "Edit time zones")} active={editing} onClick={() => setEditing(!editing)} />}
 		>
-			{zones.length === 0 && !editing && <Empty>点右上角的笔添加时区</Empty>}
+			{zones.length === 0 && !editing && <Empty>{t("点右上角的笔添加时区", "Click edit to add time zones")}</Empty>}
 			<div className="fun-scroll wc-list">
 				{zones.map((tz) => {
 					let z: Zoned;
@@ -420,13 +464,14 @@ export function WorldClockCard() {
 						<div key={tz} className="wc-row">
 							<Dial h={z.h} m={z.m} night={night} />
 							<span className="grow wc-city">
-								<b className="ellipsis">{ZONES.find((x) => x.tz === tz)?.city ?? tz.split("/").at(-1)?.replaceAll("_", " ")}</b>
+								<b className="ellipsis">{zoneCityLabel(tz, locale)}</b>
 								<span className="meta ellipsis">
-									{rel === 0 ? "今天" : rel > 0 ? "明天" : "昨天"} · {diff === 0 ? "本地时间" : `${diff > 0 ? "+" : ""}${diff} 小时`}
+									{rel === 0 ? t("今天", "Today") : rel > 0 ? t("明天", "Tomorrow") : t("昨天", "Yesterday")} ·{" "}
+									{diff === 0 ? t("本地时间", "Local") : t(`${diff > 0 ? "+" : ""}${diff} 小时`, `${diff > 0 ? "+" : ""}${diff}h`)}
 								</span>
 							</span>
 							{editing ? (
-								<IconButton icon={Trash2} label="移除" onClick={() => setZones(zones.filter((x) => x !== tz))} />
+								<IconButton icon={Trash2} label={t("移除", "Remove")} onClick={() => setZones(zones.filter((x) => x !== tz))} />
 							) : (
 								<span className="wc-time">
 									{night ? <Moon className="i s" /> : <Sun className="i s" />}
@@ -439,10 +484,10 @@ export function WorldClockCard() {
 			</div>
 			{editing && available.length > 0 && (
 				<select className="mini-input flush wc-add" value="" onChange={(e) => e.target.value && setZones([...zones, e.target.value])}>
-					<option value="">＋ 添加城市…</option>
+					<option value="">{t("＋ 添加城市…", "+ Add city…")}</option>
 					{available.map((z) => (
 						<option key={z.tz} value={z.tz}>
-							{z.city}
+							{locale === "en" ? z.cityEn : z.city}
 						</option>
 					))}
 				</select>
@@ -454,7 +499,9 @@ export function WorldClockCard() {
 // ── 习惯打卡 ───────────────────────────────────────────────────────
 
 export function HabitsCard() {
-	const [state, setState] = useKv<HabitState>(KV.habits, DEFAULT_HABITS);
+	const locale = useLocale();
+	const t = useBi();
+	const [state, setState] = useKv<HabitState>(KV.habits, defaultHabitsFor(locale));
 	const [editing, setEditing] = useState(false);
 	const [draft, setDraft] = useState("");
 	const day = today(new Date(useTicker(60_000)));
@@ -463,6 +510,7 @@ export function HabitsCard() {
 	const doneToday = state.habits.filter((h) => state.done[h.id]?.includes(day)).length;
 	const weekDone = state.habits.reduce((n, h) => n + week.filter((d) => state.done[h.id]?.includes(d)).length, 0);
 	const weekPossible = state.habits.length * (week.indexOf(day) + 1);
+	const weekLabels = locale === "en" ? WEEK_EN : WEEK_ZH;
 
 	const toggle = (id: string, key: string) => {
 		const days = state.done[id] ?? [];
@@ -485,29 +533,36 @@ export function HabitsCard() {
 		<CardFrame
 			icon="habit"
 			tone="green"
-			title="习惯打卡"
-			subtitle={state.habits.length ? `今天 ${doneToday}/${state.habits.length} · 本周完成率 ${weekPossible ? Math.round((weekDone / weekPossible) * 100) : 0}%` : "养成好习惯"}
+			title={t("习惯打卡", "Habits")}
+			subtitle={
+				state.habits.length
+					? t(
+							`今天 ${doneToday}/${state.habits.length} · 本周完成率 ${weekPossible ? Math.round((weekDone / weekPossible) * 100) : 0}%`,
+							`Today ${doneToday}/${state.habits.length} · ${weekPossible ? Math.round((weekDone / weekPossible) * 100) : 0}% this week`,
+						)
+					: t("养成好习惯", "Build daily routines")
+			}
 			className="fun-col habit-body"
-			actions={<IconButton icon={Pencil} label={editing ? "完成编辑" : "编辑习惯"} active={editing} onClick={() => setEditing(!editing)} />}
+			actions={<IconButton icon={Pencil} label={editing ? t("完成编辑", "Done") : t("编辑习惯", "Edit habits")} active={editing} onClick={() => setEditing(!editing)} />}
 			input={
 				editing && (
 					<input
 						className="mini-input"
 						value={draft}
-						placeholder="新习惯，如：🧘 冥想 10 分钟"
+						placeholder={t("新习惯，如：🧘 冥想 10 分钟", "New habit, e.g. 🧘 Meditate 10 min")}
 						onChange={(e) => setDraft(e.target.value)}
 						onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && add()}
 					/>
 				)
 			}
 		>
-			{state.habits.length === 0 && <Empty>点右上角的笔添加习惯</Empty>}
+			{state.habits.length === 0 && <Empty>{t("点右上角的笔添加习惯", "Click edit to add habits")}</Empty>}
 			{state.habits.length > 0 && (
 				<div className="fun-scroll habit-grid">
 					<span className="habit-pad" />
 					{week.map((key, i) => (
 						<span key={key} className={`habit-wd${key === day ? " today" : ""}`}>
-							{WEEK[i]}
+							{weekLabels[i]}
 							<small>{Number(key.slice(8))}</small>
 						</span>
 					))}
@@ -530,7 +585,7 @@ export function HabitsCard() {
 											className={`habit-cell${on ? " on" : ""}${key === day ? " today" : ""}`}
 											disabled={future}
 											aria-pressed={on}
-											aria-label={`${h.name} ${key}${on ? " 已打卡" : ""}`}
+											aria-label={`${h.name} ${key}${on ? t(" 已打卡", " done") : ""}`}
 											onClick={() => toggle(h.id, key)}
 										>
 											{on && <Check className="i" />}
@@ -538,9 +593,9 @@ export function HabitsCard() {
 									);
 								})}
 								{editing ? (
-									<IconButton icon={Trash2} label="删除习惯" onClick={() => removeHabit(h.id)} />
+									<IconButton icon={Trash2} label={t("删除习惯", "Delete habit")} onClick={() => removeHabit(h.id)} />
 								) : (
-									<span className={`habit-streak${streak ? " on" : ""}`} title={`连续 ${streak} 天`}>
+									<span className={`habit-streak${streak ? " on" : ""}`} title={t(`连续 ${streak} 天`, `${streak}-day streak`)}>
 										{streak ? `🔥${streak}` : "—"}
 									</span>
 								)}

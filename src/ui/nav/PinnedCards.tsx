@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { CARD_TITLES, type CardKind, type CardSpec, describeCard, listBoard } from "../../shared/cards";
+import { type CardKind, type CardSpec, cardTitle, describeCard, listBoard } from "../../shared/cards";
 import type { BoardItem } from "../../shared/types";
 import { BoardGrid } from "../board/BoardGrid";
-import { useStoreQuery } from "../hooks";
+import { useBi, useLocale, useStoreQuery } from "../hooks";
 import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
 
@@ -47,14 +47,15 @@ const KIND_ICONS: Record<CardKind, IconName> = {
 	"world-clock": "earth",
 	habits: "habit",
 	calculator: "calculator",
+	"unit-convert": "convert",
 	"rmb-upper": "banknote",
 	incense: "incense",
 	"site-tool": "zap",
 };
 
-function chipTitle(card: CardSpec): string {
-	const title = CARD_TITLES[card.kind] ?? ("title" in card && typeof card.title === "string" ? card.title : undefined);
-	if (title) return title;
+function chipTitle(card: CardSpec, locale: "zh-CN" | "en"): string {
+	const title = ("title" in card && typeof card.title === "string" ? card.title : undefined) ?? cardTitle(card.kind, locale);
+	if (title && title !== card.kind) return title;
 	const text = describeCard(card);
 	return text.length > 18 ? `${text.slice(0, 18)}…` : text;
 }
@@ -65,6 +66,8 @@ function chipTitle(card: CardSpec): string {
  */
 export function PinnedCards({ collapsed, onLayout }: { collapsed: boolean; onLayout: () => void }) {
 	const { setPage } = useShell();
+	const locale = useLocale();
+	const t = useBi();
 	const board = useStoreQuery(["board"], listBoard, [] as BoardItem[]);
 	const pinned = board.filter((b) => b.pinned);
 	const gridRef = useRef<HTMLDivElement>(null);
@@ -92,11 +95,11 @@ export function PinnedCards({ collapsed, onLayout }: { collapsed: boolean; onLay
 			<div className="sec-head">
 				<span className="pin-title">
 					<Icon name="pin" size="s" />
-					常用卡片
+					{t("常用卡片", "Pinned Cards")}
 				</span>
 				<div className="right">
 					<button type="button" className="btn ghost sm" onClick={() => setPage(1)}>
-						全部卡片
+						{t("全部卡片", "All Cards")}
 						<Icon name="chevr" size="s" />
 					</button>
 				</div>
@@ -106,7 +109,7 @@ export function PinnedCards({ collapsed, onLayout }: { collapsed: boolean; onLay
 			</div>
 			<button type="button" className="pin-empty" onClick={() => setPage(1)}>
 				<Icon name="pin" size="s" />
-				还没有常用卡片 · 去「卡片」页把卡片固定到这里
+				{t("还没有常用卡片 · 去「卡片」页把卡片固定到这里", "No pinned cards yet · Pin cards from the Cards view")}
 			</button>
 			<div className="pin-strip">
 				{pinned.map((item) => (
@@ -114,10 +117,10 @@ export function PinnedCards({ collapsed, onLayout }: { collapsed: boolean; onLay
 						<span className="w-icon">
 							<Icon name={KIND_ICONS[item.card.kind]} size="s" />
 						</span>
-						{chipTitle(item.card)}
+						{chipTitle(item.card, locale)}
 					</button>
 				))}
-				<span className="meta pin-strip-note">空间不足，已收起 · 拉高窗口可展开</span>
+				<span className="meta pin-strip-note">{t("空间不足，已收起 · 拉高窗口可展开", "Collapsed to fit · expand window to show")}</span>
 			</div>
 		</section>
 	);

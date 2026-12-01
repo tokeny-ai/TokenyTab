@@ -1,5 +1,6 @@
 // Site navigation: user-defined groups of sites plus a live "most visited" group from Chrome.
 import { kvGet, kvSet, newId } from "./db";
+import { bi, getLocale, type Locale } from "./i18n";
 
 export interface NavSite {
 	id: string;
@@ -17,6 +18,7 @@ export interface NavGroup {
 
 export const TOP_SITES_GROUP = "top";
 export const TOP_SITES_NAME = "最常访问";
+export const topSitesName = (locale: Locale = getLocale()): string => bi("最常访问", "Most Visited", locale);
 
 const TOP_SITES_PERMISSION: chrome.permissions.Permissions = { permissions: ["topSites"] };
 
@@ -32,7 +34,7 @@ export function requestTopSitesAccess(): Promise<boolean> {
 
 const site = (title: string, url: string): NavSite => ({ id: newId(), title, url });
 
-const DEFAULT_GROUPS = (): NavGroup[] => [
+const DEFAULT_GROUPS_ZH = (): NavGroup[] => [
 	{
 		id: newId(),
 		name: "常用",
@@ -78,10 +80,70 @@ const DEFAULT_GROUPS = (): NavGroup[] => [
 	},
 ];
 
+const DEFAULT_GROUPS_EN = (): NavGroup[] => [
+	{
+		id: newId(),
+		name: "Quick",
+		sites: [
+			site("Google", "https://www.google.com/"),
+			site("YouTube", "https://www.youtube.com/"),
+			site("GitHub", "https://github.com/"),
+			site("X", "https://x.com/"),
+			site("Reddit", "https://www.reddit.com/"),
+			site("ChatGPT", "https://chatgpt.com/"),
+			site("Claude", "https://claude.ai/"),
+			site("Gmail", "https://mail.google.com/"),
+			site("Notion", "https://www.notion.so/"),
+			site("Figma", "https://www.figma.com/"),
+			site("Amazon", "https://www.amazon.com/"),
+			site("Spotify", "https://open.spotify.com/"),
+			site("Steam", "https://store.steampowered.com/"),
+			site("Photopea", "https://www.photopea.com/"),
+			site("Tokeny", "https://tokeny-ai.com/"),
+		],
+	},
+	{
+		id: newId(),
+		name: "Work",
+		sites: [
+			site("Gmail", "https://mail.google.com/"),
+			site("Google Drive", "https://drive.google.com/"),
+			site("Notion", "https://www.notion.so/"),
+			site("Linear", "https://linear.app/"),
+			site("Figma", "https://www.figma.com/"),
+			site("Slack", "https://app.slack.com/"),
+			site("GitHub", "https://github.com/"),
+			site("Stack Overflow", "https://stackoverflow.com/"),
+		],
+	},
+	{
+		id: newId(),
+		name: "Learn",
+		sites: [
+			site("Hacker News", "https://news.ycombinator.com/"),
+			site("Wikipedia", "https://en.wikipedia.org/"),
+			site("arXiv", "https://arxiv.org/"),
+			site("MDN", "https://developer.mozilla.org/"),
+			site("Perplexity", "https://www.perplexity.ai/"),
+			site("Product Hunt", "https://www.producthunt.com/"),
+		],
+	},
+];
+
+export function defaultGroupsFor(locale: Locale = getLocale()): NavGroup[] {
+	return locale === "en" ? DEFAULT_GROUPS_EN() : DEFAULT_GROUPS_ZH();
+}
+
 export async function loadNav(): Promise<NavGroup[]> {
 	const stored = await kvGet<NavGroup[]>("nav-groups");
 	if (stored) return stored;
-	const groups = DEFAULT_GROUPS();
+	const groups = defaultGroupsFor(getLocale());
+	await kvSet("nav-groups", groups);
+	return groups;
+}
+
+export async function resetNavToLocale(locale: Locale = getLocale()): Promise<NavGroup[]> {
+	const groups = defaultGroupsFor(locale);
 	await kvSet("nav-groups", groups);
 	return groups;
 }

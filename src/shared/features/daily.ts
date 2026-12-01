@@ -1,5 +1,6 @@
-// 每日一图 (Bing) and 今日诗词 / 一言: small daily content cached in kv.
+// Daily photo (Bing) and daily poem / quote: cached in kv per day and locale.
 import { kvGet, kvSet } from "../db";
+import { bi, getLocale, isEn } from "../i18n";
 import { today } from "../settings";
 
 export interface DailyImage {
@@ -14,13 +15,15 @@ export interface DailyImage {
 	link?: string;
 }
 
-/** Bing's last 8 daily images, newest first; fetched once per day. */
+/** Bing's last 8 daily images, newest first; fetched once per day per locale. */
 export async function getDailyImages(signal?: AbortSignal): Promise<DailyImage[]> {
-	const key = `bing:${today()}`;
+	const locale = getLocale();
+	const mkt = locale === "en" ? "en-US" : "zh-CN";
+	const key = `bing:${mkt}:${today()}`;
 	const cached = await kvGet<DailyImage[]>(key);
 	if (cached?.length) return cached;
-	const res = await fetch("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN", { signal });
-	if (!res.ok) throw new Error(`必应返回 ${res.status}`);
+	const res = await fetch(`https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=${mkt}`, { signal });
+	if (!res.ok) throw new Error(bi(`必应返回 ${res.status}`, `Bing returned ${res.status}`));
 	const d = (await res.json()) as { images: { startdate: string; title: string; copyright: string; urlbase: string; copyrightlink?: string }[] };
 	const images = d.images.map((i) => ({
 		date: `${i.startdate.slice(0, 4)}-${i.startdate.slice(4, 6)}-${i.startdate.slice(6, 8)}`,
@@ -39,9 +42,36 @@ export type PoemMode = "poem" | "hitokoto";
 export interface Poem {
 	mode: PoemMode;
 	text: string;
-	/** "杨万里《晓出净慈寺送林子方》" / "《三体》" */
+	/** "杨万里《晓出净慈寺送林子方》" / "Marcus Aurelius" */
 	source?: string;
 	day: string;
+}
+
+const EN_FALLBACK_QUOTES: { text: string; source: string }[] = [
+	{ text: "Simplicity is the ultimate sophistication.", source: "Leonardo da Vinci" },
+	{ text: "The details are not the details. They make the design.", source: "Charles Eames" },
+	{ text: "We are what we repeatedly do. Excellence, then, is not an act, but a habit.", source: "Will Durant" },
+	{ text: "You have power over your mind—not outside events. Realize this, and you will find strength.", source: "Marcus Aurelius" },
+	{ text: "Stay hungry, stay foolish.", source: "Stewart Brand" },
+	{ text: "Make things as simple as possible, but not simpler.", source: "Albert Einstein" },
+	{ text: "Well begun is half done.", source: "Aristotle" },
+	{ text: "The best way to predict the future is to invent it.", source: "Alan Kay" },
+	{ text: "Attention is the rarest and purest form of generosity.", source: "Simone Weil" },
+	{ text: "What we observe is not nature itself, but nature exposed to our method of questioning.", source: "Werner Heisenberg" },
+];
+
+async function fetchEnglishQuote(signal?: AbortSignal): Promise<Omit<Poem, "day" | "mode">> {
+	try {
+		const res = await fetch("https://dummyjson.com/quotes/random", { signal });
+		if (res.ok) {
+			const d = (await res.json()) as { quote?: string; author?: string };
+			if (d.quote) return { text: d.quote, source: d.author || undefined };
+		}
+	} catch (err) {
+		if (signal?.aborted) throw err;
+	}
+	const pick = EN_FALLBACK_QUOTES[Math.floor(Math.random() * EN_FALLBACK_QUOTES.length)];
+	return { text: pick.text, source: pick.source };
 }
 
 async function fetchPoem(signal?: AbortSignal): Promise<Omit<Poem, "day" | "mode">> {
@@ -59,23 +89,28 @@ async function fetchHitokoto(signal?: AbortSignal): Promise<Omit<Poem, "day" | "
 	return { text: d.hitokoto, source: `${d.from_who ?? ""}${d.from ? `《${d.from}》` : ""}` || undefined };
 }
 
-/** Today's line for `mode`; a new one each day or on `force`. 今日诗词 falls back to 一言 when unreachable. */
+/** Today's line for `mode`; a new one each day or on `force`. English locale serves literary/philosophy quotes. */
 export async function getPoem(mode: PoemMode, options: { force?: boolean; signal?: AbortSignal } = {}): Promise<Poem> {
-	const key = `poem:${mode}`;
+	const en = isEn();
+	const key = `poem:${en ? "en" : mode}`;
 	const day = today();
 	if (!options.force) {
 		const cached = await kvGet<Poem>(key);
 		if (cached?.day === day) return cached;
 	}
 	let line: Omit<Poem, "day" | "mode">;
-	if (mode === "hitokoto") line = await fetchHitokoto(options.signal);
-	else
+	if (en) {
+		line = await fetchEnglishQuote(options.signal);
+	} else if (mode === "hitokoto") {
+		line = await fetchHitokoto(options.signal);
+	} else {
 		try {
 			line = await fetchPoem(options.signal);
 		} catch (err) {
 			if (options.signal?.aborted) throw err;
 			line = await fetchHitokoto(options.signal);
 		}
+	}
 	const poem: Poem = { ...line, mode, day };
 	await kvSet(key, poem);
 	return poem;

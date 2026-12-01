@@ -17,6 +17,7 @@ import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go"
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
+import { bi, getLocale } from "../i18n";
 import type { CustomEndpoint, Settings } from "../settings";
 import { browserOAuthAuth, createChromeCredentialStore, isOAuthProvider } from "./oauth";
 
@@ -59,7 +60,7 @@ function customModel(c: CustomEndpoint): Model<"openai-completions"> {
 	const reasoning = !!c.reasoning;
 	return {
 		id: c.modelId,
-		name: `${c.modelId} (自定义)`,
+		name: `${c.modelId} ${bi("(自定义)", "(Custom)")}`,
 		api: "openai-completions",
 		provider: CUSTOM_PROVIDER,
 		baseUrl: c.baseUrl,
@@ -84,7 +85,7 @@ export function getModels(settings: Settings): MutableModels {
 		models = createModels({ credentials: createChromeCredentialStore(() => latestSettings) });
 		for (const factory of PROVIDER_FACTORIES) models.setProvider(patchBrowserOAuth(factory()));
 	}
-	const key = JSON.stringify(settings.custom);
+	const key = `${getLocale()}:${JSON.stringify(settings.custom)}`;
 	if (key !== customKey) {
 		customKey = key;
 		models.setProvider(

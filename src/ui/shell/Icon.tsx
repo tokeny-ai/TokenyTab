@@ -1,6 +1,7 @@
 // Icon names follow the prototype's SVG sprite; each maps to its lucide-react original.
 import {
 	ArrowLeft,
+	ArrowLeftRight,
 	ArrowUp,
 	AtSign,
 	BookOpen,
@@ -142,6 +143,7 @@ const ICONS: Record<string, LucideIcon> = {
 	earth: Earth,
 	habit: CalendarCheck,
 	calculator: Calculator,
+	convert: ArrowLeftRight,
 	banknote: Banknote,
 	incense: FlameKindling,
 };

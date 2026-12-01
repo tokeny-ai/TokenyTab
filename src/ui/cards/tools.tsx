@@ -1,10 +1,10 @@
 // 工具 cards: 计算器, 金额大写, 上香. State lives in kv (see shared/features/planner.ts); the math and the
 // conversions are pure modules (calc.ts, convert.ts). 计算器 switches to a scientific keypad in 放大.
-import { Copy, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Copy, Trash2, X } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { habitStreak, KV } from "../../shared/features/planner";
 import { today } from "../../shared/settings";
-import { useKv } from "../hooks";
+import { useBi, useKv } from "../hooks";
 import { copyText } from "../shell/ContextMenu";
 import { type CalcKey, groupDigits, insertValue, press, preview, scientific, type SciKey, toExpr } from "./calc";
 import { CardFrame, IconButton } from "./CardFrame";
@@ -117,6 +117,7 @@ const KEYBOARD: Record<string, PadKey> = {
 
 export function CalculatorCard() {
 	const canvas = useCanvas();
+	const t = useBi();
 	const [history, setHistory] = useKv<CalcEntry[]>(KV.calcHistory, []);
 	const [mode, setMode] = useKv<CalcMode>(KV.calcMode, DEFAULT_CALC_MODE);
 	const [expr, setExpr] = useState("");
@@ -190,48 +191,48 @@ export function CalculatorCard() {
 
 	const value = fresh ? expr.replace(/−/g, "-") : live.value;
 	const shown = value && (sci && mode.notation ? scientific(value) : groupDigits(value));
-	const copy = () => value && copyText(value, canvas.toast, `已复制 ${value}`);
+	const copy = () => value && copyText(value, canvas.toast, t(`已复制 ${value}`, `Copied ${value}`));
 	const setSci = (on: boolean) => setMode((m) => ({ ...m, sci: on }));
 
 	return (
 		<CardFrame
 			icon="calculator"
 			tone="slate"
-			title="计算器"
-			subtitle={zoomed ? "点结果复制 · 支持键盘输入" : "点结果复制 · 放大后可用科学计算器"}
+			title={t("计算器", "Calculator")}
+			subtitle={zoomed ? t("点结果复制 · 支持键盘输入", "Click result to copy · keyboard ready") : t("点结果复制 · 放大后可用科学计算器", "Click result to copy · expand for scientific")}
 			className="fun-col calc-body"
-			actions={history.length > 0 && <IconButton icon={Trash2} label="清空计算历史" onClick={() => setHistory([])} />}
+			actions={history.length > 0 && <IconButton icon={Trash2} label={t("清空计算历史", "Clear history")} onClick={() => setHistory([])} />}
 		>
 			<div ref={rootRef} className={`calc${sci ? " sci" : ""}${zoomed ? " zoomed" : ""}`} tabIndex={-1} data-keys onKeyDown={onKey}>
 				{zoomed && (
 					<div className="calc-bar">
-						<div className="seg calc-seg" role="tablist" aria-label="计算器类型">
+						<div className="seg calc-seg" role="tablist" aria-label={t("计算器类型", "Calculator mode")}>
 							<button type="button" role="tab" aria-selected={!mode.sci} className={mode.sci ? "" : "on"} onClick={() => setSci(false)}>
-								标准
+								{t("标准", "Standard")}
 							</button>
 							<button type="button" role="tab" aria-selected={mode.sci} className={mode.sci ? "on" : ""} onClick={() => setSci(true)}>
-								科学
+								{t("科学", "Scientific")}
 							</button>
 						</div>
 						{sci && (
 							<div className="calc-flags">
-								<button type="button" className="calc-flag on" title="三角函数的角度单位，点击切换" onClick={() => setMode((m) => ({ ...m, deg: !m.deg }))}>
-									{mode.deg ? "角度 DEG" : "弧度 RAD"}
+								<button type="button" className="calc-flag on" title={t("三角函数的角度单位，点击切换", "Angle unit for trig functions")} onClick={() => setMode((m) => ({ ...m, deg: !m.deg }))}>
+									{mode.deg ? t("角度 DEG", "DEG") : t("弧度 RAD", "RAD")}
 								</button>
 								<button
 									type="button"
 									className={`calc-flag${mode.notation ? " on" : ""}`}
 									aria-pressed={mode.notation}
-									title="结果用科学计数法显示，如 1.23×10⁵"
+									title={t("结果用科学计数法显示，如 1.23×10⁵", "Show results in scientific notation")}
 									onClick={() => setMode((m) => ({ ...m, notation: !m.notation }))}
 								>
-									科学计数法
+									{t("科学计数法", "Sci notation")}
 								</button>
 							</div>
 						)}
 					</div>
 				)}
-				<div className="calc-screen" tabIndex={0} aria-label="计算器显示屏，可直接用键盘输入">
+				<div className="calc-screen" tabIndex={0} aria-label={t("计算器显示屏，可直接用键盘输入", "Calculator display, type directly")}>
 					<div className="calc-expr" title={fresh ? done : expr}>
 						<span>{fresh ? `${done} =` : expr || " "}</span>
 					</div>
@@ -239,7 +240,7 @@ export function CalculatorCard() {
 						type="button"
 						key={shake}
 						className={`calc-result${live.error && !fresh ? " err" : ""}${fresh ? " final" : ""}${shake ? " shake" : ""}`}
-						title={value ? "点击复制结果" : undefined}
+						title={value ? t("点击复制结果", "Click to copy") : undefined}
 						disabled={!value}
 						onClick={copy}
 					>
@@ -247,9 +248,9 @@ export function CalculatorCard() {
 					</button>
 				</div>
 				<div className="calc-hist fun-scroll">
-					{history.length === 0 && <span className="meta">计算历史会显示在这里</span>}
+					{history.length === 0 && <span className="meta">{t("计算历史会显示在这里", "History appears here")}</span>}
 					{history.map((h) => (
-						<button key={h.expr} type="button" className="calc-hist-row" title={`使用结果 ${h.result}`} onClick={() => reuse(h.result)}>
+						<button key={h.expr} type="button" className="calc-hist-row" title={t(`使用结果 ${h.result}`, `Use ${h.result}`)} onClick={() => reuse(h.result)}>
 							<span className="ellipsis">{h.expr}</span>
 							<b>= {groupDigits(h.result)}</b>
 						</button>
@@ -285,6 +286,217 @@ export function CalculatorCard() {
 						</button>
 					))}
 				</div>
+			</div>
+		</CardFrame>
+	);
+}
+
+// ── 单位换算 (Unit Converter — Global Metric ↔ Imperial) ──────────
+
+type UnitGroupId = "length" | "weight" | "temp" | "data" | "area" | "speed";
+
+interface UnitDef {
+	id: string;
+	symbol: string;
+	zh: string;
+	en: string;
+	/** Convert value into group's base unit */
+	toBase: (v: number) => number;
+	/** Convert from group's base unit */
+	fromBase: (v: number) => number;
+}
+
+const linear = (id: string, symbol: string, zh: string, en: string, factor: number): UnitDef => ({
+	id,
+	symbol,
+	zh,
+	en,
+	toBase: (v) => v * factor,
+	fromBase: (v) => v / factor,
+});
+
+const UNIT_GROUPS: { id: UnitGroupId; zh: string; en: string; defFrom: string; defTo: string; units: UnitDef[] }[] = [
+	{
+		id: "length",
+		zh: "长度",
+		en: "Length",
+		defFrom: "mi",
+		defTo: "km",
+		units: [
+			linear("km", "km", "千米", "Kilometer", 1000),
+			linear("m", "m", "米", "Meter", 1),
+			linear("cm", "cm", "厘米", "Centimeter", 0.01),
+			linear("mm", "mm", "毫米", "Millimeter", 0.001),
+			linear("mi", "mi", "英里", "Mile", 1609.344),
+			linear("yd", "yd", "码", "Yard", 0.9144),
+			linear("ft", "ft", "英尺", "Foot", 0.3048),
+			linear("in", "in", "英寸", "Inch", 0.0254),
+		],
+	},
+	{
+		id: "weight",
+		zh: "重量",
+		en: "Weight",
+		defFrom: "lb",
+		defTo: "kg",
+		units: [
+			linear("kg", "kg", "千克", "Kilogram", 1),
+			linear("g", "g", "克", "Gram", 0.001),
+			linear("lb", "lb", "磅", "Pound", 0.45359237),
+			linear("oz", "oz", "盎司", "Ounce", 0.028349523125),
+			linear("st", "st", "英石", "Stone", 6.35029318),
+		],
+	},
+	{
+		id: "temp",
+		zh: "温度",
+		en: "Temp",
+		defFrom: "F",
+		defTo: "C",
+		units: [
+			{ id: "C", symbol: "°C", zh: "摄氏度", en: "Celsius", toBase: (v) => v, fromBase: (v) => v },
+			{ id: "F", symbol: "°F", zh: "华氏度", en: "Fahrenheit", toBase: (v) => ((v - 32) * 5) / 9, fromBase: (v) => (v * 9) / 5 + 32 },
+			{ id: "K", symbol: "K", zh: "开尔文", en: "Kelvin", toBase: (v) => v - 273.15, fromBase: (v) => v + 273.15 },
+		],
+	},
+	{
+		id: "data",
+		zh: "数据",
+		en: "Data",
+		defFrom: "GB",
+		defTo: "MB",
+		units: [
+			linear("B", "B", "字节", "Byte", 1),
+			linear("KB", "KB", "KB", "Kilobyte", 1024),
+			linear("MB", "MB", "MB", "Megabyte", 1024 ** 2),
+			linear("GB", "GB", "GB", "Gigabyte", 1024 ** 3),
+			linear("TB", "TB", "TB", "Terabyte", 1024 ** 4),
+		],
+	},
+	{
+		id: "speed",
+		zh: "速度",
+		en: "Speed",
+		defFrom: "mph",
+		defTo: "kmh",
+		units: [
+			linear("kmh", "km/h", "公里/时", "km/h", 1 / 3.6),
+			linear("mph", "mph", "英里/时", "mph", 0.44704),
+			linear("ms", "m/s", "米/秒", "m/s", 1),
+			linear("kn", "kn", "节", "Knot", 0.514444444),
+		],
+	},
+	{
+		id: "area",
+		zh: "面积",
+		en: "Area",
+		defFrom: "sqft",
+		defTo: "sqm",
+		units: [
+			linear("sqm", "m²", "平方米", "Sq Meter", 1),
+			linear("sqft", "ft²", "平方英尺", "Sq Foot", 0.09290304),
+			linear("ha", "ha", "公顷", "Hectare", 10000),
+			linear("ac", "ac", "英亩", "Acre", 4046.8564224),
+		],
+	},
+];
+
+function fmtUnitNumber(n: number): string {
+	if (!Number.isFinite(n)) return "";
+	if (Math.abs(n) >= 1e9 || (Math.abs(n) > 0 && Math.abs(n) < 1e-4)) return n.toPrecision(5).replace(/\.?0+e/, "e");
+	return Number(n.toFixed(4)).toString();
+}
+
+export function UnitConvertCard() {
+	const canvas = useCanvas();
+	const t = useBi();
+	const [groupId, setGroupId] = useState<UnitGroupId>("length");
+	const group = UNIT_GROUPS.find((g) => g.id === groupId) ?? UNIT_GROUPS[0];
+	const [fromId, setFromId] = useState(group.defFrom);
+	const [toId, setToId] = useState(group.defTo);
+	const [inputVal, setInputVal] = useState("1");
+
+	const switchGroup = (id: UnitGroupId) => {
+		const next = UNIT_GROUPS.find((g) => g.id === id) ?? UNIT_GROUPS[0];
+		setGroupId(id);
+		setFromId(next.defFrom);
+		setToId(next.defTo);
+		setInputVal(id === "temp" ? "72" : "1");
+	};
+
+	const fromUnit = group.units.find((u) => u.id === fromId) ?? group.units[0];
+	const toUnit = group.units.find((u) => u.id === toId) ?? group.units[1] ?? group.units[0];
+	const parsed = Number.parseFloat(inputVal);
+	const output = Number.isFinite(parsed) ? fmtUnitNumber(toUnit.fromBase(fromUnit.toBase(parsed))) : "";
+
+	const swap = () => {
+		setFromId(toUnit.id);
+		setToId(fromUnit.id);
+		if (output) setInputVal(output);
+	};
+
+	const copyOut = () => {
+		if (!output) return;
+		const text = `${output} ${toUnit.symbol}`;
+		copyText(text, canvas.toast, t(`已复制 ${text}`, `Copied ${text}`));
+	};
+
+	return (
+		<CardFrame
+			icon="convert"
+			tone="teal"
+			title={t("单位换算", "Unit Converter")}
+			subtitle={t("公制 · 英制 · 温度 · 数据即时换算", "Metric · Imperial · Temp · Data")}
+			className="fun-col uc-body"
+		>
+			<div className="uc-cats" role="tablist" aria-label={t("换算类别", "Category")}>
+				{UNIT_GROUPS.map((g) => (
+					<button key={g.id} type="button" role="tab" aria-selected={g.id === groupId} className={`uc-cat${g.id === groupId ? " on" : ""}`} onClick={() => switchGroup(g.id)}>
+						{t(g.zh, g.en)}
+					</button>
+				))}
+			</div>
+			<div className="uc-grid">
+				<div className="uc-box">
+					<select className="uc-sel" aria-label={t("源单位", "From unit")} value={fromUnit.id} onChange={(e) => setFromId(e.target.value)}>
+						{group.units.map((u) => (
+							<option key={u.id} value={u.id}>
+								{t(u.zh, u.en)} ({u.symbol})
+							</option>
+						))}
+					</select>
+					<input
+						className="uc-val"
+						type="text"
+						inputMode="decimal"
+						value={inputVal}
+						placeholder="0"
+						aria-label={t("输入数值", "Input value")}
+						onChange={(e) => setInputVal(e.target.value)}
+					/>
+				</div>
+				<button type="button" className="uc-swap" title={t("互换单位", "Swap units")} aria-label={t("互换单位", "Swap units")} onClick={swap}>
+					<ArrowLeftRight className="i s" />
+				</button>
+				<button type="button" className="uc-box uc-out" title={output ? t("点击复制结果", "Click to copy result") : undefined} disabled={!output} onClick={copyOut}>
+					<select
+						className="uc-sel"
+						aria-label={t("目标单位", "To unit")}
+						value={toUnit.id}
+						onClick={(e) => e.stopPropagation()}
+						onChange={(e) => setToId(e.target.value)}
+					>
+						{group.units.map((u) => (
+							<option key={u.id} value={u.id}>
+								{t(u.zh, u.en)} ({u.symbol})
+							</option>
+						))}
+					</select>
+					<div className="uc-res">
+						<span className="ellipsis">{output || "—"}</span>
+						<span className="uc-sym">{toUnit.symbol}</span>
+					</div>
+				</button>
 			</div>
 		</CardFrame>
 	);

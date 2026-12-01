@@ -12,11 +12,12 @@ import {
 	siteColor,
 	siteLetter,
 	TOP_SITES_GROUP,
-	TOP_SITES_NAME,
 	topSites,
+	topSitesName,
 } from "../../shared/nav";
+import { toolDisplay } from "../../shared/sitetools/i18n";
 import { toolsForUrl } from "../../shared/sitetools/store";
-import { useStoreQuery } from "../hooks";
+import { useBi, useLocale, useStoreQuery } from "../hooks";
 import { addMenuSection } from "../shell/ContextMenu";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
@@ -41,6 +42,9 @@ export const moveItem = reorderSiteList;
  */
 export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: number; expanded: boolean; onToggleExpand: () => void; onLayout: () => void }) {
 	const { view, appearance, siteTools, enabledToolIds, toast, go, references, setReferences } = useShell();
+	const locale = useLocale();
+	const t = useBi();
+	const topLabel = topSitesName(locale);
 	const customize = view === "customize";
 	const groups = useStoreQuery<NavGroup[] | undefined>(["kv"], loadNav, undefined);
 	const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_GROUP_KEY) ?? "");
@@ -55,7 +59,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	const group = isTop ? undefined : (list.find((g) => g.id === activeId) ?? list[0]);
 	const sites = isTop ? top : (group?.sites ?? []);
 	const editable = !!group;
-	const enabledTools = useMemo(() => siteTools.filter((t) => enabledToolIds.has(t.id)), [siteTools, enabledToolIds]);
+	const enabledTools = useMemo(() => siteTools.filter((x) => enabledToolIds.has(x.id)), [siteTools, enabledToolIds]);
 
 	useEffect(() => {
 		if (!isTop) return;
@@ -74,7 +78,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	}, [isTop]);
 
 	const grantTopSites = async () => {
-		if (!(await requestTopSitesAccess())) return toast("未授权读取最常访问的网站");
+		if (!(await requestTopSitesAccess())) return toast(t("未授权读取最常访问的网站", "Top Sites permission not granted"));
 		setTopAccess(true);
 		setTop(await topSites());
 	};
@@ -98,8 +102,8 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 		const groupId = group.id;
 		const index = group.sites.findIndex((x) => x.id === s.id);
 		saveSites((list) => list.filter((x) => x.id !== s.id));
-		toast(`已移除「${s.title}」`, {
-			label: "撤销",
+		toast(t(`已移除「${s.title}」`, `Removed "${s.title}"`), {
+			label: t("撤销", "Undo"),
 			run: () =>
 				void loadNav().then((gs) =>
 					saveNav(gs.map((g) => (g.id !== groupId || g.sites.some((x) => x.id === s.id) ? g : { ...g, sites: [...g.sites.slice(0, index), s, ...g.sites.slice(index)] }))),
@@ -110,7 +114,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	const saveCustomSite = (data: { id?: string; title: string; url: string; icon?: string }): boolean => {
 		const url = normalizeUrl(data.url);
 		if (!url) {
-			toast("网址无效，请检查后重试");
+			toast(t("网址无效，请检查后重试", "Invalid URL — please check and try again"));
 			return false;
 		}
 		const title = data.title.trim() || hostname(url);
@@ -126,7 +130,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 					})
 				: [...s, icon ? { id: newId(), title, url, icon } : { id: newId(), title, url }],
 		);
-		toast(id ? `已更新「${title}」` : `已添加「${title}」`);
+		toast(id ? t(`已更新「${title}」`, `Updated "${title}"`) : t(`已添加「${title}」`, `Added "${title}"`));
 		return true;
 	};
 
@@ -143,10 +147,10 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 		const exists = sites.some((x) => keyOf(x.url) === targetKey);
 		if (exists) {
 			saveSites((s) => s.filter((x) => keyOf(x.url) !== targetKey));
-			toast(`已从当前分组移除「${preset.title}」`);
+			toast(t(`已从当前分组移除「${preset.title}」`, `Removed "${preset.title}" from group`));
 		} else {
 			saveSites((s) => [...s, { id: newId(), title: preset.title, url: preset.url }]);
-			toast(`已添加「${preset.title}」`);
+			toast(t(`已添加「${preset.title}」`, `Added "${preset.title}"`));
 		}
 	};
 
@@ -163,7 +167,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	};
 
 	const removeGroup = (g: NavGroup) => {
-		if (g.sites.length && !confirm(`删除分组「${g.name}」及其中的 ${g.sites.length} 个网站？`)) return;
+		if (g.sites.length && !confirm(t(`删除分组「${g.name}」及其中的 ${g.sites.length} 个网站？`, `Delete group "${g.name}" and its ${g.sites.length} sites?`))) return;
 		saveGroups((gs) => gs.filter((x) => x.id !== g.id));
 		select(list.find((x) => x.id !== g.id)?.id ?? "");
 	};
@@ -192,11 +196,11 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	const navMenu = (e: ReactMouseEvent) =>
 		addMenuSection(e, {
 			fallback: true,
-			title: isTop ? TOP_SITES_NAME : group?.name,
+			title: isTop ? topLabel : group?.name,
 			items: [
-				...(group ? [{ label: `添加网站到「${group.name}」`, icon: <Icon name="plus" size="s" />, run: () => setSiteDraft({ title: "", url: "" }) }] : []),
-				{ label: "新建分组", icon: <Icon name="layers" size="s" />, run: () => setGroupDraft({ name: "" }) },
-				{ label: "定制网站导航", icon: <Icon name="layout" size="s" />, hint: "排序 · 列数", run: () => go("customize") },
+				...(group ? [{ label: t(`添加网站到「${group.name}」`, `Add site to "${group.name}"`), icon: <Icon name="plus" size="s" />, run: () => setSiteDraft({ title: "", url: "" }) }] : []),
+				{ label: t("新建分组", "New group"), icon: <Icon name="layers" size="s" />, run: () => setGroupDraft({ name: "" }) },
+				{ label: t("定制网站导航", "Customize navigation"), icon: <Icon name="layout" size="s" />, hint: t("排序 · 列数", "Order · columns"), run: () => go("customize") },
 			],
 		});
 
@@ -211,7 +215,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 								key={g.id}
 								type="button"
 								className={on ? "on" : undefined}
-								title={customize ? "双击重命名" : undefined}
+								title={customize ? t("双击重命名", "Double-click to rename") : undefined}
 								onClick={() => select(g.id)}
 								onDoubleClick={customize ? () => setGroupDraft({ id: g.id, name: g.name }) : undefined}
 							>
@@ -220,7 +224,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 									<span
 										className="seg-x"
 										role="button"
-										title="删除分组"
+										title={t("删除分组", "Delete group")}
 										onClick={(e) => {
 											e.stopPropagation();
 											removeGroup(g);
@@ -233,7 +237,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 						);
 					})}
 					<button type="button" className={isTop ? "on" : undefined} onClick={() => select(TOP_SITES_GROUP)}>
-						{TOP_SITES_NAME}
+						{topLabel}
 					</button>
 				</div>
 				{groupDraft ? (
@@ -247,7 +251,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 						<input
 							className="inp"
 							autoFocus
-							placeholder={groupDraft.id ? "分组名称" : "新分组名称"}
+							placeholder={groupDraft.id ? t("分组名称", "Group name") : t("新分组名称", "New group name")}
 							value={groupDraft.name}
 							onChange={(e) => setGroupDraft({ ...groupDraft, name: e.target.value })}
 							onKeyDown={escapeTo(() => setGroupDraft(undefined))}
@@ -255,13 +259,13 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 						/>
 					</form>
 				) : (
-					<button type="button" className="ib sm" title="新建分组" onClick={() => setGroupDraft({ name: "" })}>
+					<button type="button" className="ib sm" title={t("新建分组", "New group")} onClick={() => setGroupDraft({ name: "" })}>
 						<Icon name="plus" size="s" />
 					</button>
 				)}
 				{customize && editable && (
 					<div className="right">
-						<span className="meta">拖动排序 · 点击编辑 · × 移除</span>
+						<span className="meta">{t("拖动排序 · 点击编辑 · × 移除", "Drag to reorder · Click to edit · × remove")}</span>
 					</div>
 				)}
 			</div>
@@ -270,10 +274,10 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 				{isTop && topAccess === false && (
 					<button type="button" className="nav-note" onClick={() => void grantTopSites()}>
 						<Icon name="history" size="s" />
-						允许 TokenyTab 读取你最常访问的网站
+						{t("允许 TokenyTab 读取你最常访问的网站", "Allow TokenyTab to read your most visited sites")}
 					</button>
 				)}
-				{isTop && topAccess && top.length === 0 && <div className="nav-note">还没有足够的浏览记录</div>}
+				{isTop && topAccess && top.length === 0 && <div className="nav-note">{t("还没有足够的浏览记录", "Not enough browsing history yet")}</div>}
 				{orderedSites.slice(0, Math.min(visible, orderedSites.length)).map((s) => {
 					const brand = toolsForUrl(siteTools, s.url)[0];
 					const tools = toolsForUrl(enabledTools, s.url);
@@ -308,7 +312,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 						>
 							<SiteIcon key={`${s.url}|${s.icon ?? ""}`} url={s.url} icon={s.icon} color={brand?.color ?? siteColor(s.url)} letter={brand?.icon ?? siteLetter(s.title, s.url)}>
 								{tools.length > 0 && (
-									<span className="badge-tool" title={`AI 可调用：${tools.map((t) => `${t.site} · ${t.action}`).join("、")}`}>
+									<span className="badge-tool" title={t("AI 可调用：", "AI tools: ") + tools.map((x) => { const d = toolDisplay(x, locale); return `${d.site} · ${d.action}`; }).join(", ")}>
 										<Icon name="zap" filled />
 									</span>
 								)}
@@ -317,8 +321,8 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 										className="rm-site"
 										role="button"
 										tabIndex={-1}
-										title={`移除「${s.title}」`}
-										aria-label={`移除「${s.title}」`}
+										title={t(`移除「${s.title}」`, `Remove "${s.title}"`)}
+										aria-label={t(`移除「${s.title}」`, `Remove "${s.title}"`)}
 										onClick={(e) => {
 											e.preventDefault();
 											e.stopPropagation();
@@ -338,13 +342,13 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 						<span className="site-icon add">
 							<Icon name="plus" size="l" />
 						</span>
-						<span className="site-name">添加</span>
+						<span className="site-name">{t("添加", "Add")}</span>
 					</button>
 				)}
 				{(folded || expanded) && (
-					<button type="button" className="site more" onClick={onToggleExpand} title={folded ? `展开其余 ${tileCount - visible} 个网站` : "收起多余行"}>
+					<button type="button" className="site more" onClick={onToggleExpand} title={folded ? t(`展开其余 ${tileCount - visible} 个网站`, `Show ${tileCount - visible} more sites`) : t("收起多余行", "Collapse extra rows")}>
 						<span className="site-icon">{folded ? `+${tileCount - visible}` : <Icon name="chevu" size="l" />}</span>
-						<span className="site-name">{folded ? "更多" : "收起"}</span>
+						<span className="site-name">{folded ? t("更多", "More") : t("收起", "Less")}</span>
 					</button>
 				)}
 			</div>

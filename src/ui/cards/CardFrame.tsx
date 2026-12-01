@@ -2,7 +2,7 @@ import { Copy, LoaderCircle, type LucideIcon, PinIcon, Quote } from "lucide-reac
 import { type CSSProperties, createContext, type ReactNode, useContext, useState } from "react";
 import { addToBoard, type CardSpec, describeCard } from "../../shared/cards";
 import { newId } from "../../shared/db";
-import type { AsyncAction } from "../hooks";
+import { type AsyncAction, useBi } from "../hooks";
 import { addMenuSection, copyText } from "../shell/ContextMenu";
 import { Icon, type IconName } from "../shell/Icon";
 import { useCanvas } from "./context";
@@ -59,10 +59,13 @@ export function IconButton({
 
 /** Quote into the composer (both variants) and, in the conversation, pin to the home board. */
 function FrameMenu({ variant, pinned, onQuote, onPin }: { variant: CardVariant; pinned: boolean; onQuote: () => void; onPin: () => void }) {
+	const t = useBi();
 	return (
 		<span className="frame-menu">
-			<IconButton icon={Quote} label="引用到对话" onClick={onQuote} />
-			{variant === "chat" && <IconButton icon={PinIcon} label={pinned ? "已固定到首页" : "固定到首页"} active={pinned} disabled={pinned} onClick={onPin} />}
+			<IconButton icon={Quote} label={t("引用到对话", "Quote in chat")} onClick={onQuote} />
+			{variant === "chat" && (
+				<IconButton icon={PinIcon} label={pinned ? t("已固定到首页", "Pinned to home") : t("固定到首页", "Pin to home")} active={pinned} disabled={pinned} onClick={onPin} />
+			)}
 		</span>
 	);
 }
@@ -108,6 +111,7 @@ export function CardFrame({
 }) {
 	const host = useContext(CardHost);
 	const canvas = useCanvas();
+	const t = useBi();
 	const [pinned, setPinned] = useState(false);
 	if (!host) throw new Error("CardFrame outside CardView");
 	const color = TONES[tone];
@@ -120,7 +124,7 @@ export function CardFrame({
 	const pin = async () => {
 		await addToBoard(host.card, { pinned: true });
 		setPinned(true);
-		canvas.toast("已固定到首页");
+		canvas.toast(t("已固定到首页", "Pinned to home"));
 	};
 	const menu = <FrameMenu variant={host.variant} pinned={pinned} onQuote={quote} onPin={() => void pin()} />;
 	const body = <FrameIcon.Provider value={icon}>{children}</FrameIcon.Provider>;
@@ -167,15 +171,15 @@ export function CardFrame({
 					title: typeof title === "string" ? title : undefined,
 					items: [
 						{
-							label: "引用到对话",
+							label: t("引用到对话", "Quote in chat"),
 							icon: <Quote />,
 							run: () => {
 								quote();
-								canvas.toast("已引用到输入框");
+								canvas.toast(t("已引用到输入框", "Quoted into composer"));
 							},
 						},
-						{ label: pinned ? "已固定到首页" : "固定到首页", icon: <PinIcon />, disabled: pinned, run: () => void pin() },
-						{ label: "复制内容", icon: <Copy />, run: () => copyText(describeCard(host.card), canvas.toast) },
+						{ label: pinned ? t("已固定到首页", "Pinned to home") : t("固定到首页", "Pin to home"), icon: <PinIcon />, disabled: pinned, run: () => void pin() },
+						{ label: t("复制内容", "Copy content"), icon: <Copy />, run: () => copyText(describeCard(host.card), canvas.toast) },
 					],
 				})
 			}
@@ -199,16 +203,18 @@ export function CardFrame({
 	);
 }
 
-export function Status({ action, label = "AI 处理中…" }: { action: AsyncAction; label?: string }) {
+export function Status({ action, label }: { action: AsyncAction; label?: string }) {
+	const t = useBi();
+	const text = label ?? t("AI 处理中…", "AI thinking…");
 	if (action.busy)
 		return (
 			<div className="status">
-				<LoaderCircle className="i s spin" /> {label}
+				<LoaderCircle className="i s spin" /> {text}
 			</div>
 		);
 	if (action.error)
 		return (
-			<button type="button" className="status error" onClick={action.clearError} title="点击关闭">
+			<button type="button" className="status error" onClick={action.clearError} title={t("点击关闭", "Click to dismiss")}>
 				{action.error}
 			</button>
 		);

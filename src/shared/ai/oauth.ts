@@ -16,10 +16,13 @@ export interface OAuthProviderInfo {
 	kind: "pkce" | "device";
 	/** Button label for starting OAuth login. */
 	loginLabel: string;
+	loginLabelEn: string;
 	/** Short badge shown beside the button. */
 	badge: string;
+	badgeEn: string;
 	/** One-line explanation shown in Settings / Onboarding. */
 	description: string;
+	descriptionEn: string;
 	/** True when the provider only supports OAuth (hide manual API key input). */
 	oauthOnly?: boolean;
 	/** True when the provider accepts an optional enterprise domain (GitHub Enterprise). */
@@ -31,38 +34,53 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderId, OAuthProviderInfo> = {
 		id: "openrouter",
 		kind: "pkce",
 		loginLabel: "用 OpenRouter 一键登录",
+		loginLabelEn: "Sign in with OpenRouter",
 		badge: "OAuth PKCE",
+		badgeEn: "OAuth PKCE",
 		description: "在浏览器中授权后自动生成并保存永久 API Key，无需手动复制。",
+		descriptionEn: "Authorize in your browser to automatically generate and save a permanent API key.",
 	},
 	xai: {
 		id: "xai",
 		kind: "device",
 		loginLabel: "用 SuperGrok / X Premium 登录",
+		loginLabelEn: "Sign in with SuperGrok / X",
 		badge: "设备码 OAuth",
+		badgeEn: "Device OAuth",
 		description: "使用 SuperGrok 或 X Premium 订阅账号一键授权，Token 过期前自动续期。",
+		descriptionEn: "Sign in with your SuperGrok or X Premium subscription. Tokens refresh automatically.",
 	},
 	"github-copilot": {
 		id: "github-copilot",
 		kind: "device",
 		loginLabel: "用 GitHub Copilot 登录",
+		loginLabelEn: "Sign in with GitHub Copilot",
 		badge: "设备码 OAuth",
+		badgeEn: "Device OAuth",
 		description: "使用 GitHub Copilot 订阅账号授权，自动同步账号下可用的 Claude / GPT / Gemini 模型。",
+		descriptionEn: "Use your GitHub Copilot subscription and auto-sync available Claude, GPT, and Gemini models.",
 		supportsEnterprise: true,
 	},
 	"openai-codex": {
 		id: "openai-codex",
 		kind: "device",
 		loginLabel: "用 ChatGPT Plus / Pro 登录",
+		loginLabelEn: "Sign in with ChatGPT Plus / Pro",
 		badge: "设备码 OAuth",
+		badgeEn: "Device OAuth",
 		description: "使用 ChatGPT 订阅账号授权（Codex 设备码流），无需单独购买 API 额度，自动续期。",
+		descriptionEn: "Use your ChatGPT subscription via Codex Device OAuth — no separate API credits needed.",
 		oauthOnly: true,
 	},
 	"kimi-coding": {
 		id: "kimi-coding",
 		kind: "device",
 		loginLabel: "用 Kimi Code 登录",
+		loginLabelEn: "Sign in with Kimi Code",
 		badge: "设备码 OAuth",
+		badgeEn: "Device OAuth",
 		description: "使用 Kimi 会员 / Code 订阅账号授权，打开授权页点确认即可，自动续期。",
+		descriptionEn: "Sign in with your Kimi membership or Kimi Code subscription. Auto-refreshes tokens.",
 	},
 };
 

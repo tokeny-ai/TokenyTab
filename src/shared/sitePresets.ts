@@ -1,5 +1,6 @@
-// Built-in popular website presets for the "添加网站" modal, ordered with domestic everyday categories
-// and domestic websites first, followed by international sites.
+// Built-in popular website presets for the "Add Site" modal, locale-aware:
+// Domestic-first in zh-CN, Global-first curated overseas catalog in en.
+import { getLocale, type Locale } from "./i18n";
 
 export interface PresetSite {
 	title: string;
@@ -30,6 +31,29 @@ export const PRESET_CATEGORIES = [
 ] as const;
 
 export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
+
+export const PRESET_CATEGORY_EN: Record<PresetCategory, string> = {
+	社交通讯: "Social & Chat",
+	影音直播: "Media & Video",
+	搜索查询: "Search",
+	效率办公: "Productivity",
+	邮箱网盘: "Mail & Cloud",
+	购物消费: "Shopping",
+	生活出行: "Travel & Local",
+	新闻资讯: "News & Tech",
+	"AI 工具": "AI Tools",
+	开发编程: "Developer",
+	设计创意: "Design",
+	在线工具: "Utilities",
+	学习学术: "Learning",
+	金融财经: "Finance",
+	求职职场: "Careers",
+	游戏动漫: "Gaming & Anime",
+};
+
+export function presetCategoryLabel(cat: PresetCategory, locale: Locale = getLocale()): string {
+	return locale === "en" ? PRESET_CATEGORY_EN[cat] : cat;
+}
 
 const s = (category: PresetCategory, title: string, url: string, desc: string, color?: string, keywords?: string): PresetSite => ({
 	category,
@@ -402,3 +426,180 @@ export const PRESET_SITES: PresetSite[] = [
 	s("游戏动漫", "Nintendo 任天堂", "https://www.nintendo.com/", "Switch 游戏与资讯", "#e60012", "switch"),
 	s("游戏动漫", "MyAnimeList", "https://myanimelist.net/", "海外动画漫画数据库", "#2e51a2", "mal anime"),
 ];
+
+/** Curated global/overseas website catalog shown in English mode. */
+export const GLOBAL_PRESET_SITES: PresetSite[] = [
+	// ── Social & Chat ──
+	s("社交通讯", "X (Twitter)", "https://x.com/", "Real-time news & social feed", "#14171a", "twitter social"),
+	s("社交通讯", "Reddit", "https://www.reddit.com/", "Communities & discussions", "#ff4500", "forum community"),
+	s("社交通讯", "Discord", "https://discord.com/app", "Voice, video & community chat", "#5865f2", "chat voice"),
+	s("社交通讯", "Telegram Web", "https://web.telegram.org/", "Fast encrypted messaging", "#26a5e4", "tg chat"),
+	s("社交通讯", "WhatsApp Web", "https://web.whatsapp.com/", "Messaging in the browser", "#25d366", "chat"),
+	s("社交通讯", "Instagram", "https://www.instagram.com/", "Photos, reels & stories", "#e1306c", "ig photos"),
+	s("社交通讯", "Bluesky", "https://bsky.app/", "Open social network", "#0085ff", "bsky social"),
+	s("社交通讯", "Threads", "https://www.threads.net/", "Text conversations by Meta", "#111111", "meta"),
+	s("社交通讯", "Substack", "https://substack.com/", "Independent newsletters & essays", "#ff6719", "newsletter"),
+
+	// ── Media & Video ──
+	s("影音直播", "YouTube", "https://www.youtube.com/", "Videos, music & live streams", "#ff0000", "yt video"),
+	s("影音直播", "Netflix", "https://www.netflix.com/", "Movies, series & documentaries", "#e50914", "streaming"),
+	s("影音直播", "Spotify", "https://open.spotify.com/", "Music & podcasts streaming", "#1db954", "music podcast"),
+	s("影音直播", "Twitch", "https://www.twitch.tv/", "Live gaming & creator streams", "#9146ff", "live stream"),
+	s("影音直播", "Apple Music", "https://music.apple.com/", "Lossless music streaming", "#fa243c", "music"),
+	s("影音直播", "SoundCloud", "https://soundcloud.com/", "Indie tracks & mixes", "#ff5500", "audio"),
+	s("影音直播", "IMDb", "https://www.imdb.com/", "Movie & TV ratings database", "#f5c518", "movies tv"),
+	s("影音直播", "Letterboxd", "https://letterboxd.com/", "Film diary & reviews", "#00e054", "movies"),
+
+	// ── Search ──
+	s("搜索查询", "Google", "https://www.google.com/", "Web search engine", "#4285f4", "search"),
+	s("搜索查询", "Bing", "https://www.bing.com/", "Microsoft web & AI search", "#008373", "microsoft"),
+	s("搜索查询", "DuckDuckGo", "https://duckduckgo.com/", "Privacy-first web search", "#de5833", "ddg privacy"),
+	s("搜索查询", "Perplexity", "https://www.perplexity.ai/", "AI answer & research engine", "#20808d", "ai search"),
+	s("搜索查询", "WolframAlpha", "https://www.wolframalpha.com/", "Computational knowledge engine", "#dd1100", "math compute"),
+	s("搜索查询", "Kagi", "https://kagi.com/", "Ad-free fast web search", "#ffb319", "search"),
+
+	// ── Productivity ──
+	s("效率办公", "Notion", "https://www.notion.so/", "All-in-one docs & workspace", "#191919", "wiki notes"),
+	s("效率办公", "Google Docs", "https://docs.google.com/", "Cloud documents & collaboration", "#4285f4", "docs"),
+	s("效率办公", "Google Calendar", "https://calendar.google.com/", "Schedules & meetings", "#4285f4", "calendar"),
+	s("效率办公", "Linear", "https://linear.app/", "Modern issue & project tracking", "#5e6ad2", "pm agile"),
+	s("效率办公", "Slack", "https://app.slack.com/", "Team messaging & channels", "#4a154b", "team chat"),
+	s("效率办公", "Excalidraw", "https://excalidraw.com/", "Virtual hand-drawn whiteboard", "#6965db", "whiteboard"),
+	s("效率办公", "Miro", "https://miro.com/", "Collaborative online whiteboard", "#ffd02f", "board"),
+	s("效率办公", "Trello", "https://trello.com/", "Kanban task boards", "#0079bf", "kanban"),
+	s("效率办公", "Airtable", "https://airtable.com/", "Connected databases & apps", "#18bfff", "table"),
+	s("效率办公", "Todoist", "https://app.todoist.com/", "Personal & team task manager", "#e44332", "todo tasks"),
+	s("效率办公", "Zoom", "https://zoom.us/", "Video meetings & webinars", "#0b5cff", "meeting"),
+
+	// ── Mail & Cloud ──
+	s("邮箱网盘", "Gmail", "https://mail.google.com/", "Google email & inbox", "#ea4335", "email"),
+	s("邮箱网盘", "Google Drive", "https://drive.google.com/", "Cloud storage & files", "#0f9d58", "cloud"),
+	s("邮箱网盘", "Outlook", "https://outlook.live.com/", "Microsoft mail & calendar", "#0078d4", "email hotmail"),
+	s("邮箱网盘", "Proton Mail", "https://mail.proton.me/", "End-to-end encrypted email", "#6d4aff", "privacy mail"),
+	s("邮箱网盘", "iCloud", "https://www.icloud.com/", "Apple cloud & notes", "#3693f3", "apple"),
+	s("邮箱网盘", "OneDrive", "https://onedrive.live.com/", "Microsoft cloud storage", "#0078d4", "cloud"),
+	s("邮箱网盘", "Dropbox", "https://www.dropbox.com/", "File sync & sharing", "#0061ff", "sync"),
+
+	// ── Shopping ──
+	s("购物消费", "Amazon", "https://www.amazon.com/", "Online shopping & Prime", "#ff9900", "shop"),
+	s("购物消费", "eBay", "https://www.ebay.com/", "Marketplace & auctions", "#e53238", "deals"),
+	s("购物消费", "Apple Store", "https://www.apple.com/", "Mac, iPhone & accessories", "#1d1d1f", "apple"),
+	s("购物消费", "Etsy", "https://www.etsy.com/", "Handmade & vintage goods", "#f16521", "craft"),
+	s("购物消费", "Best Buy", "https://www.bestbuy.com/", "Electronics & tech deals", "#0046be", "tech"),
+	s("购物消费", "IKEA", "https://www.ikea.com/", "Home furniture & decor", "#0058a3", "home"),
+
+	// ── Travel & Local ──
+	s("生活出行", "Google Maps", "https://maps.google.com/", "Navigation, places & transit", "#34a853", "map"),
+	s("生活出行", "Google Flights", "https://www.google.com/travel/flights", "Flight search & price tracking", "#4285f4", "travel flight"),
+	s("生活出行", "Airbnb", "https://www.airbnb.com/", "Vacation homes & stays", "#ff5a5f", "hotel stay"),
+	s("生活出行", "Booking.com", "https://www.booking.com/", "Hotels & travel bookings", "#003580", "hotel"),
+	s("生活出行", "Yelp", "https://www.yelp.com/", "Local restaurants & reviews", "#d32323", "food dining"),
+	s("生活出行", "TripAdvisor", "https://www.tripadvisor.com/", "Travel guides & reviews", "#00af87", "travel"),
+	s("生活出行", "Skyscanner", "https://www.skyscanner.com/", "Compare flights & hotels", "#0770e3", "flight"),
+
+	// ── News & Tech ──
+	s("新闻资讯", "Hacker News", "https://news.ycombinator.com/", "Tech & startup front page", "#ff6600", "hn yc"),
+	s("新闻资讯", "Product Hunt", "https://www.producthunt.com/", "Daily new tech products", "#da552f", "ph launch"),
+	s("新闻资讯", "The Verge", "https://www.theverge.com/", "Tech news & hardware reviews", "#e5127d", "tech"),
+	s("新闻资讯", "TechCrunch", "https://techcrunch.com/", "Startups & venture capital", "#0a9e01", "tc"),
+	s("新闻资讯", "Ars Technica", "https://arstechnica.com/", "Deep tech & science journalism", "#ff4e00", "science"),
+	s("新闻资讯", "Lobsters", "https://lobste.rs/", "Computing-focused link aggregator", "#ac130d", "dev news"),
+	s("新闻资讯", "Reuters", "https://www.reuters.com/", "Global breaking news", "#ff8000", "world news"),
+	s("新闻资讯", "BBC News", "https://www.bbc.com/news", "International news coverage", "#bb1919", "news"),
+
+	// ── AI Tools ──
+	s("AI 工具", "ChatGPT", "https://chatgpt.com/", "OpenAI conversational AI", "#10a37f", "openai gpt"),
+	s("AI 工具", "Claude", "https://claude.ai/", "Anthropic AI assistant", "#d97757", "anthropic"),
+	s("AI 工具", "Gemini", "https://gemini.google.com/", "Google multimodal AI", "#4285f4", "google"),
+	s("AI 工具", "Perplexity", "https://www.perplexity.ai/", "AI-powered answer engine", "#20808d", "search"),
+	s("AI 工具", "DeepSeek", "https://chat.deepseek.com/", "Open-weight reasoning AI", "#4d6bfe", "ds"),
+	s("AI 工具", "Hugging Face", "https://huggingface.co/", "Open models, datasets & Spaces", "#ff9d00", "hf llm"),
+	s("AI 工具", "OpenRouter", "https://openrouter.ai/", "Unified API for top LLMs", "#6467f2", "api models"),
+	s("AI 工具", "v0", "https://v0.dev/", "Generative UI by Vercel", "#18181b", "ui code"),
+	s("AI 工具", "NotebookLM", "https://notebooklm.google.com/", "AI research notebook & audio", "#4285f4", "notes"),
+	s("AI 工具", "Midjourney", "https://www.midjourney.com/", "AI image generation studio", "#1d1d1f", "art image"),
+	s("AI 工具", "Suno", "https://suno.com/", "AI music creation", "#111111", "music"),
+	s("AI 工具", "Tokeny", "https://tokeny-ai.com/", "AI skills & MCP marketplace", "#6a5cf6", "mcp skill"),
+
+	// ── Developer ──
+	s("开发编程", "GitHub", "https://github.com/", "Code hosting & collaboration", "#24292f", "gh git"),
+	s("开发编程", "Stack Overflow", "https://stackoverflow.com/", "Developer Q&A community", "#f48024", "qa code"),
+	s("开发编程", "MDN Web Docs", "https://developer.mozilla.org/", "Web standards documentation", "#1b1b1b", "html css js"),
+	s("开发编程", "Vercel", "https://vercel.com/", "Frontend cloud & deployments", "#18181b", "deploy"),
+	s("开发编程", "Cloudflare", "https://dash.cloudflare.com/", "CDN, DNS & Workers", "#f38020", "cf dns"),
+	s("开发编程", "Supabase", "https://supabase.com/", "Open-source Postgres backend", "#3ecf8e", "db sql"),
+	s("开发编程", "GitLab", "https://gitlab.com/", "DevSecOps & repositories", "#fc6d26", "git ci"),
+	s("开发编程", "npm", "https://www.npmjs.com/", "JavaScript package registry", "#cb3837", "node"),
+	s("开发编程", "PyPI", "https://pypi.org/", "Python package index", "#3775a9", "python"),
+	s("开发编程", "crates.io", "https://crates.io/", "Rust crate registry", "#dea584", "rust"),
+	s("开发编程", "Docker Hub", "https://hub.docker.com/", "Container image registry", "#2496ed", "docker"),
+	s("开发编程", "LeetCode", "https://leetcode.com/", "Coding interview practice", "#ffa116", "algo"),
+	s("开发编程", "DevDocs", "https://devdocs.io/", "Fast unified API docs", "#2f7bf0", "docs"),
+	s("开发编程", "CodePen", "https://codepen.io/", "Front-end code sandbox", "#1e1f26", "frontend"),
+	s("开发编程", "Can I Use", "https://caniuse.com/", "Browser feature support tables", "#db5600", "css"),
+
+	// ── Design ──
+	s("设计创意", "Figma", "https://www.figma.com/", "Collaborative UI/UX design", "#a259ff", "ui ux"),
+	s("设计创意", "Photopea", "https://www.photopea.com/", "Online Photoshop editor", "#18a0fb", "ps psd"),
+	s("设计创意", "Canva", "https://www.canva.com/", "Visual design & templates", "#00c4cc", "design"),
+	s("设计创意", "Dribbble", "https://dribbble.com/", "UI & brand design showcase", "#ea4c89", "ui"),
+	s("设计创意", "Behance", "https://www.behance.net/", "Creative portfolios by Adobe", "#1769ff", "portfolio"),
+	s("设计创意", "Pinterest", "https://www.pinterest.com/", "Visual moodboards & ideas", "#e60023", "inspiration"),
+	s("设计创意", "Unsplash", "https://unsplash.com/", "Free high-res photography", "#111111", "photos"),
+	s("设计创意", "Pexels", "https://www.pexels.com/", "Free stock photos & videos", "#05a081", "stock"),
+	s("设计创意", "Lucide Icons", "https://lucide.dev/icons/", "Clean open-source SVG icons", "#f56565", "icons"),
+	s("设计创意", "Google Fonts", "https://fonts.google.com/", "Open-source web typography", "#4285f4", "fonts"),
+	s("设计创意", "Remove.bg", "https://www.remove.bg/", "Instant background remover", "#00a6fb", "cutout"),
+
+	// ── Utilities ──
+	s("在线工具", "iLovePDF", "https://www.ilovepdf.com/", "Merge, split & convert PDFs", "#e5322d", "pdf"),
+	s("在线工具", "iLoveIMG", "https://www.iloveimg.com/", "Batch resize & edit images", "#4285f4", "image"),
+	s("在线工具", "TinyPNG", "https://tinypng.com/", "Smart PNG/WebP compression", "#6cb33f", "compress"),
+	s("在线工具", "Squoosh", "https://squoosh.app/", "Browser-native image compressor", "#e91e63", "webp"),
+	s("在线工具", "Convertio", "https://convertio.co/", "Online file format converter", "#e63946", "convert"),
+	s("在线工具", "Regex101", "https://regex101.com/", "Interactive regex debugger", "#2f7bf0", "regex"),
+	s("在线工具", "Carbon", "https://carbon.now.sh/", "Beautiful code screenshots", "#18181b", "code"),
+	s("在线工具", "Speedtest", "https://www.speedtest.net/", "Internet speed test", "#141526", "network"),
+	s("在线工具", "PairDrop", "https://pairdrop.net/", "Local cross-device file drop", "#4285f4", "airdrop"),
+	s("在线工具", "CyberChef", "https://gchq.github.io/CyberChef/", "Encode, decode & hash Swiss knife", "#2e7d32", "base64"),
+
+	// ── Learning ──
+	s("学习学术", "Wikipedia", "https://en.wikipedia.org/", "Free online encyclopedia", "#3366cc", "wiki"),
+	s("学习学术", "arXiv", "https://arxiv.org/", "Open-access scientific preprints", "#b31b1b", "papers"),
+	s("学习学术", "Google Scholar", "https://scholar.google.com/", "Academic literature search", "#4285f4", "research"),
+	s("学习学术", "DeepL", "https://www.deepl.com/translator", "Accurate neural translation", "#0f2b46", "translate"),
+	s("学习学术", "Google Translate", "https://translate.google.com/", "Instant 100+ language translation", "#4285f4", "translate"),
+	s("学习学术", "Coursera", "https://www.coursera.org/", "University courses & degrees", "#0056d2", "courses"),
+	s("学习学术", "Khan Academy", "https://www.khanacademy.org/", "Free math & science lessons", "#14bf96", "learn"),
+	s("学习学术", "Duolingo", "https://www.duolingo.com/", "Daily language learning", "#58cc02", "language"),
+	s("学习学术", "Goodreads", "https://www.goodreads.com/", "Book tracking & reviews", "#553b08", "books"),
+
+	// ── Finance ──
+	s("金融财经", "TradingView", "https://www.tradingview.com/", "Global charts & market ideas", "#131722", "stocks chart"),
+	s("金融财经", "Yahoo Finance", "https://finance.yahoo.com/", "Stock quotes & financial news", "#6001d2", "stocks"),
+	s("金融财经", "Bloomberg", "https://www.bloomberg.com/", "Business & market news", "#111111", "markets"),
+	s("金融财经", "CoinMarketCap", "https://coinmarketcap.com/", "Crypto prices & market caps", "#3861fb", "crypto btc"),
+	s("金融财经", "CoinGecko", "https://www.coingecko.com/", "Crypto market tracker", "#8dc63f", "crypto"),
+	s("金融财经", "Stripe", "https://dashboard.stripe.com/", "Payments dashboard & billing", "#635bff", "payments"),
+	s("金融财经", "Wise", "https://wise.com/", "International transfers & FX", "#9fe870", "fx money"),
+
+	// ── Careers ──
+	s("求职职场", "LinkedIn", "https://www.linkedin.com/", "Professional network & jobs", "#0a66c2", "jobs network"),
+	s("求职职场", "Indeed", "https://www.indeed.com/", "Global job search engine", "#2164f3", "jobs"),
+	s("求职职场", "Glassdoor", "https://www.glassdoor.com/", "Company reviews & salaries", "#0caa41", "salary"),
+	s("求职职场", "Wellfound", "https://wellfound.com/", "Startup jobs & founders", "#111111", "startup jobs"),
+	s("求职职场", "Levels.fyi", "https://www.levels.fyi/", "Tech compensation benchmarks", "#2563eb", "salary tech"),
+
+	// ── Gaming & Anime ──
+	s("游戏动漫", "Steam", "https://store.steampowered.com/", "PC gaming store & library", "#1b2838", "games"),
+	s("游戏动漫", "Epic Games", "https://store.epicgames.com/en-US/", "Weekly free games & store", "#2a2a2a", "free games"),
+	s("游戏动漫", "IGN", "https://www.ign.com/", "Game & entertainment reviews", "#bf1313", "gaming"),
+	s("游戏动漫", "itch.io", "https://itch.io/", "Indie games marketplace", "#fa5c5c", "indie"),
+	s("游戏动漫", "Nexus Mods", "https://www.nexusmods.com/", "PC game mods community", "#da8e35", "mods"),
+	s("游戏动漫", "Nintendo", "https://www.nintendo.com/", "Switch games & news", "#e60012", "switch"),
+	s("游戏动漫", "MyAnimeList", "https://myanimelist.net/", "Anime & manga database", "#2e51a2", "anime"),
+];
+
+export function presetSitesForLocale(locale: Locale = getLocale()): PresetSite[] {
+	return locale === "en" ? GLOBAL_PRESET_SITES : PRESET_SITES;
+}

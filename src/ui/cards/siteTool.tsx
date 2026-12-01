@@ -4,8 +4,10 @@
 import { Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { CardSpec } from "../../shared/cards";
+import { toolDisplay } from "../../shared/sitetools/i18n";
 import { toolSteps } from "../../shared/sitetools/learn";
 import { deleteCustomTool, setToolEnabled } from "../../shared/sitetools/store";
+import { useBi, useLocale } from "../hooks";
 import { ToolIcon } from "../overlays/ToolIcon";
 import { useShell } from "../shell/context";
 import { CardFrame, Empty, IconButton } from "./CardFrame";
@@ -14,53 +16,63 @@ import { useCanvas } from "./context";
 export function SiteToolCard({ card }: { card: Extract<CardSpec, { kind: "site-tool" }> }) {
 	const { siteTools, enabledToolIds, editTool, ask, surface } = useShell();
 	const canvas = useCanvas();
+	const locale = useLocale();
+	const t = useBi();
 	const [confirmDelete, setConfirmDelete] = useState(false);
-	const tool = siteTools.find((t) => t.id === card.id);
+	const tool = siteTools.find((x) => x.id === card.id);
 	if (!tool)
 		return (
-			<CardFrame icon="zap" tone="violet" title="网站工具" subtitle="已删除">
-				<Empty>这个网站工具已经删除</Empty>
+			<CardFrame icon="zap" tone="violet" title={t("网站工具", "Site Tool")} subtitle={t("已删除", "Deleted")}>
+				<Empty>{t("这个网站工具已经删除", "This site tool has been deleted")}</Empty>
 			</CardFrame>
 		);
+	const disp = toolDisplay(tool, locale);
 	const on = enabledToolIds.has(tool.id);
 	const steps = toolSteps(tool);
-	const toggle = () => void setToolEnabled(tool.id, !on).then(() => canvas.toast(on ? `已停用「${tool.site} · ${tool.action}」` : `已启用「${tool.site} · ${tool.action}」`));
+	const toggle = () =>
+		void setToolEnabled(tool.id, !on).then(() =>
+			canvas.toast(on ? t(`已停用「${disp.site} · ${disp.action}」`, `Disabled "${disp.site} · ${disp.action}"`) : t(`已启用「${disp.site} · ${disp.action}」`, `Enabled "${disp.site} · ${disp.action}"`)),
+		);
 	const remove = () => {
 		if (!confirmDelete) return setConfirmDelete(true);
-		void deleteCustomTool(tool.id).then(() => canvas.toast(`已删除「${tool.site} · ${tool.action}」`));
+		void deleteCustomTool(tool.id).then(() => canvas.toast(t(`已删除「${disp.site} · ${disp.action}」`, `Deleted "${disp.site} · ${disp.action}"`)));
 	};
 	return (
 		<CardFrame
 			icon="zap"
 			tone="violet"
 			badge={<ToolIcon tool={tool} />}
-			title={`${tool.site} · ${tool.action}`}
-			subtitle={`${tool.learned ? "AI 总结的网站工具" : "自建网站工具"} · ${on ? "已启用" : "已停用"}`}
+			title={`${disp.site} · ${disp.action}`}
+			subtitle={`${tool.learned ? t("AI 总结的网站工具", "AI-learned site tool") : t("自建网站工具", "Custom site tool")} · ${on ? t("已启用", "Enabled") : t("已停用", "Disabled")}`}
 			className="stool"
 			actions={
 				<>
-					{surface === "newtab" && <IconButton icon={Pencil} label="修改" onClick={() => editTool(tool)} />}
-					<IconButton icon={Trash2} label={confirmDelete ? "再点一次删除" : "删除"} active={confirmDelete} onClick={remove} />
+					{surface === "newtab" && <IconButton icon={Pencil} label={t("修改", "Edit")} onClick={() => editTool(tool)} />}
+					<IconButton icon={Trash2} label={confirmDelete ? t("再点一次删除", "Click again to delete") : t("删除", "Delete")} active={confirmDelete} onClick={remove} />
 				</>
 			}
 			footer={
 				<>
-					<button type="button" className="btn sm" disabled={!on} title={on ? `发送「${tool.example}」试一下` : "先启用"} onClick={() => ask(tool.example)}>
+					<button type="button" className="btn sm" disabled={!on} title={on ? t(`发送「${disp.example}」试一下`, `Try "${disp.example}"`) : t("先启用", "Enable first")} onClick={() => ask(disp.example)}>
 						<Play className="i s" />
-						试一下
+						{t("试一下", "Try it")}
 					</button>
 					<span className="grow" />
-					<span className="meta">{on ? "已启用，AI 会自动调用" : "已停用"}</span>
-					<button type="button" className={`switch${on ? " on" : ""}`} role="switch" aria-checked={on} aria-label="启用" onClick={toggle} />
+					<span className="meta">{on ? t("已启用，AI 会自动调用", "Enabled · AI uses automatically") : t("已停用", "Disabled")}</span>
+					<button type="button" className={`switch${on ? " on" : ""}`} role="switch" aria-checked={on} aria-label={t("启用", "Enable")} onClick={toggle} />
 				</>
 			}
 		>
-			<p className="stool-desc">{tool.description}</p>
+			<p className="stool-desc">{disp.description}</p>
 			<div className="stool-how">
 				<span className={`tag ${tool.kind === "act" ? "act" : tool.mode === "app" ? "app" : "read"}`}>
-					{tool.mode === "app" ? `打开网页 · ${steps.length} 步操作` : tool.mode === "api" ? "公开接口 · 返回数据" : "直达网址 · 读取结果"}
+					{tool.mode === "app"
+						? t(`打开网页 · ${steps.length} 步操作`, `Open app · ${steps.length} steps`)
+						: tool.mode === "api"
+							? t("公开接口 · 返回数据", "JSON API · structured data")
+							: t("直达网址 · 读取结果", "Direct URL · extract results")}
 				</span>
-				{tool.confirm && <span className="tag">运行前确认</span>}
+				{tool.confirm && <span className="tag">{t("运行前确认", "Confirm before running")}</span>}
 				{tool.params.map((p) => (
 					<span key={p.name} className="tag" title={p.description}>
 						{`{${p.name}}`} {p.description !== p.name ? p.description : ""}

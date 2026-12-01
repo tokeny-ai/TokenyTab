@@ -4,7 +4,7 @@ import { useLiveSceneId } from "../components/WeatherScene";
 import { kvGet, kvSet } from "../../shared/db";
 import { loadNav, type NavSite, siteColor, siteLetter } from "../../shared/nav";
 import { toolsForUrl } from "../../shared/sitetools/store";
-import { useStoreQuery } from "../hooks";
+import { useBi, useLocale, useStoreQuery } from "../hooks";
 import { SiteIcon } from "../nav/SiteIcon";
 import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
@@ -75,10 +75,11 @@ function useObjectUrl(blob: Blob | undefined): string | undefined {
 /** The first few navigation sites, to preview the icon style on the user's own sites. */
 function IconPreview() {
 	const { siteTools } = useShell();
+	const t = useBi();
 	const sites = useStoreQuery(["kv"], async () => (await loadNav()).flatMap((g) => g.sites).slice(0, 4), [] as NavSite[]);
 	return (
 		<div className="icon-preview">
-			{sites.length === 0 && <span className="empty-preview">在首页添加网站后，这里会预览图标样式</span>}
+			{sites.length === 0 && <span className="empty-preview">{t("在首页添加网站后，这里会预览图标样式", "Add sites on Home to preview icon styles here")}</span>}
 			{sites.map((s) => {
 				const brand = toolsForUrl(siteTools, s.url)[0];
 				return (
@@ -93,14 +94,17 @@ function IconPreview() {
 }
 
 const GLASS_PRESETS = [
-	{ id: "clear", label: "清透", opacity: 15, blur: 24 },
-	{ id: "balanced", label: "标准", opacity: 45, blur: 24 },
-	{ id: "frosted", label: "雾面", opacity: 75, blur: 36 },
+	{ id: "clear", label: "清透", labelEn: "Clear", opacity: 15, blur: 24 },
+	{ id: "balanced", label: "标准", labelEn: "Balanced", opacity: 45, blur: 24 },
+	{ id: "frosted", label: "雾面", labelEn: "Frosted", opacity: 75, blur: 36 },
 ] as const;
 
 /** 外观: every control writes through `saveAppearance`; the shell applies the stored value to the page live. */
 export function AppearanceDrawer() {
 	const { appearance, go, toast } = useShell();
+	const locale = useLocale();
+	const t = useBi();
+	const en = locale === "en";
 	// Local copy so ranges and choices respond instantly; storage round-trips update the shell.
 	const [ap, setAp] = useState(appearance);
 	useEffect(() => setAp(appearance), [appearance]);
@@ -114,7 +118,7 @@ export function AppearanceDrawer() {
 	const set = (patch: Patch) => {
 		setAp((a) => ({ ...a, ...patch }));
 		// Serialize writes: saveAppearance reads then writes, so overlapping calls could drop a patch.
-		queue.current = queue.current.then(() => saveAppearance(patch)).catch((err: Error) => toast(`保存外观失败：${err.message}`));
+		queue.current = queue.current.then(() => saveAppearance(patch)).catch((err: Error) => toast(t(`保存外观失败：${err.message}`, `Failed to save appearance: ${err.message}`)));
 	};
 
 	/** An explicit theme that fights the wallpaper's tone goes back to 自动, so the theme follows the wallpaper. */
@@ -141,7 +145,7 @@ export function AppearanceDrawer() {
 
 	const upload = async (file: File | undefined) => {
 		if (!file) return;
-		if (!file.type.startsWith("image/")) return toast("请选择图片文件");
+		if (!file.type.startsWith("image/")) return toast(t("请选择图片文件", "Please choose an image file"));
 		const [luma] = await Promise.all([measureLuma(file).catch(() => 1), cacheCustomWallpaperPreview(file)]);
 		await kvSet(CUSTOM_WALLPAPER_KEY, file);
 		set({
@@ -165,36 +169,40 @@ export function AppearanceDrawer() {
 				<span className="drawer-ico">
 					<Icon name="sliders" />
 				</span>
-				<h2 className="grow">外观</h2>
+				<h2 className="grow">{t("外观", "Appearance")}</h2>
 				<button type="button" className="btn ghost sm" onClick={reset}>
-					恢复默认
+					{t("恢复默认", "Reset")}
 				</button>
 				<button type="button" className="btn primary sm" onClick={() => go("home")}>
-					完成
+					{t("完成", "Done")}
 				</button>
 			</div>
 			<div className="drawer-body">
-				<Section icon="sun" title="主题">
-					<Row label="模式">
+				<Section icon="sun" title={t("主题", "Theme")}>
+					<Row label={t("模式", "Mode")}>
 						<Choice
 							value={ap.theme}
 							options={[
-								["auto", "自动"],
-								["light", "浅色"],
-								["dark", "深色"],
+								["auto", t("自动", "Auto")],
+								["light", t("浅色", "Light")],
+								["dark", t("深色", "Dark")],
 							]}
 							onChange={(theme) => set({ theme })}
 						/>
 					</Row>
-					{ap.theme === "auto" && <div className="ap-hint">跟随壁纸明暗：深色壁纸自动用深色主题；柔光、纯色背景跟随系统。</div>}
-					<Row label="强调色">
+					{ap.theme === "auto" && (
+						<div className="ap-hint">
+							{t("跟随壁纸明暗：深色壁纸自动用深色主题；柔光、纯色背景跟随系统。", "Follows wallpaper brightness; soft/solid backgrounds follow your OS theme.")}
+						</div>
+					)}
+					<Row label={t("强调色", "Accent")}>
 						<div className="accents">
 							{ACCENTS.map((a) => (
 								<button
 									key={a.value}
 									type="button"
-									title={a.name}
-									aria-label={a.name}
+									title={en ? a.nameEn : a.name}
+									aria-label={en ? a.nameEn : a.name}
 									className={ap.accent === a.value ? "on" : ""}
 									style={{ "--c": a.value } as CSSProperties}
 									onClick={() => set({ accent: a.value })}
@@ -202,51 +210,51 @@ export function AppearanceDrawer() {
 							))}
 						</div>
 					</Row>
-					<Row label="字号">
+					<Row label={t("字号", "Font size")}>
 						<Choice
 							value={ap.fontSize}
 							options={[
-								[13, "小"],
-								[14, "标准"],
-								[15, "大"],
+								[13, t("小", "S")],
+								[14, t("标准", "M")],
+								[15, t("大", "L")],
 							]}
 							onChange={(fontSize) => set({ fontSize })}
 						/>
 					</Row>
 				</Section>
 
-				<Section icon="layout" title="布局">
-					<Row label="内容宽度">
+				<Section icon="layout" title={t("布局", "Layout")}>
+					<Row label={t("内容宽度", "Content width")}>
 						<Choice
 							value={ap.width}
 							options={[
-								[1040, "窄"],
-								[1280, "标准"],
-								[1520, "宽"],
-								[0, "全宽"],
+								[1040, t("窄", "Narrow")],
+								[1280, t("标准", "Normal")],
+								[1520, t("宽", "Wide")],
+								[0, t("全宽", "Full")],
 							]}
 							onChange={(width) => set({ width })}
 						/>
 					</Row>
-					<Row label="自定义">
-						<Range value={ap.width || 1920} min={960} max={1920} step={20} output={ap.width ? `${ap.width}px` : "全宽"} onChange={(width) => set({ width })} />
+					<Row label={t("自定义", "Custom")}>
+						<Range value={ap.width || 1920} min={960} max={1920} step={20} output={ap.width ? `${ap.width}px` : t("全宽", "Full")} onChange={(width) => set({ width })} />
 					</Row>
-					<Row label="自动缩放">
-						<Switch label="自动缩放" on={ap.autoScale} onChange={(autoScale) => set({ autoScale })} />
+					<Row label={t("自动缩放", "Auto-scale")}>
+						<Switch label={t("自动缩放", "Auto-scale")} on={ap.autoScale} onChange={(autoScale) => set({ autoScale })} />
 					</Row>
-					<div className="ap-hint">窗口较小（如笔记本）时整体等比缩小，避免拥挤；大屏保持原始大小。</div>
-					<Row label="输入框宽度">
+					<div className="ap-hint">{t("窗口较小（如笔记本）时整体等比缩小，避免拥挤；大屏保持原始大小。", "Scales down cleanly on smaller laptop screens while keeping 100% on large displays.")}</div>
+					<Row label={t("输入框宽度", "Composer width")}>
 						<Choice
 							value={ap.composerWidth}
 							options={[
-								[720, "紧凑"],
-								[880, "标准"],
-								[1040, "宽"],
+								[720, t("紧凑", "Compact")],
+								[880, t("标准", "Normal")],
+								[1040, t("宽", "Wide")],
 							]}
 							onChange={(composerWidth) => set({ composerWidth })}
 						/>
 					</Row>
-					<Row label="小组件列数">
+					<Row label={t("小组件列数", "Card columns")}>
 						<Choice
 							value={ap.widgetCols}
 							options={[
@@ -258,21 +266,21 @@ export function AppearanceDrawer() {
 							onChange={(widgetCols) => set({ widgetCols })}
 						/>
 					</Row>
-					<Row label="导航行数">
+					<Row label={t("导航行数", "Nav rows")}>
 						<Choice
 							value={ap.navRows}
 							options={[
-								["auto", "自动"],
-								[1, "1 行"],
-								[2, "2 行"],
-								[3, "3 行"],
+								["auto", t("自动", "Auto")],
+								[1, t("1 行", "1")],
+								[2, t("2 行", "2")],
+								[3, t("3 行", "3")],
 							]}
 							onChange={(navRows) => set({ navRows })}
 						/>
 					</Row>
 				</Section>
 
-				<Section icon="image" title="壁纸">
+				<Section icon="image" title={t("壁纸", "Wallpaper")}>
 					<div className="wps">
 						{WALLPAPERS.map((w) => {
 							const look = wallpaperLook(w, ap.weatherScene);
@@ -281,12 +289,12 @@ export function AppearanceDrawer() {
 									key={w.id}
 									type="button"
 									className={`wp${look.dark ? "" : " light"}${!ap.dailyWallpaper && ap.wallpaper === w.id ? " on" : ""}`}
-									title={w.live ? "跟随你所在城市的实时天气：晴、云、雨、雪、夜空会动起来" : undefined}
+									title={w.live ? t("跟随你所在城市的实时天气：晴、云、雨、雪、夜空会动起来", "Animated sky synced with your city's live weather") : undefined}
 									// "glow" needs the page colour under the accent haze.
 									style={{ "--p": look.css === "none" ? "var(--bg)" : w.id === "glow" ? `${look.css}, var(--bg)` : look.css } as CSSProperties}
 									onClick={() => pickWallpaper(w)}
 								>
-									<span>{w.name}</span>
+									<span>{en ? (w.nameEn ?? w.name) : w.name}</span>
 								</button>
 							);
 						})}
@@ -297,10 +305,10 @@ export function AppearanceDrawer() {
 								style={{ "--p": `url("${customUrl}")` } as CSSProperties}
 								onClick={() => set({ wallpaper: "custom", dailyWallpaper: false })}
 							>
-								<span>自定义</span>
+								<span>{t("自定义", "Custom")}</span>
 							</button>
 						)}
-						<button type="button" className="wp upload" title={customUrl ? "更换图片" : "上传图片"} onClick={() => fileInput.current?.click()}>
+						<button type="button" className="wp upload" title={customUrl ? t("更换图片", "Change image") : t("上传图片", "Upload image")} onClick={() => fileInput.current?.click()}>
 							<Icon name="plus" />
 						</button>
 					</div>
@@ -316,7 +324,7 @@ export function AppearanceDrawer() {
 					/>
 					{!ap.dailyWallpaper && ap.wallpaper === "weather" && (
 						<div className="ap-wx-scenes">
-							<span className="ap-wx-label">天气场景</span>
+							<span className="ap-wx-label">{t("天气场景", "Weather Scene")}</span>
 							<div className="wx-scene-pills">
 								{WEATHER_SCENE_OPTIONS.map((opt) => (
 									<button
@@ -325,97 +333,97 @@ export function AppearanceDrawer() {
 										className={ap.weatherScene === opt.id ? "on" : ""}
 										onClick={() => pickWeatherScene(opt.id)}
 									>
-										{opt.name}
+										{en ? opt.nameEn : opt.name}
 									</button>
 								))}
 							</div>
 						</div>
 					)}
-					<Row label="模糊">
+					<Row label={t("模糊", "Blur")}>
 						<Range value={ap.wallpaperBlur} min={0} max={30} step={1} output={`${ap.wallpaperBlur}px`} onChange={(wallpaperBlur) => set({ wallpaperBlur })} />
 					</Row>
-					<Row label="遮罩">
+					<Row label={t("遮罩", "Dim")}>
 						<Range value={ap.wallpaperDim} min={0} max={80} step={5} output={`${ap.wallpaperDim}%`} onChange={(wallpaperDim) => set({ wallpaperDim })} />
 					</Row>
-					<Row label="每天自动换一张">
-						<Switch label="每天自动换一张" on={ap.dailyWallpaper} onChange={(dailyWallpaper) => set({ dailyWallpaper })} />
+					<Row label={t("每天自动换一张", "Rotate daily")}>
+						<Switch label={t("每天自动换一张", "Rotate daily")} on={ap.dailyWallpaper} onChange={(dailyWallpaper) => set({ dailyWallpaper })} />
 					</Row>
 				</Section>
 
-				<Section icon="blocks" title="卡片">
-					<Row label="风格">
+				<Section icon="blocks" title={t("卡片", "Cards")}>
+					<Row label={t("风格", "Style")}>
 						<Choice
 							value={ap.cardStyle}
 							options={[
-								["solid", "实色"],
-								["glass", "毛玻璃"],
-								["outline", "线框"],
+								["solid", t("实色", "Solid")],
+								["glass", t("毛玻璃", "Glass")],
+								["outline", t("线框", "Outline")],
 							]}
 							onChange={(cardStyle) => set({ cardStyle })}
 						/>
 					</Row>
 					{ap.cardStyle === "glass" && (
 						<>
-							<Row label="玻璃质感">
+							<Row label={t("玻璃质感", "Glass preset")}>
 								<Choice
 									value={GLASS_PRESETS.find((p) => p.opacity === ap.glassOpacity && p.blur === ap.glassBlur)?.id ?? ""}
-									options={GLASS_PRESETS.map((p) => [p.id, p.label])}
+									options={GLASS_PRESETS.map((p) => [p.id, en ? p.labelEn : p.label])}
 									onChange={(id) => {
 										const p = GLASS_PRESETS.find((x) => x.id === id);
 										if (p) set({ glassOpacity: p.opacity, glassBlur: p.blur });
 									}}
 								/>
 							</Row>
-							<Row label="不透明度">
+							<Row label={t("不透明度", "Opacity")}>
 								<Range value={ap.glassOpacity} min={5} max={90} step={5} output={`${ap.glassOpacity}%`} onChange={(glassOpacity) => set({ glassOpacity })} />
 							</Row>
-							<Row label="模糊度">
+							<Row label={t("模糊度", "Blur")}>
 								<Range value={ap.glassBlur} min={0} max={48} step={2} output={`${ap.glassBlur}px`} onChange={(glassBlur) => set({ glassBlur })} />
 							</Row>
 						</>
 					)}
-					<Row label="圆角">
+					<Row label={t("圆角", "Corner radius")}>
 						<Range value={ap.radius} min={6} max={28} step={1} output={`${ap.radius}px`} onChange={(radius) => set({ radius })} />
 					</Row>
 				</Section>
 
-				<Section icon="globe" title="网站图标">
+				<Section icon="globe" title={t("网站图标", "Site Icons")}>
 					<IconPreview />
-					<Row label="形状">
+					<Row label={t("形状", "Shape")}>
 						<Choice
 							value={ap.iconShape}
 							options={[
-								["squircle", "圆角"],
-								["circle", "圆形"],
-								["square", "方形"],
+								["squircle", t("圆角", "Squircle")],
+								["circle", t("圆形", "Circle")],
+								["square", t("方形", "Square")],
 							]}
 							onChange={(iconShape) => set({ iconShape })}
 						/>
 					</Row>
-					<Row label="填充">
+					<Row label={t("填充", "Fill")}>
 						<Choice
 							value={ap.iconFill}
 							options={[
-								["color", "彩色"],
-								["soft", "浅色"],
-								["mono", "单色"],
-								["glass", "玻璃"],
+								["color", t("彩色", "Color")],
+								["soft", t("浅色", "Soft")],
+								["mono", t("单色", "Mono")],
+								["glass", t("玻璃", "Glass")],
 							]}
 							onChange={(iconFill) => set({ iconFill })}
 						/>
 					</Row>
-					<Row label="大小">
+					<Row label={t("大小", "Size")}>
 						<Choice
 							value={ap.iconSize}
 							options={[
-								[38, "小"],
-								[46, "中"],
-								[56, "大"],
+								[38, t("小", "S")],
+								[46, t("中", "M")],
+								[56, t("大", "L")],
 							]}
 							onChange={(iconSize) => set({ iconSize })}
 						/>
 					</Row>
-					<Row label="每行个数">
+					<Row label={t("每行个数", "Per row")}>
 						<Choice
 							value={ap.navCols}
 							options={[
@@ -427,39 +435,39 @@ export function AppearanceDrawer() {
 							onChange={(navCols) => set({ navCols })}
 						/>
 					</Row>
-					<Row label="显示名称">
-						<Switch label="显示名称" on={ap.showLabels} onChange={(showLabels) => set({ showLabels })} />
+					<Row label={t("显示名称", "Show labels")}>
+						<Switch label={t("显示名称", "Show labels")} on={ap.showLabels} onChange={(showLabels) => set({ showLabels })} />
 					</Row>
 				</Section>
 
-				<Section icon="trend" title="图表">
-					<Row label="样式">
+				<Section icon="trend" title={t("图表", "Charts")}>
+					<Row label={t("样式", "Style")}>
 						<Choice
 							value={ap.chart}
 							options={[
-								["line", "折线"],
-								["area", "面积"],
-								["bar", "柱状"],
-								["none", "不显示"],
+								["line", t("折线", "Line")],
+								["area", t("面积", "Area")],
+								["bar", t("柱状", "Bar")],
+								["none", t("不显示", "Off")],
 							]}
 							onChange={(chart) => set({ chart })}
 						/>
 					</Row>
-					<Row label="涨跌颜色">
+					<Row label={t("涨跌颜色", "Trend colors")}>
 						<Choice
 							value={ap.upDown}
 							options={[
-								["cn", "红涨绿跌"],
-								["intl", "绿涨红跌"],
+								["cn", t("红涨绿跌", "Red up")],
+								["intl", t("绿涨红跌", "Green up")],
 							]}
 							onChange={(upDown) => set({ upDown })}
 						/>
 					</Row>
 				</Section>
 
-				<Section icon="sparkles" title="动效">
-					<Row label="减少动画">
-						<Switch label="减少动画" on={ap.reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
+				<Section icon="sparkles" title={t("动效", "Motion")}>
+					<Row label={t("减少动画", "Reduce motion")}>
+						<Switch label={t("减少动画", "Reduce motion")} on={ap.reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
 					</Row>
 				</Section>
 			</div>

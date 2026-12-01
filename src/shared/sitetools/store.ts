@@ -1,5 +1,7 @@
 import { getAll, kvGet, kvSet, put, remove } from "../db";
+import { bi, getLocale, type Locale } from "../i18n";
 import { BUILTIN_TOOLS } from "./catalog";
+import { isToolDefaultOn } from "./i18n";
 import type { SiteTool } from "./types";
 
 const ENABLED_KEY = "site-tools-enabled";
@@ -11,13 +13,21 @@ export async function listSiteTools(): Promise<SiteTool[]> {
 	return [...BUILTIN_TOOLS, ...custom];
 }
 
-export async function loadEnabledTools(): Promise<Set<string>> {
+export async function loadEnabledTools(locale: Locale = getLocale()): Promise<Set<string>> {
 	const [stored, seen] = await Promise.all([kvGet<string[]>(ENABLED_KEY), kvGet<string[]>(SEEN_KEY)]);
-	const defaults = BUILTIN_TOOLS.filter((t) => t.defaultOn).map((t) => t.id);
+	const defaults = BUILTIN_TOOLS.filter((t) => isToolDefaultOn(t, locale)).map((t) => t.id);
 	if (!stored) return new Set(defaults);
 	// Choices saved before SEEN_KEY existed: treat every catalog tool as seen, keeping them as the user left them.
 	const known = new Set(seen ?? BUILTIN_TOOLS.map((t) => t.id));
 	return new Set([...stored, ...defaults.filter((id) => !known.has(id))]);
+}
+
+/** Reset enabled built-in tools to the recommended set for the given locale (preserves custom tools). */
+export async function resetToolsToLocale(locale: Locale): Promise<void> {
+	const custom = await getAll("siteTools");
+	const defaults = BUILTIN_TOOLS.filter((t) => isToolDefaultOn(t, locale)).map((t) => t.id);
+	await kvSet(ENABLED_KEY, [...defaults, ...custom.map((t) => t.id)]);
+	await kvSet(SEEN_KEY, BUILTIN_TOOLS.map((t) => t.id));
 }
 
 export async function setToolEnabled(id: string, enabled: boolean): Promise<void> {
@@ -96,18 +106,18 @@ export function draftFromPage(url: string, title: string): SiteTool {
 	if (key) {
 		u.searchParams.set(key, "__TT_QUERY__");
 		template = u.toString().replace("__TT_QUERY__", "{query}");
-		params.push({ name: "query", description: "搜索关键词", required: true });
+		params.push({ name: "query", description: bi("搜索关键词", "Search query"), required: true });
 	}
 	return {
 		id: `custom-${host.replace(/[^a-z0-9]/gi, "-")}-${Date.now().toString(36)}`,
 		site: site.slice(0, 20),
-		action: key ? "搜索" : "读取页面",
+		action: key ? bi("搜索", "Search") : bi("读取页面", "Read page"),
 		category: "我创建的",
 		icon: site.slice(0, 1).toUpperCase(),
 		color: "#6a5cf6",
 		domain: host,
-		description: key ? `在 ${site} 搜索，返回结果标题、链接和摘要。` : `读取 ${site} 这个页面的内容。`,
-		example: key ? `在 ${site} 搜索…` : `看看 ${site} 现在有什么`,
+		description: key ? bi(`在 ${site} 搜索，返回结果标题、链接和摘要。`, `Search ${site} and return titles, links, and snippets.`) : bi(`读取 ${site} 这个页面的内容。`, `Read content from this ${site} page.`),
+		example: key ? bi(`在 ${site} 搜索…`, `Search ${site} for…`) : bi(`看看 ${site} 现在有什么`, `Check what's on ${site}`),
 		mode: "tab",
 		kind: "read",
 		url: template,

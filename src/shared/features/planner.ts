@@ -1,5 +1,6 @@
 // State of the small personal cards (便签, 网站, 倒数日, 世界时钟, 习惯打卡, 摸鱼日历). Each card keeps one kv record
 // under `KV`; the defaults below show until the user edits the card for the first time.
+import { bi, getLocale, type Locale } from "../i18n";
 import { today } from "../settings";
 import { addDays, daysBetween, isWorkday, nextHoliday } from "./calendar";
 
@@ -52,6 +53,17 @@ export const DEFAULT_COUNTDOWNS: CountdownItem[] = [
 	{ id: "cd-xmas", name: "圣诞节", date: "2026-12-25", yearly: true },
 ];
 
+export function defaultCountdownsFor(locale: Locale = getLocale()): CountdownItem[] {
+	if (locale === "en") {
+		return [
+			{ id: "cd-newyear", name: "New Year's Day", date: "2027-01-01", yearly: true },
+			{ id: "cd-xmas", name: "Christmas", date: "2026-12-25", yearly: true },
+			{ id: "cd-summer", name: "Summer Solstice", date: "2027-06-21", yearly: true },
+		];
+	}
+	return DEFAULT_COUNTDOWNS;
+}
+
 /** The date counted to and the days left (negative = days since). Yearly items roll over to the next occurrence. */
 export function countdownTarget(item: CountdownItem, day: string): { date: string; days: number } {
 	if (!item.yearly) return { date: item.date, days: daysBetween(day, item.date) };
@@ -63,32 +75,42 @@ export function countdownTarget(item: CountdownItem, day: string): { date: strin
 
 // ── 世界时钟 ──
 
-export const ZONES: { tz: string; city: string }[] = [
-	{ tz: "Asia/Shanghai", city: "北京" },
-	{ tz: "Asia/Hong_Kong", city: "香港" },
-	{ tz: "Asia/Taipei", city: "台北" },
-	{ tz: "Asia/Tokyo", city: "东京" },
-	{ tz: "Asia/Seoul", city: "首尔" },
-	{ tz: "Asia/Singapore", city: "新加坡" },
-	{ tz: "Asia/Bangkok", city: "曼谷" },
-	{ tz: "Asia/Kolkata", city: "新德里" },
-	{ tz: "Asia/Dubai", city: "迪拜" },
-	{ tz: "Europe/Moscow", city: "莫斯科" },
-	{ tz: "Europe/Berlin", city: "柏林" },
-	{ tz: "Europe/Paris", city: "巴黎" },
-	{ tz: "Europe/London", city: "伦敦" },
-	{ tz: "America/Sao_Paulo", city: "圣保罗" },
-	{ tz: "America/New_York", city: "纽约" },
-	{ tz: "America/Chicago", city: "芝加哥" },
-	{ tz: "America/Denver", city: "丹佛" },
-	{ tz: "America/Los_Angeles", city: "洛杉矶" },
-	{ tz: "Pacific/Honolulu", city: "檀香山" },
-	{ tz: "Australia/Sydney", city: "悉尼" },
-	{ tz: "Pacific/Auckland", city: "奥克兰" },
-	{ tz: "UTC", city: "UTC" },
+export const ZONES: { tz: string; city: string; cityEn: string }[] = [
+	{ tz: "Asia/Shanghai", city: "北京", cityEn: "Beijing" },
+	{ tz: "Asia/Hong_Kong", city: "香港", cityEn: "Hong Kong" },
+	{ tz: "Asia/Taipei", city: "台北", cityEn: "Taipei" },
+	{ tz: "Asia/Tokyo", city: "东京", cityEn: "Tokyo" },
+	{ tz: "Asia/Seoul", city: "首尔", cityEn: "Seoul" },
+	{ tz: "Asia/Singapore", city: "新加坡", cityEn: "Singapore" },
+	{ tz: "Asia/Bangkok", city: "曼谷", cityEn: "Bangkok" },
+	{ tz: "Asia/Kolkata", city: "新德里", cityEn: "New Delhi" },
+	{ tz: "Asia/Dubai", city: "迪拜", cityEn: "Dubai" },
+	{ tz: "Europe/Moscow", city: "莫斯科", cityEn: "Moscow" },
+	{ tz: "Europe/Berlin", city: "柏林", cityEn: "Berlin" },
+	{ tz: "Europe/Paris", city: "巴黎", cityEn: "Paris" },
+	{ tz: "Europe/London", city: "伦敦", cityEn: "London" },
+	{ tz: "America/Sao_Paulo", city: "圣保罗", cityEn: "Sao Paulo" },
+	{ tz: "America/New_York", city: "纽约", cityEn: "New York" },
+	{ tz: "America/Chicago", city: "芝加哥", cityEn: "Chicago" },
+	{ tz: "America/Denver", city: "丹佛", cityEn: "Denver" },
+	{ tz: "America/Los_Angeles", city: "洛杉矶", cityEn: "Los Angeles" },
+	{ tz: "Pacific/Honolulu", city: "檀香山", cityEn: "Honolulu" },
+	{ tz: "Australia/Sydney", city: "悉尼", cityEn: "Sydney" },
+	{ tz: "Pacific/Auckland", city: "奥克兰", cityEn: "Auckland" },
+	{ tz: "UTC", city: "UTC", cityEn: "UTC" },
 ];
 
+export function zoneCityLabel(tz: string, locale: Locale = getLocale()): string {
+	const hit = ZONES.find((z) => z.tz === tz);
+	if (hit) return bi(hit.city, hit.cityEn, locale);
+	return tz.split("/").at(-1)?.replaceAll("_", " ") ?? tz;
+}
+
 export const DEFAULT_CLOCKS = ["Asia/Shanghai", "America/New_York", "Europe/London", "Asia/Tokyo"];
+
+export function defaultClocksFor(locale: Locale = getLocale()): string[] {
+	return locale === "en" ? ["America/New_York", "Europe/London", "America/Los_Angeles", "Asia/Tokyo"] : DEFAULT_CLOCKS;
+}
 
 // ── 习惯打卡 ──
 
@@ -112,6 +134,20 @@ export const DEFAULT_HABITS: HabitState = {
 	],
 	done: {},
 };
+
+export function defaultHabitsFor(locale: Locale = getLocale()): HabitState {
+	if (locale === "en") {
+		return {
+			habits: [
+				{ id: "habit-water", name: "Drink 8 glasses of water", emoji: "💧" },
+				{ id: "habit-move", name: "Exercise 30 min", emoji: "🏃" },
+				{ id: "habit-read", name: "Read 20 pages", emoji: "📖" },
+			],
+			done: {},
+		};
+	}
+	return DEFAULT_HABITS;
+}
 
 /** Consecutive checked days ending today, or yesterday while today is still open. */
 export function habitStreak(days: string[], day: string): number {

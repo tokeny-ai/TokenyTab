@@ -10,7 +10,7 @@ import { KV } from "../../shared/features/planner";
 import { describeWeather, getWeather, placeKey, type Weather } from "../../shared/features/weather";
 import { isNight, type Sky, sceneOf, skyOf } from "../../shared/features/weatherScene";
 import { sceneBackdrop } from "../components/WeatherScene";
-import { useAsyncAction, useKv, useSettings } from "../hooks";
+import { useAsyncAction, useBi, useKv, useLocale, useSettings } from "../hooks";
 import { addMenuSection } from "../shell/ContextMenu";
 import { CardFrame, IconButton, Status } from "./CardFrame";
 import { useBodyHeight } from "./parts";
@@ -38,7 +38,10 @@ function SkyIcon({ code, night = false }: { code: number; night?: boolean }) {
 	return <Glyph className={`sky ${skyClass(code, night)}`} strokeWidth={1.75} aria-hidden />;
 }
 
-const weekday = (date: string, i: number) => (i === 0 ? "今天" : i === 1 ? "明天" : new Date(`${date}T00:00`).toLocaleDateString("zh-CN", { weekday: "short" }));
+const weekday = (date: string, i: number, locale: "zh-CN" | "en") => {
+	if (locale === "en") return i === 0 ? "Today" : i === 1 ? "Tmrw" : new Date(`${date}T00:00`).toLocaleDateString("en-US", { weekday: "short" });
+	return i === 0 ? "今天" : i === 1 ? "明天" : new Date(`${date}T00:00`).toLocaleDateString("zh-CN", { weekday: "short" });
+};
 
 /** A city of the card: the home city from 设置 (a name, looked up), or a place picked from the list (exact coordinates). */
 type City = string | Place;
@@ -48,10 +51,13 @@ interface CityList {
 	cities: City[];
 	/** placeKey of the city shown; the home city when unset or removed. */
 	active?: string;
+	/** Temperature unit override ("C" | "F"). */
+	unit?: "C" | "F";
 }
 
 const label = (c: City) => (typeof c === "string" ? c : c.name);
-const KIND_TAG: Record<PlaceHit["kind"], string | undefined> = { city: undefined, district: "区县", scenic: "景区", abroad: undefined };
+const toDispTemp = (c: number, unit: "C" | "F") => (unit === "F" ? Math.round((c * 9) / 5 + 32) : c);
+const toDispWind = (kmh: number, unit: "C" | "F") => (unit === "F" ? `${Math.round(kmh * 0.621371)} mph` : `${kmh} km/h`);
 
 /**
  * The city list: switch, remove (not the home city, which lives in 设置), add. Typing searches the bundled place list
@@ -73,6 +79,13 @@ function CityPanel({
 	onAdd: (place: Place) => void;
 	onClose: () => void;
 }) {
+	const t = useBi();
+	const kindTag: Record<PlaceHit["kind"], string | undefined> = {
+		city: undefined,
+		district: t("区县", "District"),
+		scenic: t("景区", "Landmark"),
+		abroad: undefined,
+	};
 	const [query, setQuery] = useState("");
 	const [hits, setHits] = useState<PlaceHit[]>([]);
 	const [cursor, setCursor] = useState(0);
@@ -117,7 +130,7 @@ function CityPanel({
 			data-nodrag
 			data-keys
 			role="dialog"
-			aria-label="天气城市"
+			aria-label={t("天气城市", "Weather cities")}
 			onKeyDown={(e) => {
 				if (e.key === "Escape") {
 					e.stopPropagation();
@@ -131,8 +144,8 @@ function CityPanel({
 		>
 			<div className="wx-panel-head">
 				<MapPin className="i s" />
-				<b className="grow">{query.trim() ? "选择要添加的地点" : "城市"}</b>
-				<button type="button" className="ib sm" title="关闭" aria-label="关闭" onClick={onClose}>
+				<b className="grow">{query.trim() ? t("选择要添加的地点", "Select a location") : t("城市", "Cities")}</b>
+				<button type="button" className="ib sm" title={t("关闭", "Close")} aria-label={t("关闭", "Close")} onClick={onClose}>
 					<X className="i s" />
 				</button>
 			</div>
@@ -145,7 +158,7 @@ function CityPanel({
 										{h.name}
 										{h.adm && <small>{h.adm}</small>}
 									</span>
-									{KIND_TAG[h.kind] && <span className="wx-panel-tag">{KIND_TAG[h.kind]}</span>}
+									{kindTag[h.kind] && <span className="wx-panel-tag">{kindTag[h.kind]}</span>}
 									<Plus className="i s" />
 								</button>
 							</div>
@@ -159,23 +172,23 @@ function CityPanel({
 											{label(c)}
 											{typeof c !== "string" && c.adm && <small>{c.adm}</small>}
 										</span>
-										{key === homeKey && <span className="wx-panel-tag">常驻</span>}
+										{key === homeKey && <span className="wx-panel-tag">{t("常驻", "Home")}</span>}
 										{key === cityKey && <Check className="i s" />}
 									</button>
 									{key !== homeKey && (
-										<button type="button" className="ib sm" title={`移除「${label(c)}」`} aria-label={`移除「${label(c)}」`} onClick={() => onRemove(c)}>
+										<button type="button" className="ib sm" title={t(`移除「${label(c)}」`, `Remove ${label(c)}`)} aria-label={t(`移除「${label(c)}」`, `Remove ${label(c)}`)} onClick={() => onRemove(c)}>
 											<X className="i s" />
 										</button>
 									)}
 								</div>
 							);
 						})}
-				{query.trim() && !hits.length && !error && <div className="wx-panel-empty">列表里没有「{query.trim()}」，按回车联网查找</div>}
+				{query.trim() && !hits.length && !error && <div className="wx-panel-empty">{t(`列表里没有「${query.trim()}」，按回车联网查找`, `No local match for "${query.trim()}". Press Enter to search online.`)}</div>}
 			</div>
 			<form className="wx-panel-add" onSubmit={(e) => void submit(e)}>
-				<input ref={inputRef} value={query} maxLength={30} placeholder="搜索城市、区县或景区，如：厦门" onChange={(e) => setQuery(e.target.value)} disabled={busy} />
+				<input ref={inputRef} value={query} maxLength={30} placeholder={t("搜索城市、区县或景区，如：厦门", "Search city worldwide, e.g. London")} onChange={(e) => setQuery(e.target.value)} disabled={busy} />
 				<button type="submit" disabled={busy || !query.trim()}>
-					{busy ? "查找中…" : "添加"}
+					{busy ? t("查找中…", "Finding…") : t("添加", "Add")}
 				</button>
 			</form>
 			{error && <div className="wx-panel-err">{error}</div>}
@@ -189,7 +202,11 @@ function CityPanel({
  */
 export function WeatherCard() {
 	const { city: home } = useSettings();
+	const locale = useLocale();
+	const t = useBi();
 	const [list, setList] = useKv<CityList>(KV.weatherCities, { cities: [] });
+	const unit: "C" | "F" = list.unit ?? "C";
+	const temp = (c: number) => toDispTemp(c, unit);
 	const cities: City[] = [home, ...list.cities.filter((c) => placeKey(c) !== home)];
 	const city = cities.find((c) => placeKey(c) === list.active) ?? home;
 	const cityKey = placeKey(city);
@@ -211,23 +228,25 @@ export function WeatherCard() {
 	};
 	const remove = (c: City) => {
 		const key = placeKey(c);
-		setList((l) => ({ cities: l.cities.filter((x) => placeKey(x) !== key), active: l.active === key ? undefined : l.active }));
+		setList((l) => ({ ...l, cities: l.cities.filter((x) => placeKey(x) !== key), active: l.active === key ? undefined : l.active }));
 	};
 	/** A picked place is kept with its coordinates, so 朝阳 (北京) and 朝阳 (辽宁) stay apart. */
 	const add = (place: Place) => {
 		const saved: Place = { name: place.name, adm: place.adm, lat: place.lat, lon: place.lon };
 		const key = placeKey(saved);
-		setList((l) => ({ cities: l.cities.some((c) => placeKey(c) === key) ? l.cities : [...l.cities, saved], active: key }));
+		setList((l) => ({ ...l, cities: l.cities.some((c) => placeKey(c) === key) ? l.cities : [...l.cities, saved], active: key }));
 		setPanel(false);
 	};
+	const toggleUnit = () => setList((l) => ({ ...l, unit: (l.unit ?? "C") === "C" ? "F" : "C" }));
 
-	/** Right-click: switch city or open the list. */
+	/** Right-click: switch city, unit, or open the list. */
 	const cityMenu = (e: MouseEvent) =>
 		addMenuSection(e, {
-			title: "天气城市",
+			title: t("天气城市", "Weather"),
 			items: [
-				...(cities.length > 1 ? [{ label: "切换", icon: <MapPin />, choices: cities.map((c) => ({ label: label(c), on: placeKey(c) === cityKey, run: () => pick(c) })) }] : []),
-				{ label: "添加或管理城市…", icon: <MapPin />, run: () => setPanel(true) },
+				...(cities.length > 1 ? [{ label: t("切换", "Switch city"), icon: <MapPin />, choices: cities.map((c) => ({ label: label(c), on: placeKey(c) === cityKey, run: () => pick(c) })) }] : []),
+				{ label: t("添加或管理城市…", "Manage cities…"), icon: <MapPin />, run: () => setPanel(true) },
+				{ label: unit === "C" ? t("切换为华氏度 (°F)", "Switch to °F") : t("切换为摄氏度 (°C)", "Switch to °C"), icon: <Thermometer />, run: toggleUnit },
 			],
 		});
 
@@ -238,7 +257,12 @@ export function WeatherCard() {
 	const scene = weather ? sceneOf(weather.code, night) : undefined;
 	// Rebuilt only when the sky changes: the palette reads computed styles and the layer remounts its animations.
 	const backdrop = useMemo(() => scene && sceneBackdrop(scene), [scene?.id]);
-	const alert = tomorrow && tomorrow.rain >= 50 ? `明天${describeWeather(tomorrow.code).text}，记得带伞` : today && today.rain >= 50 ? `今天降水概率 ${today.rain}%，记得带伞` : "";
+	const alert =
+		tomorrow && tomorrow.rain >= 50
+			? t(`明天${describeWeather(tomorrow.code, locale).text}，记得带伞`, `${describeWeather(tomorrow.code, locale).text} tomorrow — bring an umbrella`)
+			: today && today.rain >= 50
+				? t(`今天降水概率 ${today.rain}%，记得带伞`, `${today.rain}% chance of rain today`)
+				: "";
 	const lo = Math.min(...days.map((d) => d.min));
 	const span = Math.max(...days.map((d) => d.max)) - lo || 1;
 	const panelEl = panel && <CityPanel cities={cities} city={city} onPick={pick} onRemove={remove} onAdd={add} onClose={() => setPanel(false)} />;
@@ -249,51 +273,52 @@ export function WeatherCard() {
 			tone="yellow"
 			bare
 			backdrop={backdrop}
-			title={weather ? `${weather.city}天气` : "天气"}
+			title={weather ? t(`${weather.city}天气`, `${weather.city} Weather`) : t("天气", "Weather")}
 			actions={
 				<>
-					<IconButton icon={MapPin} label="城市：切换、添加" onClick={() => setPanel(true)} />
-					<IconButton icon={RotateCw} label="刷新" disabled={action.busy} onClick={() => load(true)} />
+					<IconButton icon={Thermometer} label={unit === "C" ? t("切换 °F", "Switch to °F") : t("切换 °C", "Switch to °C")} onClick={toggleUnit} />
+					<IconButton icon={MapPin} label={t("城市：切换、添加", "Cities: switch or add")} onClick={() => setPanel(true)} />
+					<IconButton icon={RotateCw} label={t("刷新", "Refresh")} disabled={action.busy} onClick={() => load(true)} />
 				</>
 			}
 		>
-			<Status action={weather ? { ...action, busy: false } : action} label={`正在获取${label(city)}天气…`} />
+			<Status action={weather ? { ...action, busy: false } : action} label={t(`正在获取${label(city)}天气…`, `Loading weather for ${label(city)}…`)} />
 			{weather && (
 				<div ref={boxRef} className={`wx ${mode}`} onContextMenu={cityMenu}>
-					<div className="wx-now" title={`${weather.city} · 体感 ${weather.feels}° · 湿度 ${weather.humidity}% · 风速 ${weather.wind} km/h`}>
-						<span className="wx-deg">{weather.temp}°</span>
+					<div className="wx-now" title={`${weather.city} · ${t("体感", "Feels like")} ${temp(weather.feels)}°${unit} · ${t("湿度", "Humidity")} ${weather.humidity}% · ${t("风速", "Wind")} ${toDispWind(weather.wind, unit)}`}>
+						<span className="wx-deg">{temp(weather.temp)}°</span>
 						<span className="wx-cond">
 							<b>
 								<SkyIcon code={weather.code} night={night} />
-								{describeWeather(weather.code).text}
+								{describeWeather(weather.code, locale).text}
 							</b>
 							<span className="wx-lohi">
-								{today && `${today.min}° ~ ${today.max}° · `}
-								<button type="button" className="wx-city" title="切换或添加城市" onClick={() => setPanel(true)}>
+								{today && `${temp(today.min)}° ~ ${temp(today.max)}° · `}
+								<button type="button" className="wx-city" title={t("切换或添加城市", "Switch or add city")} onClick={() => setPanel(true)}>
 									{label(city)}
 									<ChevronDown className="i" />
 								</button>
 								{cities.length > 1 && (
 									<span className="wx-dots">
 										{cities.map((c) => (
-											<button key={placeKey(c)} type="button" className={placeKey(c) === cityKey ? "on" : ""} title={label(c)} aria-label={`切换到${label(c)}`} onClick={() => pick(c)} />
+											<button key={placeKey(c)} type="button" className={placeKey(c) === cityKey ? "on" : ""} title={label(c)} aria-label={t(`切换到${label(c)}`, `Switch to ${label(c)}`)} onClick={() => pick(c)} />
 										))}
 									</span>
 								)}
 							</span>
 						</span>
 						<span className="wx-extra">
-							<span title="体感温度">
+							<span title={t("体感温度", "Feels like")}>
 								<Thermometer className="i" />
-								体感 {weather.feels}°
+								{t("体感", "Feels")} {temp(weather.feels)}°
 							</span>
-							<span title="相对湿度">
+							<span title={t("相对湿度", "Humidity")}>
 								<Droplets className="i" />
 								{weather.humidity}%
 							</span>
-							<span title="风速">
+							<span title={t("风速", "Wind speed")}>
 								<Wind className="i" />
-								{weather.wind} km/h
+								{toDispWind(weather.wind, unit)}
 							</span>
 						</span>
 					</div>
@@ -307,10 +332,10 @@ export function WeatherCard() {
 					{mode === "roomy" && weather.hours && weather.hours.length > 0 && (
 						<div className="wx-hours">
 							{weather.hours.map((h, i) => (
-								<div key={h.time} className="wx-h" title={`${h.time.slice(11, 16)} ${describeWeather(h.code).text} ${h.temp}° · 降水 ${h.rain}%`}>
-									<span className="wx-wd">{i === 0 ? "现在" : `${Number(h.time.slice(11, 13))}时`}</span>
+								<div key={h.time} className="wx-h" title={`${h.time.slice(11, 16)} ${describeWeather(h.code, locale).text} ${temp(h.temp)}° · ${t("降水", "Rain")} ${h.rain}%`}>
+									<span className="wx-wd">{i === 0 ? t("现在", "Now") : t(`${Number(h.time.slice(11, 13))}时`, `${Number(h.time.slice(11, 13))}:00`)}</span>
 									<SkyIcon code={h.code} night={isNight(h.time)} />
-									<b>{h.temp}°</b>
+									<b>{temp(h.temp)}°</b>
 								</div>
 							))}
 						</div>
@@ -319,26 +344,26 @@ export function WeatherCard() {
 					{mode === "roomy" ? (
 						<div className="wx-week">
 							{days.map((d, i) => (
-								<div key={d.date} className="wx-row" title={`${describeWeather(d.code).text} ${d.min}° ~ ${d.max}° · 降水 ${d.rain}%`}>
-									<span className="wx-row-day">{weekday(d.date, i)}</span>
+								<div key={d.date} className="wx-row" title={`${describeWeather(d.code, locale).text} ${temp(d.min)}° ~ ${temp(d.max)}° · ${t("降水", "Rain")} ${d.rain}%`}>
+									<span className="wx-row-day">{weekday(d.date, i, locale)}</span>
 									<SkyIcon code={d.code} />
 									<span className="wx-row-rain">{d.rain >= 30 ? `${d.rain}%` : ""}</span>
-									<span className="wx-row-min">{d.min}°</span>
+									<span className="wx-row-min">{temp(d.min)}°</span>
 									<span className="wx-range">
 										<span style={{ left: `${((d.min - lo) / span) * 100}%`, right: `${100 - ((d.max - lo) / span) * 100}%` }} />
 									</span>
-									<b className="wx-row-max">{d.max}°</b>
+									<b className="wx-row-max">{temp(d.max)}°</b>
 								</div>
 							))}
 						</div>
 					) : (
 						<div className="wx-days">
 							{days.slice(1).map((d, i) => (
-								<div key={d.date} className="wx-day" title={`${describeWeather(d.code).text} ${d.min}° ~ ${d.max}° · 降水 ${d.rain}%`}>
-									<span className="wx-wd">{weekday(d.date, i + 1)}</span>
+								<div key={d.date} className="wx-day" title={`${describeWeather(d.code, locale).text} ${temp(d.min)}° ~ ${temp(d.max)}° · ${t("降水", "Rain")} ${d.rain}%`}>
+									<span className="wx-wd">{weekday(d.date, i + 1, locale)}</span>
 									<SkyIcon code={d.code} />
-									<b className="wx-max">{d.max}°</b>
-									<span className="wx-min">{d.min}°</span>
+									<b className="wx-max">{temp(d.max)}°</b>
+									<span className="wx-min">{temp(d.min)}°</span>
 								</div>
 							))}
 						</div>

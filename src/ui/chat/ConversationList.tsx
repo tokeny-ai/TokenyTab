@@ -1,26 +1,26 @@
 import { useState } from "react";
 import { latest, remove } from "../../shared/db";
 import type { Conversation } from "../../shared/types";
-import { useStoreQuery } from "../hooks";
+import { useBi, useLocale, useStoreQuery } from "../hooks";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
 
 const DAY = 86_400_000;
 
-const clock = (t: number) => new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+const clock = (t: number, locale: "zh-CN" | "en") => new Date(t).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 /** 今天 / 昨天 / 最近 7 天 / 最近 30 天 / 更早, counted from local midnight. */
-function groupOf(t: number, today: number): string {
-	if (t >= today) return "今天";
-	if (t >= today - DAY) return "昨天";
-	if (t >= today - 6 * DAY) return "最近 7 天";
-	if (t >= today - 29 * DAY) return "最近 30 天";
-	return "更早";
+function groupOf(t: number, today: number, en: boolean): string {
+	if (t >= today) return en ? "Today" : "今天";
+	if (t >= today - DAY) return en ? "Yesterday" : "昨天";
+	if (t >= today - 6 * DAY) return en ? "Past 7 days" : "最近 7 天";
+	if (t >= today - 29 * DAY) return en ? "Past 30 days" : "最近 30 天";
+	return en ? "Earlier" : "更早";
 }
 
-function stamp(t: number, group: string): string {
-	if (group === "今天" || group === "昨天") return clock(t);
-	return new Date(t).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+function stamp(t: number, group: string, locale: "zh-CN" | "en"): string {
+	if (group === "今天" || group === "昨天" || group === "Today" || group === "Yesterday") return clock(t, locale);
+	return new Date(t).toLocaleDateString(locale, { month: locale === "en" ? "short" : "numeric", day: "numeric" });
 }
 
 /**
@@ -29,6 +29,9 @@ function stamp(t: number, group: string): string {
  */
 export function ConversationList({ onPick }: { onPick: () => void }) {
 	const { thread } = useShell();
+	const locale = useLocale();
+	const t = useBi();
+	const en = locale === "en";
 	const conversations = useStoreQuery(["conversations"], () => latest("conversations", 200), []);
 	const [query, setQuery] = useState("");
 	const q = query.trim().toLowerCase();
@@ -39,7 +42,7 @@ export function ConversationList({ onPick }: { onPick: () => void }) {
 	const midnight = new Date().setHours(0, 0, 0, 0);
 	const groups = new Map<string, Conversation[]>();
 	for (const c of shown) {
-		const g = groupOf(c.updatedAt, midnight);
+		const g = groupOf(c.updatedAt, midnight, en);
 		groups.set(g, [...(groups.get(g) ?? []), c]);
 	}
 
@@ -53,7 +56,7 @@ export function ConversationList({ onPick }: { onPick: () => void }) {
 		await remove("conversations", id);
 	};
 	const del = (id: string) => (
-		<button type="button" className="conv-del" title="删除这段对话" aria-label="删除这段对话" onClick={() => void drop(id)}>
+		<button type="button" className="conv-del" title={t("删除这段对话", "Delete conversation")} aria-label={t("删除这段对话", "Delete conversation")} onClick={() => void drop(id)}>
 			<Icon name="trash" size="s" />
 		</button>
 	);
@@ -69,25 +72,25 @@ export function ConversationList({ onPick }: { onPick: () => void }) {
 				}}
 			>
 				<Icon name="plus" size="s" />
-				<span className="grow">新对话</span>
+				<span className="grow">{t("新对话", "New Chat")}</span>
 			</button>
 			{conversations.length > 6 && (
 				<label className="conv-search">
 					<Icon name="search" size="s" />
-					<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索历史对话" />
+					<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("搜索历史对话", "Search chat history")} />
 				</label>
 			)}
-			{conversations.length === 0 && running.length === 0 && <div className="meta conv-empty">还没有历史对话</div>}
-			{q && shown.length === 0 && running.length === 0 && <div className="meta conv-empty">没有匹配「{query.trim()}」的对话</div>}
+			{conversations.length === 0 && running.length === 0 && <div className="meta conv-empty">{t("还没有历史对话", "No conversations yet")}</div>}
+			{q && shown.length === 0 && running.length === 0 && <div className="meta conv-empty">{t(`没有匹配「${query.trim()}」的对话`, `No chats matching "${query.trim()}"`)}</div>}
 			{running.length > 0 && (
 				<section className="conv-group">
-					<h4>进行中</h4>
+					<h4>{t("进行中", "In Progress")}</h4>
 					{running.map((r) => (
 						<div key={r.id} className={`conv-row running${r.waiting ? " waiting" : ""}${r.id === thread.conversationId ? " on" : ""}`}>
 							<button type="button" className="conv-item" title={r.title} onClick={() => void open(r.id)}>
 								<i className="run-dot" />
 								<span className="grow ellipsis">{r.title}</span>
-								<span className="meta">{r.waiting ? "等你确认" : "进行中"}</span>
+								<span className="meta">{r.waiting ? t("等你确认", "Needs approval") : t("进行中", "Running")}</span>
 							</button>
 							{del(r.id)}
 						</div>
@@ -101,7 +104,7 @@ export function ConversationList({ onPick }: { onPick: () => void }) {
 						<div key={c.id} className={`conv-row${c.id === thread.conversationId ? " on" : ""}`}>
 							<button type="button" className="conv-item" title={c.title} onClick={() => void open(c.id)}>
 								<span className="grow ellipsis">{c.title}</span>
-								<span className="meta">{stamp(c.updatedAt, group)}</span>
+								<span className="meta">{stamp(c.updatedAt, group, locale)}</span>
 							</button>
 							{del(c.id)}
 						</div>

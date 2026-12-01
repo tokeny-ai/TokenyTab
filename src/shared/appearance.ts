@@ -1,6 +1,7 @@
 // Visual preferences: theme, accent, wallpaper, layout width, card and icon styles, charts.
 // Stored in chrome.storage.local so every open new tab and the side panel update together.
 import { liveScene, sceneById } from "./features/weatherScene";
+import { isEn } from "./i18n";
 
 export type ThemeMode = "light" | "dark" | "auto";
 export type CardStyle = "solid" | "glass" | "outline";
@@ -72,7 +73,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
 	iconSize: 46,
 	showLabels: true,
 	chart: "area",
-	upDown: "cn",
+	upDown: isEn() ? "intl" : "cn",
 	showGreeting: true,
 	showNav: true,
 	showPinned: true,
@@ -82,13 +83,13 @@ export const DEFAULT_APPEARANCE: Appearance = {
 };
 
 export const ACCENTS = [
-	{ value: "#5b55f0", name: "靛紫" },
-	{ value: "#2f7bf0", name: "天蓝" },
-	{ value: "#0f9a94", name: "青绿" },
-	{ value: "#1f9d63", name: "翠绿" },
-	{ value: "#e8761b", name: "橙" },
-	{ value: "#db4b8c", name: "玫红" },
-	{ value: "#3a3b44", name: "石墨" },
+	{ value: "#5b55f0", name: "靛紫", nameEn: "Indigo" },
+	{ value: "#2f7bf0", name: "天蓝", nameEn: "Blue" },
+	{ value: "#0f9a94", name: "青绿", nameEn: "Teal" },
+	{ value: "#1f9d63", name: "翠绿", nameEn: "Green" },
+	{ value: "#e8761b", name: "橙", nameEn: "Orange" },
+	{ value: "#db4b8c", name: "玫红", nameEn: "Rose" },
+	{ value: "#3a3b44", name: "石墨", nameEn: "Graphite" },
 ];
 
 const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg).replaceAll("'", "%27")}")`;
@@ -104,6 +105,7 @@ const waves = (bg: string, a: string, b: string, c: string) =>
 export interface Wallpaper {
 	id: string;
 	name: string;
+	nameEn?: string;
 	dark: boolean;
 	/** CSS background value; may reference var(--accent). */
 	css: string;
@@ -117,14 +119,16 @@ export const WALLPAPERS: Wallpaper[] = [
 	{
 		id: "glow",
 		name: "柔光",
+		nameEn: "Soft Glow",
 		dark: false,
 		// Ambient light: accent from the top, faint warm and cool pools in the lower corners.
 		css: "radial-gradient(1100px 520px at 50% -180px, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%), radial-gradient(900px 560px at 105% 105%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%), radial-gradient(800px 520px at -5% 95%, color-mix(in srgb, #ff7ab8 7%, transparent), transparent 70%)",
 	},
-	{ id: "none", name: "纯色", dark: false, css: "none" },
+	{ id: "none", name: "纯色", nameEn: "Solid", dark: false, css: "none" },
 	{
 		id: "dawn",
 		name: "晨曦",
+		nameEn: "Dawn",
 		dark: false,
 		image: true,
 		css: "radial-gradient(at 15% 15%, #ffd2bd 0, transparent 50%), radial-gradient(at 85% 10%, #cfe0ff 0, transparent 50%), radial-gradient(at 55% 95%, #ffe3f1 0, transparent 60%), linear-gradient(#fbf6f2, #f6f3fb)",
@@ -132,27 +136,29 @@ export const WALLPAPERS: Wallpaper[] = [
 	{
 		id: "aurora",
 		name: "极光",
+		nameEn: "Aurora",
 		dark: false,
 		image: true,
 		css: "radial-gradient(at 12% 18%, #b5f0dc 0, transparent 45%), radial-gradient(at 88% 15%, #c9c2ff 0, transparent 50%), radial-gradient(at 60% 90%, #9fd6ff 0, transparent 55%), linear-gradient(#eef7f6, #eef2fb)",
 	},
-	{ id: "hills", name: "山峦", dark: false, image: true, css: hills(["#ffd9c0", "#f4e6f2", "#dfe7ff"], "#fff4e8", "#cfd2f3", "#aeb5e6", "#8f97d6") },
-	{ id: "sea", name: "海湾", dark: false, image: true, css: waves("#e8f3fb", "#bfe0f3", "#93c9e8", "#6aaed8") },
+	{ id: "hills", name: "山峦", nameEn: "Hills", dark: false, image: true, css: hills(["#ffd9c0", "#f4e6f2", "#dfe7ff"], "#fff4e8", "#cfd2f3", "#aeb5e6", "#8f97d6") },
+	{ id: "sea", name: "海湾", nameEn: "Bay", dark: false, image: true, css: waves("#e8f3fb", "#bfe0f3", "#93c9e8", "#6aaed8") },
 	{
 		id: "dusk",
 		name: "暮色",
+		nameEn: "Dusk",
 		dark: true,
 		image: true,
 		css: "radial-gradient(at 18% 12%, #4a3a9a 0, transparent 50%), radial-gradient(at 85% 85%, #0f5a66 0, transparent 55%), radial-gradient(at 70% 20%, #7a2f6a 0, transparent 45%), linear-gradient(#0f1022, #0b0d18)",
 	},
-	{ id: "night", name: "夜山", dark: true, image: true, css: hills(["#1b1f4a", "#2b2350", "#3a2c55"], "#f5e7c8", "#2c2f63", "#22244d", "#171936") },
+	{ id: "night", name: "夜山", nameEn: "Midnight", dark: true, image: true, css: hills(["#1b1f4a", "#2b2350", "#3a2c55"], "#f5e7c8", "#2c2f63", "#22244d", "#171936") },
 	// AI-generated photos (gpt-image), shipped in public/wallpapers.
-	{ id: "inkwash", name: "水墨", dark: false, image: true, css: 'url("/wallpapers/inkwash.webp")' },
-	{ id: "lake", name: "晨湖", dark: false, image: true, css: 'url("/wallpapers/lake.webp")' },
-	{ id: "starry", name: "星河", dark: true, image: true, css: 'url("/wallpapers/starry.webp")' },
-	{ id: "silk", name: "流光", dark: true, image: true, css: 'url("/wallpapers/silk.webp")' },
+	{ id: "inkwash", name: "水墨", nameEn: "Ink Wash", dark: false, image: true, css: 'url("/wallpapers/inkwash.webp")' },
+	{ id: "lake", name: "晨湖", nameEn: "Morning Lake", dark: false, image: true, css: 'url("/wallpapers/lake.webp")' },
+	{ id: "starry", name: "星河", nameEn: "Starry Sky", dark: true, image: true, css: 'url("/wallpapers/starry.webp")' },
+	{ id: "silk", name: "流光", nameEn: "Silk Glow", dark: true, image: true, css: 'url("/wallpapers/silk.webp")' },
 	// Follows the weather: the sky gradient here, rain / snow / clouds / stars moving over it (ui/components/WeatherScene).
-	{ id: "weather", name: "实时天气", dark: false, live: true, css: "none" },
+	{ id: "weather", name: "实时天气", nameEn: "Live Weather", dark: false, live: true, css: "none" },
 ];
 
 export async function loadAppearance(): Promise<Appearance> {
@@ -305,18 +311,18 @@ export function resolveWallpaper(a: Appearance, customUrl?: string, customLuma?:
 	return { ...wp, ...wallpaperLook(wp, a.weatherScene), toned: !!wp.image || !!wp.live };
 }
 
-export const WEATHER_SCENE_OPTIONS: { id: string; name: string }[] = [
-	{ id: "auto", name: "跟随实时" },
-	{ id: "clear-day", name: "晴日" },
-	{ id: "clear-night", name: "星空夜" },
-	{ id: "partly-day", name: "多云" },
-	{ id: "fog-day", name: "雾霭" },
-	{ id: "drizzle-day", name: "细雨" },
-	{ id: "rain-day", name: "雨天" },
-	{ id: "rain-night", name: "雨夜" },
-	{ id: "storm", name: "雷暴" },
-	{ id: "snow-day", name: "雪日" },
-	{ id: "snow-night", name: "雪夜" },
+export const WEATHER_SCENE_OPTIONS: { id: string; name: string; nameEn: string }[] = [
+	{ id: "auto", name: "跟随实时", nameEn: "Live" },
+	{ id: "clear-day", name: "晴日", nameEn: "Sunny" },
+	{ id: "clear-night", name: "星空夜", nameEn: "Starry" },
+	{ id: "partly-day", name: "多云", nameEn: "Cloudy" },
+	{ id: "fog-day", name: "雾霭", nameEn: "Fog" },
+	{ id: "drizzle-day", name: "细雨", nameEn: "Drizzle" },
+	{ id: "rain-day", name: "雨天", nameEn: "Rain" },
+	{ id: "rain-night", name: "雨夜", nameEn: "Rainy Night" },
+	{ id: "storm", name: "雷暴", nameEn: "Storm" },
+	{ id: "snow-day", name: "雪日", nameEn: "Snow" },
+	{ id: "snow-night", name: "雪夜", nameEn: "Snowy Night" },
 ];
 
 /** What a wallpaper shows now: its own css and tone, or the live/pinned weather sky for 实时天气. */

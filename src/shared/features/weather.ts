@@ -1,6 +1,7 @@
 // Weather from Open-Meteo (free, no key): resolve the place (shared/features/places.ts), then current conditions +
 // 7-day forecast.
 import { kvGet, kvSet } from "../db";
+import { bi, getLocale, type Locale } from "../i18n";
 import { type Place, resolvePlace } from "./places";
 
 export interface WeatherDay {
@@ -32,20 +33,20 @@ export interface Weather {
 	hours?: WeatherHour[];
 }
 
-const CODES: [number[], string, string][] = [
-	[[0], "晴", "☀️"],
-	[[1, 2], "多云", "⛅"],
-	[[3], "阴", "☁️"],
-	[[45, 48], "雾", "🌫️"],
-	[[51, 53, 55, 56, 57], "毛毛雨", "🌦️"],
-	[[61, 63, 65, 66, 67, 80, 81, 82], "雨", "🌧️"],
-	[[71, 73, 75, 77, 85, 86], "雪", "🌨️"],
-	[[95, 96, 99], "雷雨", "⛈️"],
+const CODES: [number[], string, string, string][] = [
+	[[0], "晴", "Clear", "☀️"],
+	[[1, 2], "多云", "Partly Cloudy", "⛅"],
+	[[3], "阴", "Overcast", "☁️"],
+	[[45, 48], "雾", "Fog", "🌫️"],
+	[[51, 53, 55, 56, 57], "毛毛雨", "Drizzle", "🌦️"],
+	[[61, 63, 65, 66, 67, 80, 81, 82], "雨", "Rain", "🌧️"],
+	[[71, 73, 75, 77, 85, 86], "雪", "Snow", "🌨️"],
+	[[95, 96, 99], "雷雨", "Thunderstorm", "⛈️"],
 ];
 
-export function describeWeather(code: number): { text: string; icon: string } {
+export function describeWeather(code: number, locale: Locale = getLocale()): { text: string; icon: string } {
 	const hit = CODES.find(([codes]) => codes.includes(code));
-	return hit ? { text: hit[1], icon: hit[2] } : { text: "—", icon: "🌡️" };
+	return hit ? { text: bi(hit[1], hit[2], locale), icon: hit[3] } : { text: "—", icon: "🌡️" };
 }
 
 const TTL = 30 * 60_000;

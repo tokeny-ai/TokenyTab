@@ -8,8 +8,9 @@ import { iconRadius } from "../../shared/appearance";
 import { newId } from "../../shared/db";
 import { KV } from "../../shared/features/planner";
 import { hostname, type NavSite, normalizeUrl, siteColor, siteLetter } from "../../shared/nav";
+import { toolDisplay } from "../../shared/sitetools/i18n";
 import { toolsForUrl } from "../../shared/sitetools/store";
-import { useKv } from "../hooks";
+import { useBi, useKv, useLocale } from "../hooks";
 import { AddSiteModal, type SiteModalDraft, urlKey } from "../nav/AddSiteModal";
 import { SiteIcon } from "../nav/SiteIcon";
 import { siteMenu } from "../nav/siteMenu";
@@ -39,12 +40,14 @@ export function requestSiteAdd(list: string): void {
 
 export function SitesCard({ list }: { list?: string }) {
 	const canvas = useCanvas();
+	const locale = useLocale();
+	const t = useBi();
 	const { appearance, siteTools, enabledToolIds, references, setReferences } = useShell();
 	const [sites, setSites] = useKv<NavSite[]>(list ? `${KV.sites}:${list}` : KV.sites, []);
 	const [editingOn, setEditing] = useState(false);
 	const [draft, setDraft] = useState<SiteModalDraft>();
 	const target = useLinkTarget();
-	const enabledTools = useMemo(() => siteTools.filter((t) => enabledToolIds.has(t.id)), [siteTools, enabledToolIds]);
+	const enabledTools = useMemo(() => siteTools.filter((x) => enabledToolIds.has(x.id)), [siteTools, enabledToolIds]);
 	const editing = editingOn && sites.length > 0;
 	const iconSize = appearance.iconSize;
 	const iconVars = { "--icon": `${iconSize}px`, "--icon-r": iconRadius(appearance.iconShape, iconSize) } as CSSProperties;
@@ -83,7 +86,7 @@ export function SitesCard({ list }: { list?: string }) {
 	const saveCustom = (data: { id?: string; title: string; url: string; icon?: string }): boolean => {
 		const url = normalizeUrl(data.url);
 		if (!url) {
-			canvas.toast("网址无效，请检查后重试");
+			canvas.toast(t("网址无效，请检查后重试", "Invalid URL — please check and try again"));
 			return false;
 		}
 		const title = data.title.trim() || hostname(url);
@@ -99,7 +102,7 @@ export function SitesCard({ list }: { list?: string }) {
 					})
 				: [...list, icon ? { id: newId(), title, url, icon } : { id: newId(), title, url }],
 		);
-		canvas.toast(id ? `已更新「${title}」` : `已添加「${title}」`);
+		canvas.toast(id ? t(`已更新「${title}」`, `Updated "${title}"`) : t(`已添加「${title}」`, `Added "${title}"`));
 		return true;
 	};
 
@@ -107,15 +110,15 @@ export function SitesCard({ list }: { list?: string }) {
 		const key = urlKey(preset.url);
 		const added = sites.some((s) => urlKey(s.url) === key);
 		setSites((list) => (list.some((s) => urlKey(s.url) === key) ? list.filter((s) => urlKey(s.url) !== key) : [...list, { id: newId(), title: preset.title, url: preset.url }]));
-		canvas.toast(added ? `已移除「${preset.title}」` : `已添加「${preset.title}」`);
+		canvas.toast(added ? t(`已移除「${preset.title}」`, `Removed "${preset.title}"`) : t(`已添加「${preset.title}」`, `Added "${preset.title}"`));
 	};
 
 	/** 撤销 puts the tile back where it was, keeping whatever changed in between. */
 	const removeSite = (s: NavSite) => {
 		const index = sites.findIndex((x) => x.id === s.id);
 		setSites((list) => list.filter((x) => x.id !== s.id));
-		canvas.toast(`已移除「${s.title}」`, {
-			label: "撤销",
+		canvas.toast(t(`已移除「${s.title}」`, `Removed "${s.title}"`), {
+			label: t("撤销", "Undo"),
 			run: () => setSites((list) => (list.some((x) => x.id === s.id) ? list : [...list.slice(0, index), s, ...list.slice(index)])),
 		});
 	};
@@ -132,9 +135,9 @@ export function SitesCard({ list }: { list?: string }) {
 			icon="globe"
 			tone="teal"
 			bare
-			title={list ? "网站格子" : "网站"}
+			title={list ? t("网站格子", "Site Grid") : t("网站", "Sites")}
 			className="fun-col sites-body"
-			actions={sites.length > 0 && <IconButton icon={Pencil} label={editing ? "完成编辑" : "编辑：点网站修改，拖动排序"} active={editing} onClick={() => setEditing(!editing)} />}
+			actions={sites.length > 0 && <IconButton icon={Pencil} label={editing ? t("完成编辑", "Done") : t("编辑：点网站修改，拖动排序", "Edit: click to edit, drag to reorder")} active={editing} onClick={() => setEditing(!editing)} />}
 		>
 			<div ref={scrollRef} className="fun-scroll">
 				<div
@@ -145,8 +148,8 @@ export function SitesCard({ list }: { list?: string }) {
 						addMenuSection(e, {
 							fallback: true,
 							items: [
-								{ label: "添加网站", icon: <Icon name="plus" size="s" />, run: () => setDraft({ title: "", url: "" }) },
-								...(sites.length ? [{ label: editing ? "完成编辑" : "编辑网站", icon: <Icon name="pencil" size="s" />, hint: "点网站修改 · 直接拖动排序", run: () => setEditing(!editing) }] : []),
+								{ label: t("添加网站", "Add site"), icon: <Icon name="plus" size="s" />, run: () => setDraft({ title: "", url: "" }) },
+								...(sites.length ? [{ label: editing ? t("完成编辑", "Done editing") : t("编辑网站", "Edit sites"), icon: <Icon name="pencil" size="s" />, hint: t("点网站修改 · 直接拖动排序", "Click to edit · drag to reorder"), run: () => setEditing(!editing) }] : []),
 							],
 						})
 					}
@@ -161,7 +164,7 @@ export function SitesCard({ list }: { list?: string }) {
 								href={s.url}
 								target={target}
 								rel="noreferrer"
-								title={editing ? `点击编辑「${s.title}」，拖动排序` : `${s.title}\n${hostname(s.url)}`}
+								title={editing ? t(`点击编辑「${s.title}」，拖动排序`, `Click to edit "${s.title}", drag to reorder`) : `${s.title}\n${hostname(s.url)}`}
 								onClick={
 									editing
 										? (e) => {
@@ -187,7 +190,7 @@ export function SitesCard({ list }: { list?: string }) {
 							>
 								<SiteIcon key={`${s.url}|${s.icon ?? ""}`} url={s.url} icon={s.icon} color={brand?.color ?? siteColor(s.url)} letter={brand?.icon ?? siteLetter(s.title, s.url)}>
 									{tools.length > 0 && (
-										<span className="badge-tool" title={`AI 可调用：${tools.map((t) => `${t.site} · ${t.action}`).join("、")}`}>
+										<span className="badge-tool" title={t("AI 可调用：", "AI tools: ") + tools.map((x) => { const d = toolDisplay(x, locale); return `${d.site} · ${d.action}`; }).join(", ")}>
 											<Icon name="zap" filled />
 										</span>
 									)}
@@ -195,8 +198,8 @@ export function SitesCard({ list }: { list?: string }) {
 										className="rm-site"
 										role="button"
 										tabIndex={-1}
-										title={`移除「${s.title}」`}
-										aria-label={`移除「${s.title}」`}
+										title={t(`移除「${s.title}」`, `Remove "${s.title}"`)}
+										aria-label={t(`移除「${s.title}」`, `Remove "${s.title}"`)}
 										onClick={(e) => {
 											e.preventDefault();
 											e.stopPropagation();
@@ -215,13 +218,13 @@ export function SitesCard({ list }: { list?: string }) {
 							<span className="site-icon add">
 								<Icon name="plus" />
 							</span>
-							<span className="site-name">添加</span>
+							<span className="site-name">{t("添加", "Add")}</span>
 						</button>
 					)}
 				</div>
 			</div>
 			{draft && (
-				<AddSiteModal groupName={list ? "网站格子" : "网站卡片"} existing={sites} draft={draft} onClose={() => setDraft(undefined)} onSaveCustom={saveCustom} onTogglePreset={togglePreset} />
+				<AddSiteModal groupName={list ? t("网站格子", "Site Grid") : t("网站卡片", "Sites Card")} existing={sites} draft={draft} onClose={() => setDraft(undefined)} onSaveCustom={saveCustom} onTogglePreset={togglePreset} />
 			)}
 		</CardFrame>
 	);

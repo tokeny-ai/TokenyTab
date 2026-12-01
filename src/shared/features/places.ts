@@ -3,6 +3,8 @@
 // not know fall back to Open-Meteo's geocoder, which matches Chinese only loosely ("厦门" finds nothing there, "青岛"
 // a village in 辽宁), so it is the last resort.
 
+import { bi, getLocale, isEn } from "../i18n";
+
 export interface Place {
 	name: string;
 	/** Province / prefecture or, abroad, the country — shown beside the name. */
@@ -29,11 +31,16 @@ export function normalizePlace(text: string): string {
 	return m ? m[1] : s;
 }
 
-let regionNames: Intl.DisplayNames | undefined;
+const regionNamesMap = new Map<string, Intl.DisplayNames>();
 const countryName = (cc: string) => {
-	regionNames ??= new Intl.DisplayNames(["zh-CN"], { type: "region" });
+	const loc = getLocale();
+	let dn = regionNamesMap.get(loc);
+	if (!dn) {
+		dn = new Intl.DisplayNames([loc], { type: "region" });
+		regionNamesMap.set(loc, dn);
+	}
 	try {
-		return regionNames.of(cc) ?? cc;
+		return dn.of(cc) ?? cc;
 	} catch {
 		return cc;
 	}
@@ -120,13 +127,15 @@ export async function searchPlaces(text: string, limit = 8): Promise<PlaceMatch[
 /** Open-Meteo's geocoder for names the list lacks: "X" and "X市" both tried, seats and big places preferred. */
 async function geocode(text: string, signal?: AbortSignal): Promise<Place | undefined> {
 	const q = text.trim();
-	const variants = /[市县区都]$/.test(q) || !/[\u3400-\u9fff]/.test(q) ? [q] : [q, `${q}市`];
+	const hasCjk = /[\u3400-\u9fff]/.test(q);
+	const lang = !hasCjk && isEn() ? "en" : "zh";
+	const variants = /[市县区都]$/.test(q) || !hasCjk ? [q] : [q, `${q}市`];
 	const FEATURE: Record<string, number> = { PPLC: 6, PPLA: 5, PPLA2: 4, PPLA3: 3, PPLA4: 2, PPL: 1 };
 	type Result = { name: string; latitude: number; longitude: number; feature_code?: string; population?: number; admin1?: string; country?: string; country_code?: string };
 	const lists = await Promise.all(
 		variants.map(async (name) => {
-			const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=10&language=zh`, { signal });
-			if (!res.ok) throw new Error(`城市查询失败 ${res.status}`);
+			const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=10&language=${lang}`, { signal });
+			if (!res.ok) throw new Error(bi(`城市查询失败 ${res.status}`, `City lookup failed (${res.status})`));
 			return ((await res.json()) as { results?: Result[] }).results ?? [];
 		}),
 	);
@@ -141,11 +150,16 @@ async function geocode(text: string, signal?: AbortSignal): Promise<Place | unde
 
 /** The place a typed name means (the settings city, a city typed into the weather card): the list first, then the web. */
 export async function resolvePlace(text: string, signal?: AbortSignal): Promise<Place> {
+	const hasCjk = /[\u3400-\u9fff]/.test(text);
+	if (!hasCjk && isEn()) {
+		const online = await geocode(text, signal).catch(() => undefined);
+		if (online) return online;
+	}
 	const local = await searchPlaces(text, 1).catch((): PlaceMatch[] => []);
 	// an exact name or one that starts with it (厦门 → 厦门, 九寨 → 九寨沟); a loose "contains" match is not trusted
 	if (local[0] && local[0].match !== "contains") return local[0];
 	const online = await geocode(text, signal).catch(() => undefined);
 	if (online) return online;
 	if (local[0]) return local[0];
-	throw new Error(`找不到「${text.trim()}」：换个写法试试，如「厦门」「Xiamen」「东京」`);
+	throw new Error(bi(`找不到「${text.trim()}」：换个写法试试，如「厦门」「Xiamen」「东京」`, `Could not find "${text.trim()}". Try e.g. "San Francisco", "London", or "Tokyo".`));
 }

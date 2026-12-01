@@ -19,7 +19,7 @@ import {
 	WebCard,
 } from "./snapshot";
 import { TabPlanCard } from "./tabplan";
-import { AmountCard, CalculatorCard, IncenseCard } from "./tools";
+import { AmountCard, CalculatorCard, IncenseCard, UnitConvertCard } from "./tools";
 import { CalendarCard, CountdownDaysCard, HabitsCard, MemoCard, WorldClockCard } from "./planner";
 import { ChartCard, EntityCard, MediaCard, ProsConsCard, TimelineCard } from "./rich";
 import { SitesCard } from "./sites";
@@ -108,6 +108,8 @@ function CardBody({ card }: { card: CardSpec }) {
 			return <HabitsCard />;
 		case "calculator":
 			return <CalculatorCard />;
+		case "unit-convert":
+			return <UnitConvertCard />;
 		case "rmb-upper":
 			return <AmountCard />;
 		case "incense":

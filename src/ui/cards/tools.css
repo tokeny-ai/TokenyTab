@@ -238,3 +238,30 @@ html[data-card="glass"] .inc-stat.on { background: color-mix(in srgb, var(--inc-
 	.inc-act { margin-top: 0; }
 	.inc-stat { padding: 9px 12px; }
 }
+
+/* ── 单位换算 (Unit Converter) ─────────────────────────────────── */
+.uc-body { gap: 10px; }
+.uc-cats { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.uc-cats::-webkit-scrollbar { display: none; }
+.uc-cat { flex-shrink: 0; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-pill); background: transparent; color: var(--fg-2); font: inherit; font-size: var(--fs-2xs); font-weight: 550; transition: all .15s; }
+.uc-cat:hover { border-color: var(--border-2); color: var(--fg); }
+.uc-cat.on { border-color: color-mix(in srgb, var(--teal) 45%, transparent); background: color-mix(in srgb, var(--teal) 14%, transparent); color: var(--teal); font-weight: 650; }
+.uc-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 8px; flex: 1 1 auto; min-height: 0; }
+.uc-box { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); text-align: left; font: inherit; color: var(--fg); transition: border-color .15s, background-color .15s; }
+.uc-box:focus-within { border-color: color-mix(in srgb, var(--teal) 50%, var(--border)); background: var(--surface); }
+.uc-out { cursor: copy; border-color: color-mix(in srgb, var(--teal) 24%, var(--border)); background: color-mix(in srgb, var(--teal) 7%, var(--surface-2)); }
+.uc-out:hover:not(:disabled) { border-color: color-mix(in srgb, var(--teal) 48%, var(--border)); }
+.uc-sel { width: 100%; padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-2xs); font-weight: 600; outline: none; cursor: pointer; }
+.uc-sel option { background: var(--surface); color: var(--fg); }
+.uc-val { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: var(--fs-2xl); font-weight: 700; font-variant-numeric: tabular-nums; outline: none; }
+.uc-res { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: var(--fs-2xl); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--teal); }
+.uc-sym { flex-shrink: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--fg-2); }
+.uc-swap { align-self: center; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--fg-2); transition: all .15s; }
+.uc-swap:hover { border-color: var(--border-2); color: var(--fg); transform: rotate(180deg); }
+html[data-card="glass"] .uc-box { background: color-mix(in srgb, var(--surface) 56%, transparent); }
+html[data-card="glass"] .uc-out { background: color-mix(in srgb, var(--teal) 14%, color-mix(in srgb, var(--surface) 50%, transparent)); }
+@container card (max-width: 360px) {
+	.uc-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+	.uc-swap { width: 28px; height: 24px; justify-self: center; border-radius: var(--r-pill); }
+	.uc-val, .uc-res { font-size: var(--fs-xl); }
+}

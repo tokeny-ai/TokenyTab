@@ -8,6 +8,7 @@ import {
 	startOAuthLogin,
 } from "../../shared/ai/oauth";
 import type { Settings } from "../../shared/settings";
+import { useBi } from "../hooks";
 import { Icon } from "../shell/Icon";
 
 export function OAuthLoginBox({
@@ -23,6 +24,7 @@ export function OAuthLoginBox({
 	onLogout: () => void;
 	compact?: boolean;
 }) {
+	const t = useBi();
 	const info = OAUTH_PROVIDERS[providerId];
 	const cred = draft.oauth?.[providerId];
 	const loggedIn = hasOAuthCredential(draft, providerId);
@@ -63,7 +65,7 @@ export function OAuthLoginBox({
 		abortRef.current = controller;
 		setBusy(true);
 		setError(undefined);
-		setStep({ phase: "starting", message: "正在初始化授权…" });
+		setStep({ phase: "starting", message: t("正在初始化授权…", "Starting authorization…") });
 		setManualInput("");
 
 		const manualPromise =
@@ -87,7 +89,7 @@ export function OAuthLoginBox({
 			onAuthorized(result);
 		} catch (err) {
 			if (!controller.signal.aborted) {
-				setError((err as Error).message || "OAuth 登录失败");
+				setError((err as Error).message || t("OAuth 登录失败", "OAuth sign-in failed"));
 			}
 		} finally {
 			if (abortRef.current === controller) {
@@ -115,42 +117,42 @@ export function OAuthLoginBox({
 			<div className="st-oauth-top">
 				<div className="grow">
 					<div className="st-oauth-title">
-						<span>一键 OAuth 登录</span>
-						<span className="tag api">{info.badge}</span>
+						<span>{t("一键 OAuth 登录", "One-Click OAuth")}</span>
+						<span className="tag api">{t(info.badge, info.badgeEn)}</span>
 						{loggedIn && (
 							<span className="tag ok">
 								<Icon name="check" size="s" />
-								已登录
+								{t("已登录", "Signed in")}
 							</span>
 						)}
 					</div>
 					<p className="st-oauth-desc">
 						{loggedIn
 							? syncedCount > 0
-								? `已授权并同步 ${syncedCount} 个账号可用模型，令牌到期前自动续期。`
-								: "已通过 OAuth 授权登录，令牌到期前自动续期。"
-							: info.description}
+								? t(`已授权并同步 ${syncedCount} 个账号可用模型，令牌到期前自动续期。`, `Authorized and synced ${syncedCount} models. Tokens auto-refresh.`)
+								: t("已通过 OAuth 授权登录，令牌到期前自动续期。", "Signed in via OAuth. Tokens refresh automatically.")
+							: t(info.description, info.descriptionEn)}
 					</p>
 				</div>
 				<div className="st-oauth-acts">
 					{busy ? (
 						<button type="button" className="btn sm" onClick={cancel}>
-							取消登录
+							{t("取消登录", "Cancel")}
 						</button>
 					) : loggedIn ? (
 						<>
 							<button type="button" className="btn sm" onClick={() => void start()}>
 								<Icon name="refresh" size="s" />
-								重新登录
+								{t("重新登录", "Re-sign in")}
 							</button>
 							<button type="button" className="btn ghost sm" onClick={onLogout}>
-								退出登录
+								{t("退出登录", "Sign out")}
 							</button>
 						</>
 					) : (
 						<button type="button" className="btn primary sm" onClick={() => void start()}>
 							<Icon name="sparkles" size="s" />
-							{info.loginLabel}
+							{t(info.loginLabel, info.loginLabelEn)}
 						</button>
 					)}
 				</div>
@@ -158,7 +160,7 @@ export function OAuthLoginBox({
 
 			{info.supportsEnterprise && !busy && (
 				<label className="st-oauth-ent">
-					<span>GitHub Enterprise 域名（可选，个人版留空）</span>
+					<span>{t("GitHub Enterprise 域名（可选，个人版留空）", "GitHub Enterprise domain (optional, leave blank for personal)")}</span>
 					<input
 						className="inp mono"
 						value={enterprise}
@@ -177,10 +179,10 @@ export function OAuthLoginBox({
 							<code className="st-oauth-code">{step.userCode}</code>
 							<button type="button" className="btn sm" onClick={() => void copyCode(step.userCode)}>
 								<Icon name={copied ? "check" : "copy"} size="s" />
-								{copied ? "已复制" : step.copied ? "已自动复制" : "复制验证码"}
+								{copied ? t("已复制", "Copied") : step.copied ? t("已自动复制", "Auto-copied") : t("复制验证码", "Copy code")}
 							</button>
 							<a className="btn ghost sm" href={step.verificationUri} target="_blank" rel="noreferrer">
-								打开授权页
+								{t("打开授权页", "Open Auth Page")}
 								<Icon name="ext" size="s" />
 							</a>
 						</div>
@@ -189,7 +191,7 @@ export function OAuthLoginBox({
 						<div className="st-oauth-pkce">
 							<div className="row">
 								<a className="btn sm" href={step.authUrl} target="_blank" rel="noreferrer">
-									重新打开 OpenRouter 授权页
+									{t("重新打开 OpenRouter 授权页", "Re-open OpenRouter Auth")}
 									<Icon name="ext" size="s" />
 								</a>
 							</div>
@@ -197,7 +199,7 @@ export function OAuthLoginBox({
 								<input
 									className="inp mono"
 									value={manualInput}
-									placeholder="若未自动跳回，可粘贴回调地址或授权码"
+									placeholder={t("若未自动跳回，可粘贴回调地址或授权码", "Paste callback URL or code if not redirected")}
 									onChange={(e) => setManualInput(e.target.value)}
 								/>
 								<button
@@ -206,7 +208,7 @@ export function OAuthLoginBox({
 									disabled={!manualInput.trim()}
 									onClick={() => manualResolveRef.current?.(manualInput.trim())}
 								>
-									提交
+									{t("提交", "Submit")}
 								</button>
 							</div>
 						</div>

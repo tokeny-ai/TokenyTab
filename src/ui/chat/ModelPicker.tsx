@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CUSTOM_PROVIDER, configuredProviders, currentModelId, listModels } from "../../shared/ai/models";
 import { saveSettings } from "../../shared/settings";
-import { useSettings } from "../hooks";
+import { useBi, useSettings } from "../hooks";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
 
@@ -10,6 +10,7 @@ const MAX_PER_PROVIDER = 40;
 /** `.model`: the current model; opens a list of models from the providers the user configured. */
 export function ModelPicker() {
 	const settings = useSettings();
+	const t = useBi();
 	const { surface, go } = useShell();
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -51,19 +52,19 @@ export function ModelPicker() {
 
 	return (
 		<span className="model-anchor" ref={root}>
-			<button type="button" className="model" title="切换模型" onClick={() => setOpen(!open)}>
-				<span className="ellipsis">{currentModelId(settings) || "选择模型"}</span>
+			<button type="button" className="model" title={t("切换模型", "Switch model")} onClick={() => setOpen(!open)}>
+				<span className="ellipsis">{currentModelId(settings) || t("选择模型", "Select model")}</span>
 				<Icon name="chevd" size="s" />
 			</button>
 			{open && (
 				<div className="model-pop" role="listbox">
-					<input className="model-q" placeholder="筛选模型…" value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
+					<input className="model-q" placeholder={t("筛选模型…", "Filter models…")} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
 					<div className="model-list">
-						{groups.length === 0 && <div className="meta model-empty">还没有配置模型服务商的 API Key</div>}
+						{groups.length === 0 && <div className="meta model-empty">{t("还没有配置模型服务商的 API Key", "No AI provider configured yet")}</div>}
 						{groups.map((g) => (
 							<div key={g.id}>
 								<div className="dd-sec">{g.name}</div>
-								{g.models.length === 0 && <div className="meta model-empty">没有匹配的模型</div>}
+								{g.models.length === 0 && <div className="meta model-empty">{t("没有匹配的模型", "No matching models")}</div>}
 								{g.models.map((m) => {
 									const on = settings.provider === g.id && (g.id === CUSTOM_PROVIDER || settings.modelId === m.id);
 									return (
@@ -86,7 +87,7 @@ export function ModelPicker() {
 					</div>
 					<button type="button" className="dd-item model-item" onClick={openSettings}>
 						<Icon name="settings" size="s" />
-						<span className="grow">模型与 API Key 设置</span>
+						<span className="grow">{t("模型与 API Key 设置", "Model & API Key Settings")}</span>
 					</button>
 				</div>
 			)}

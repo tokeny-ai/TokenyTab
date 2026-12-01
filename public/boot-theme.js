@@ -6,6 +6,9 @@
 	const CUSTOM_WP_KEY = "tokenytab-boot-custom-wp";
 	const root = document.documentElement;
 	try {
+		const cachedLang = localStorage.getItem("tokenytab-lang");
+		if (cachedLang === "zh-CN" || cachedLang === "en") root.lang = cachedLang;
+		else root.lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh-CN" : "en";
 		const raw = localStorage.getItem(BOOT_KEY);
 		if (!raw) return;
 		const data = JSON.parse(raw);

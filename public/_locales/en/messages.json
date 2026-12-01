@@ -1,0 +1,5 @@
+{
+	"name": { "message": "TokenyTab" },
+	"description": { "message": "AI-native New Tab & Side Panel: your personal AI workbench" },
+	"actionTitle": { "message": "Open TokenyTab Side Panel" }
+}

@@ -8,7 +8,7 @@ import { ChatView } from "../chat/ChatView";
 import { Composer } from "../chat/Composer";
 import { ConversationList } from "../chat/ConversationList";
 import { WeatherSky } from "../components/WeatherScene";
-import { useFocusState, useStoreQuery } from "../hooks";
+import { useBi, useFocusState, useStoreQuery } from "../hooks";
 import { NavPage } from "../nav/NavPage";
 import { AddToolModal } from "../overlays/AddToolModal";
 import { AppearanceDrawer } from "../overlays/AppearanceDrawer";
@@ -38,16 +38,17 @@ function useTabCount(): number {
 }
 
 function FocusPill({ endsAt, goal, onClick }: { endsAt: number; goal: string; onClick: () => void }) {
+	const t = useBi();
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
-		const t = setInterval(() => setNow(Date.now()), 1000);
-		return () => clearInterval(t);
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
 	}, []);
 	return (
-		<button type="button" className="pill focus-pill" onClick={onClick} title={`专注中：${goal} · 点击进入全屏倒计时`}>
+		<button type="button" className="pill focus-pill" onClick={onClick} title={t(`专注中：${goal} · 点击进入全屏倒计时`, `Focusing: ${goal} · Click for full-screen timer`)}>
 			<span className="dot" />
 			<b>{formatFocusClock(endsAt - now)}</b>
-			<span>专注中</span>
+			<span>{t("专注中", "Focusing")}</span>
 		</button>
 	);
 }
@@ -64,6 +65,7 @@ function Topbar({
 	focusChip?: ReactNode;
 }) {
 	const { view, go, thread } = useShell();
+	const t = useBi();
 	const tabCount = useTabCount();
 	const toggle = (v: View) => go(view === v ? "home" : v);
 	// Conversations working off screen: all of them on the home page, the others while one is open.
@@ -83,29 +85,33 @@ function Topbar({
 					className={`pill${historyOpen ? " on" : ""}`}
 					aria-expanded={historyOpen}
 					onClick={onToggleHistory}
-					title={away.length ? `历史对话 · ${away.length} 个对话正在进行${waiting ? "，有操作等你确认" : ""}` : "历史对话"}
+					title={
+						away.length
+							? t(`历史对话 · ${away.length} 个对话正在进行${waiting ? "，有操作等你确认" : ""}`, `History · ${away.length} running${waiting ? ", action awaiting approval" : ""}`)
+							: t("历史对话", "Chat History")
+					}
 				>
 					<Icon name="history" size="s" />
-					历史对话
+					{t("历史对话", "History")}
 					{away.length > 0 && (
 						<span className={`run-badge${waiting ? " waiting" : ""}`}>
 							<i className="run-dot" />
-							{waiting ? "待确认" : `${away.length} 进行中`}
+							{waiting ? t("待确认", "Confirm") : t(`${away.length} 进行中`, `${away.length} running`)}
 						</span>
 					)}
 				</button>
-				<button type="button" className="pill" onClick={() => toggle("tabs")} title="整理标签页">
+				<button type="button" className="pill" onClick={() => toggle("tabs")} title={t("整理标签页", "Organize tabs")}>
 					<Icon name="layers" size="s" />
-					<b>{tabCount}</b> 个标签
+					<b>{tabCount}</b> {t("个标签", "tabs")}
 					<Icon name="wand" size="s" />
 				</button>
 				<span className="sep" />
 				<nav className="tb-icons">
-					<IconButton icon="target" title="专注" on={view === "focus"} onClick={() => toggle("focus")} />
-					<IconButton icon="zap" title="网站工具" on={view === "tools" || view === "addtool"} onClick={() => toggle("tools")} />
-					<IconButton icon="layout" title="定制首页" on={view === "customize"} onClick={() => toggle("customize")} />
-					<IconButton icon="sliders" title="外观" on={view === "appearance"} onClick={() => toggle("appearance")} />
-					<IconButton icon="settings" title="设置" on={view === "models" || view === "settings" || view === "knowledge" || view === "workspaces"} onClick={() => toggle("settings")} />
+					<IconButton icon="target" title={t("专注", "Focus")} on={view === "focus"} onClick={() => toggle("focus")} />
+					<IconButton icon="zap" title={t("网站工具", "Site Tools")} on={view === "tools" || view === "addtool"} onClick={() => toggle("tools")} />
+					<IconButton icon="layout" title={t("定制首页", "Customize Home")} on={view === "customize"} onClick={() => toggle("customize")} />
+					<IconButton icon="sliders" title={t("外观", "Appearance")} on={view === "appearance"} onClick={() => toggle("appearance")} />
+					<IconButton icon="settings" title={t("设置", "Settings")} on={view === "models" || view === "settings" || view === "knowledge" || view === "workspaces"} onClick={() => toggle("settings")} />
 				</nav>
 			</div>
 		</header>
@@ -123,6 +129,7 @@ function IconButton({ icon, title, on, onClick }: { icon: IconName; title: strin
 /** 导航 | 卡片 switch above the composer; the thumb slides under the active button. */
 function Compass({ cardCount }: { cardCount: number }) {
 	const { page, setPage } = useShell();
+	const t = useBi();
 	const ref = useRef<HTMLDivElement>(null);
 	const [ready, setReady] = useState(false);
 	useLayoutEffect(() => {
@@ -133,17 +140,17 @@ function Compass({ cardCount }: { cardCount: number }) {
 		el.style.setProperty("--tw", `${on.offsetWidth}px`);
 		const raf = requestAnimationFrame(() => setReady(true));
 		return () => cancelAnimationFrame(raf);
-	}, [page, cardCount]);
+	}, [page, cardCount, t]);
 	return (
-		<div ref={ref} className={`compass${ready ? " ready" : ""}`} data-page={page} title="切换页面（← → 或滚轮）">
+		<div ref={ref} className={`compass${ready ? " ready" : ""}`} data-page={page} title={t("切换页面（← → 或滚轮）", "Switch view (← → or scroll)")}>
 			<span className="compass-thumb" />
 			<button type="button" className={page === 0 ? "on" : ""} onClick={() => setPage(0)}>
 				<Icon name="compass" size="s" className="needle" />
-				导航
+				{t("导航", "Home")}
 			</button>
 			<button type="button" className={page === 1 ? "on" : ""} onClick={() => setPage(1)}>
 				<Icon name="layout" size="s" />
-				卡片
+				{t("卡片", "Cards")}
 				{cardCount > 0 && <span className="count">{cardCount}</span>}
 			</button>
 		</div>
@@ -412,6 +419,7 @@ function useChromeMetrics(): void {
 }
 
 function HistoryPopover({ anchor, onClose, onPick }: { anchor: RefObject<HTMLButtonElement | null>; onClose: () => void; onPick: () => void }) {
+	const t = useBi();
 	const [right, setRight] = useState(360);
 
 	useLayoutEffect(() => {
@@ -438,14 +446,14 @@ function HistoryPopover({ anchor, onClose, onPick }: { anchor: RefObject<HTMLBut
 	return (
 		<>
 			<div className="pop-catch" onClick={onClose} />
-			<div className="popover v-history" role="dialog" aria-label="历史对话" style={{ right }}>
+			<div className="popover v-history" role="dialog" aria-label={t("历史对话", "Chat History")} style={{ right }}>
 				<div className="pop-head">
 					<span className="pop-ico">
 						<Icon name="history" />
 					</span>
-					<b>历史对话</b>
+					<b>{t("历史对话", "Chat History")}</b>
 					<span className="grow" />
-					<button type="button" className="ib sm" title="关闭" onClick={onClose}>
+					<button type="button" className="ib sm" title={t("关闭", "Close")} onClick={onClose}>
 						<Icon name="x" size="s" />
 					</button>
 				</div>
@@ -459,6 +467,7 @@ function HistoryPopover({ anchor, onClose, onPick }: { anchor: RefObject<HTMLBut
 
 export function NewTab() {
 	const shell = useShell();
+	const t = useBi();
 	const { view, go, appearance } = shell;
 	const board = useStoreQuery(["board"], listBoard, []);
 	const focus = useFocusState();
@@ -496,9 +505,9 @@ export function NewTab() {
 			return [
 				{
 					items: [
-						{ label: "新对话", icon: <Icon name="plus" size="s" />, run: shell.thread.newConversation },
-						{ label: "历史对话", icon: <Icon name="history" size="s" />, run: () => setHistoryOpen(true) },
-						{ label: "返回首页", icon: <Icon name="left" size="s" />, run: () => go("home") },
+						{ label: t("新对话", "New chat"), icon: <Icon name="plus" size="s" />, run: shell.thread.newConversation },
+						{ label: t("历史对话", "Chat history"), icon: <Icon name="history" size="s" />, run: () => setHistoryOpen(true) },
+						{ label: t("返回首页", "Back to Home"), icon: <Icon name="left" size="s" />, run: () => go("home") },
 					],
 				},
 			];
@@ -506,16 +515,16 @@ export function NewTab() {
 		return [
 			{
 				items: [
-					{ label: onCards ? "切换到导航" : "切换到卡片", icon: <Icon name={onCards ? "compass" : "blocks"} size="s" />, hint: onCards ? "←" : "→", run: () => shell.setPage(onCards ? 0 : 1) },
-					{ label: "历史对话", icon: <Icon name="history" size="s" />, run: () => setHistoryOpen(true) },
-					{ label: "整理标签页", icon: <Icon name="layers" size="s" />, run: () => go("tabs") },
+					{ label: onCards ? t("切换到导航", "Switch to Home") : t("切换到卡片", "Switch to Cards"), icon: <Icon name={onCards ? "compass" : "blocks"} size="s" />, hint: onCards ? "←" : "→", run: () => shell.setPage(onCards ? 0 : 1) },
+					{ label: t("历史对话", "Chat history"), icon: <Icon name="history" size="s" />, run: () => setHistoryOpen(true) },
+					{ label: t("整理标签页", "Organize tabs"), icon: <Icon name="layers" size="s" />, run: () => go("tabs") },
 				],
 			},
 			{
 				items: [
-					{ label: "定制首页", icon: <Icon name="layout" size="s" />, hint: "添加卡片", run: () => go("customize") },
-					{ label: "外观与壁纸", icon: <Icon name="sliders" size="s" />, run: () => go("appearance") },
-					{ label: "设置", icon: <Icon name="settings" size="s" />, run: () => go("settings") },
+					{ label: t("定制首页", "Customize Home"), icon: <Icon name="layout" size="s" />, hint: t("添加卡片", "Add cards"), run: () => go("customize") },
+					{ label: t("外观与壁纸", "Appearance & Wallpaper"), icon: <Icon name="sliders" size="s" />, run: () => go("appearance") },
+					{ label: t("设置", "Settings"), icon: <Icon name="settings" size="s" />, run: () => go("settings") },
 				],
 			},
 		];
