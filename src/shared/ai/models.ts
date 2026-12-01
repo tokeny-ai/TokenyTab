@@ -9,6 +9,8 @@ import { mistralProvider } from "@earendil-works/pi-ai/providers/mistral";
 import { moonshotaiProvider } from "@earendil-works/pi-ai/providers/moonshotai";
 import { moonshotaiCnProvider } from "@earendil-works/pi-ai/providers/moonshotai-cn";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import { opencodeProvider } from "@earendil-works/pi-ai/providers/opencode";
+import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
@@ -26,6 +28,8 @@ const PROVIDER_FACTORIES = [
 	moonshotaiProvider,
 	zaiProvider,
 	minimaxCnProvider,
+	opencodeGoProvider,
+	opencodeProvider,
 	openrouterProvider,
 	xaiProvider,
 	mistralProvider,

@@ -118,6 +118,7 @@ export function createWorkbenchAgent(options: {
 	const initialTools = router.selectTools(initialMessages);
 	const guardrails = createAgentGuardrails({ confirm: host.confirm });
 
+	const sessionId = options.sessionId ?? crypto.randomUUID();
 	const baseTransform = createContextTransformer({
 		model,
 		getActiveToolCount: () => agent.state.tools.length,
@@ -134,6 +135,7 @@ export function createWorkbenchAgent(options: {
 							apiKey: apiKeyFor(settings, compactModel.provider),
 							signal,
 							maxTokens: Math.min(1024, compactModel.maxTokens || 1024),
+							sessionId,
 						},
 					),
 				signal,
@@ -157,7 +159,7 @@ export function createWorkbenchAgent(options: {
 			tools: initialTools,
 			messages: initialMessages,
 		},
-		sessionId: options.sessionId,
+		sessionId,
 		transformContext,
 		convertToLlm,
 		streamFn: withRetryStream(models.streamSimple.bind(models)),

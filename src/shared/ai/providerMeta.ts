@@ -26,6 +26,8 @@ const META: Record<string, ProviderMeta> = {
 	openai: { name: "OpenAI", description: "GPT 系列模型", keyUrl: "https://platform.openai.com/api-keys", domain: "openai.com", model: "gpt-5.4-mini", color: "#10a37f" },
 	google: { name: "Google Gemini", description: "Gemini 系列模型", keyUrl: "https://aistudio.google.com/apikey", domain: "aistudio.google.com", model: "gemini-flash-latest", color: "#4285f4" },
 	moonshotai: { name: "Moonshot AI（国际）", description: "Moonshot AI 国际站", keyUrl: "https://platform.moonshot.ai/console/api-keys", domain: "moonshot.ai", icon: "providers/moonshot.svg", model: "kimi-k3.1-pro", color: "#111111" },
+	"opencode-go": { name: "OpenCode Go", description: "OpenCode 订阅制多模型聚合渠道（含免费模型）", keyUrl: "https://opencode.ai/auth", domain: "opencode.ai", model: "claude-haiku-5-5", color: "#111111" },
+	opencode: { name: "OpenCode Zen", description: "OpenCode 按量多模型聚合渠道（Claude / GPT / Gemini 等）", keyUrl: "https://opencode.ai/auth", domain: "opencode.ai", model: "claude-sonnet-5-5", color: "#18181b" },
 	openrouter: { name: "OpenRouter", description: "一个 Key 调用多家模型", keyUrl: "https://openrouter.ai/keys", domain: "openrouter.ai", model: "~anthropic/claude-sonnet-latest", color: "#6467f2" },
 	xai: { name: "xAI Grok", description: "Grok 系列模型", keyUrl: "https://console.x.ai", domain: "x.ai", model: "grok-4.7", color: "#111111" },
 	mistral: { name: "Mistral", description: "Mistral 系列模型", keyUrl: "https://console.mistral.ai/api-keys", domain: "mistral.ai", model: "mistral-large-latest", color: "#fa520f" },
@@ -34,7 +36,7 @@ const META: Record<string, ProviderMeta> = {
 };
 
 /** Settings order: Chinese providers first, then international, the custom endpoint last. */
-export const PROVIDER_ORDER = ["deepseek", "moonshotai-cn", "zai", "minimax-cn", "anthropic", "openai", "google", "moonshotai", "openrouter", "xai", "mistral", "groq", CUSTOM_PROVIDER];
+export const PROVIDER_ORDER = ["deepseek", "moonshotai-cn", "zai", "minimax-cn", "opencode-go", "opencode", "anthropic", "openai", "google", "moonshotai", "openrouter", "xai", "mistral", "groq", CUSTOM_PROVIDER];
 
 export function providerMeta(id: string, fallbackName = id): ProviderMeta {
 	return META[id] ?? { name: fallbackName, description: "", domain: "", color: "#8a8b93" };

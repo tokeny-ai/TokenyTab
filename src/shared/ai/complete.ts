@@ -31,7 +31,7 @@ export async function completeText(req: CompleteRequest): Promise<string> {
 			models.completeSimple(
 				model,
 				{ systemPrompt: req.system, messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }] },
-				{ apiKey: apiKeyFor(settings, model.provider), signal: req.signal, maxTokens: req.maxTokens },
+				{ apiKey: apiKeyFor(settings, model.provider), signal: req.signal, maxTokens: req.maxTokens, sessionId: crypto.randomUUID() },
 			),
 		req.signal,
 	);
@@ -53,6 +53,7 @@ export async function pingModel(settings: Settings, provider: string, modelId: s
 			apiKey: apiKeyFor(settings, provider) ?? (provider === "custom" ? "local" : undefined),
 			signal,
 			maxTokens: Math.min(1024, model.maxTokens || 1024),
+			sessionId: crypto.randomUUID(),
 		},
 	);
 	if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new Error(reply.errorMessage ?? `模型调用失败（${reply.stopReason}）`);
