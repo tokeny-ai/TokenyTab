@@ -312,5 +312,7 @@ html[data-card] .w:has(> .w-backdrop):hover {
 /* bleed 1px past the rounded clip box to prevent subpixel white seams under DPI scaling or page zoom */
 .w-backdrop { position: absolute; inset: -1px; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .w-backdrop ~ :is(.w-head, .w-body, .w-foot), .card:has(> .w-backdrop) { color: var(--fg); }
+.card:has(> .w-backdrop) > .card-foot,
+html[data-card="glass"] .card:has(> .w-backdrop) > .card-foot { background: transparent; border-top-color: var(--border); }
 .w-backdrop.dark ~ .w-body, .card:has(> .w-backdrop.dark) .card-body { text-shadow: 0 1px 3px rgb(0 0 0 / 20%); }
 html[data-card="glass"] .w:has(> .w-backdrop) .w-head .acts { background: color-mix(in srgb, var(--surface) 78%, transparent); border-color: color-mix(in srgb, var(--fg) 18%, transparent); }

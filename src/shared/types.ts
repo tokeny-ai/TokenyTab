@@ -1,3 +1,4 @@
+import type { RichCardSpec } from "./cardDsl";
 import type { CardSpec } from "./cards";
 
 // Domain records persisted in IndexedDB. Everything stays local; only the pieces an AI call needs
@@ -65,6 +66,7 @@ export interface Brief {
 }
 
 export type WidgetSpec =
+	| RichCardSpec
 	| { type: "markdown"; text: string }
 	| { type: "links"; links: { title: string; url: string }[] }
 	| { type: "countdown"; target: string; label?: string }

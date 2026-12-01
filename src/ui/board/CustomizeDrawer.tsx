@@ -3,7 +3,7 @@ import { type CSSProperties, useState } from "react";
 import { saveAppearance } from "../../shared/appearance";
 import { addToBoard, type CardSpec, deleteWidget, listBoard, removeFromBoard } from "../../shared/cards";
 import { getAll } from "../../shared/db";
-import { generateWidget } from "../../shared/features/widgets";
+import { generateWidget, widgetDefaultSpan } from "../../shared/features/widgets";
 import type { BoardItem, Widget } from "../../shared/types";
 import { IconButton, Status, TONES, type Tone } from "../cards/CardFrame";
 import { WIDGET_LOOK, widgetSubtitle } from "../cards/widgets";
@@ -122,7 +122,7 @@ export function CustomizeDrawer() {
 		setRequest("");
 		void action.run(async (signal) => {
 			const widget = await generateWidget(text, signal);
-			await addToBoard({ kind: "widget", id: widget.id });
+			await addToBoard({ kind: "widget", id: widget.id }, widgetDefaultSpan(widget));
 			toast(`已生成「${widget.title}」并添加到卡片页`);
 		});
 	};

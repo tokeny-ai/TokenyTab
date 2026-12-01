@@ -1,7 +1,13 @@
-import { getAll, newId, put } from "../db";
+import { CARD_DESIGNER_SKILL_INSTRUCTION } from "../cardDsl";
+import { getAll, newId, seedOnce } from "../db";
 import type { Skill } from "../types";
 
 const BUILTIN_SKILLS: Omit<Skill, "id">[] = [
+	{
+		name: "桌面卡片",
+		description: "按组件规范设计高颜值、可交互、多尺寸自适应的桌面卡片并放到首页",
+		instruction: CARD_DESIGNER_SKILL_INSTRUCTION,
+	},
 	{
 		name: "周报",
 		description: "根据本周浏览记录、完成的任务和收藏生成周报草稿",
@@ -30,13 +36,29 @@ const BUILTIN_SKILLS: Omit<Skill, "id">[] = [
 	},
 ];
 
-/** Built-in skills are seeded once, then fully user-editable. */
+let skillsSeeding: Promise<void> | undefined;
+
+/** Built-in skills are seeded atomically once via seedOnce; new v2 built-ins are appended once for existing installs. */
 export async function listSkills(): Promise<Skill[]> {
+	skillsSeeding ??= (async () => {
+		await seedOnce("skills-seeded", "skills", (existing) =>
+			existing.length === 0 ? BUILTIN_SKILLS.map((s) => ({ ...s, id: newId() })) : [],
+		);
+		await seedOnce("skills-seeded-v4", "skills", (existing) => {
+			const cardSkill = BUILTIN_SKILLS.find((s) => s.name === "桌面卡片");
+			if (!cardSkill) return [];
+			const cur = existing.find((s) => s.name === cardSkill.name);
+			if (!cur) return [{ ...cardSkill, id: newId() }];
+			if (cur.instruction === cardSkill.instruction) return [];
+			return [{ ...cur, description: cardSkill.description, instruction: cardSkill.instruction }];
+		});
+	})().catch((err: unknown) => {
+		skillsSeeding = undefined;
+		throw err;
+	});
+	await skillsSeeding;
 	const skills = await getAll("skills");
-	if (skills.length > 0) return skills.sort((a, b) => a.name.localeCompare(b.name));
-	const seeded = BUILTIN_SKILLS.map((s) => ({ ...s, id: newId() }));
-	for (const s of seeded) await put("skills", s);
-	return seeded;
+	return skills.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The instruction for "/name args": a user skill or a built-in command. */

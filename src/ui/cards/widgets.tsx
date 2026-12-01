@@ -14,9 +14,11 @@ import type { IconName } from "../shell/Icon";
 import { CardFrame, Empty, IconButton, Status, type Tone } from "./CardFrame";
 import { useCanvas } from "./context";
 import { Favicon } from "./parts";
+import { RichWidgetCard } from "./RichWidgetCard";
 
 /** Icon and colour per widget type (card head and the customize library). */
 export const WIDGET_LOOK: Record<WidgetSpec["type"], { icon: IconName; tone: Tone }> = {
+	card: { icon: "sparkles", tone: "indigo" },
 	json: { icon: "trend", tone: "blue" },
 	feed: { icon: "news", tone: "orange" },
 	countdown: { icon: "clock", tone: "violet" },
@@ -28,6 +30,8 @@ export const WIDGET_LOOK: Record<WidgetSpec["type"], { icon: IconName; tone: Ton
 
 export function widgetSubtitle(spec: WidgetSpec): string {
 	switch (spec.type) {
+		case "card":
+			return spec.subtitle ?? "AI 智能桌面卡片";
 		case "json":
 			return `${hostOf(spec.url)} · ${spec.refreshMinutes ?? 5} 分钟刷新`;
 		case "feed":
@@ -219,6 +223,8 @@ function JsonFields({ id, spec }: { id: string; spec: Extract<WidgetSpec, { type
 function WidgetBody({ widget }: { widget: Widget }) {
 	const spec = widget.spec;
 	switch (spec.type) {
+		case "card":
+			return null;
 		case "markdown":
 			return <Markdown text={spec.text} className="small" />;
 		case "links":
@@ -262,6 +268,9 @@ export function WidgetCard({ id }: { id: string }) {
 				<Empty>这个小组件已被删除。</Empty>
 			</CardFrame>
 		);
+	if (widget.spec.type === "card") {
+		return <RichWidgetCard widget={widget} spec={widget.spec} />;
+	}
 	const look = WIDGET_LOOK[widget.spec.type];
 	return (
 		<CardFrame

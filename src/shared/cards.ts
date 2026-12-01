@@ -363,15 +363,17 @@ export async function listBoard(): Promise<BoardItem[]> {
 	return (await getAll("board")).sort((a, b) => a.order - b.order);
 }
 
-export async function addToBoard(card: CardSpec, options: { pinned?: boolean } = {}): Promise<BoardItem> {
+export async function addToBoard(card: CardSpec, options: { pinned?: boolean; cw?: number; ch?: number } = {}): Promise<BoardItem> {
 	const items = await getAll("board");
+	const def = defaultSpan(card);
 	const item: BoardItem = {
 		id: newId(),
 		card,
 		pinned: options.pinned ?? false,
 		order: Math.max(-1, ...items.map((p) => p.order)) + 1,
 		createdAt: Date.now(),
-		...defaultSpan(card),
+		cw: options.cw ?? def.cw,
+		ch: options.ch ?? def.ch,
 	};
 	await put("board", item);
 	return item;

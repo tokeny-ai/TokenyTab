@@ -15,7 +15,7 @@ import {
 	searchHistory,
 	toSavedTab,
 } from "../browser";
-import { type CardSpec, parseShowCard, SHOW_CARD_DOC } from "../cards";
+import { addToBoard, type CardSpec, listBoard, parseShowCard, saveBoard, SHOW_CARD_DOC } from "../cards";
 import { getAll } from "../db";
 import { type AutomationSchedule, describeSchedule, listAutomations, saveAutomation } from "../features/automations";
 import { buildBrief } from "../features/brief";
@@ -25,7 +25,7 @@ import { getFolderStatus, readLocalFile, saveToFolder, searchLocalFiles } from "
 import { forgetMemory, type MemoryCategory, saveMemory } from "../features/memory";
 import { addNote, searchNotes } from "../features/notes";
 import { addTasks, selectTasks, setTaskDone, type TaskScope } from "../features/tasks";
-import { addWidget, WIDGET_SPEC_DOC } from "../features/widgets";
+import { addWidget, updateWidget, WIDGET_SPEC_DOC, widgetDefaultSpan } from "../features/widgets";
 import { planTabClusters, restoreWorkspace, saveWorkspace, semanticHistorySearch } from "../features/workspace";
 import { BUILTIN_TOOLS } from "../sitetools/catalog";
 import { agentToolName } from "../sitetools/store";
@@ -483,12 +483,49 @@ export function createCoreTools(host: ToolHost): AgentTool<any, ToolCardDetails>
 		}),
 		defineTool({
 			name: "create_widget",
-			label: "创建小组件",
-			description: `在首页添加一个小组件。${WIDGET_SPEC_DOC}`,
-			parameters: obj({ title: str(), spec: unknown({ description: "小组件 spec JSON 对象" }) }),
+			label: "创建桌面卡片",
+			description: `设计并创建一个高颜值、可交互、多尺寸自适应的桌面卡片，并自动放到首页/卡片页。优先使用 {"type":"card", ...} 组合规范。\n${WIDGET_SPEC_DOC}`,
+			parameters: obj({
+				title: str({ description: "简洁的卡片标题" }),
+				spec: unknown({ description: '卡片 spec JSON 对象（推荐 {"type":"card", ...}）' }),
+				pin: opt(bool({ description: "是否固定到首页「常用卡片」，默认 true" })),
+			}),
 			execute: async (_id, p) => {
 				const widget = await addWidget(p.title, p.spec as WidgetSpec);
-				return ok(`已添加小组件「${widget.title}」(${widget.spec.type})`, { kind: "widget", id: widget.id });
+				const span = widgetDefaultSpan(widget);
+				const pinned = p.pin !== false;
+				await addToBoard({ kind: "widget", id: widget.id }, { pinned, ...span });
+				return ok(
+					`已创建桌面卡片「${widget.title}」（ID: ${widget.id}，推荐尺寸 ${span.cw}×${span.ch}，已${pinned ? "固定到首页" : "添加到卡片页"}，支持自由调整大小与拖拽）。`,
+					{ kind: "widget", id: widget.id },
+				);
+			},
+		}),
+		defineTool({
+			name: "update_widget",
+			label: "修改桌面卡片",
+			description: "按 ID 更新已有桌面卡片的标题或 spec（布局、组件、配色背景、数据源、交互状态或推荐尺寸），立即生效。",
+			parameters: obj({
+				id: str({ description: "要修改的卡片 ID" }),
+				title: opt(str({ description: "可选新标题" })),
+				spec: opt(unknown({ description: "可选完整新 spec JSON 对象" })),
+			}),
+			execute: async (_id, p) => {
+				const widget = await updateWidget(p.id, { title: p.title, spec: p.spec as WidgetSpec | undefined });
+				const span = widgetDefaultSpan(widget);
+				if (p.spec) {
+					const board = await listBoard();
+					let changed = false;
+					const next = board.map((item) => {
+						if (item.card.kind === "widget" && item.card.id === widget.id && (item.cw !== span.cw || item.ch !== span.ch)) {
+							changed = true;
+							return { ...item, cw: span.cw, ch: span.ch };
+						}
+						return item;
+					});
+					if (changed) await saveBoard(next);
+				}
+				return ok(`已更新桌面卡片「${widget.title}」（ID: ${widget.id}）`, { kind: "widget", id: widget.id });
 			},
 		}),
 	];
