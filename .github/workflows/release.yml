@@ -25,6 +25,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -93,34 +95,31 @@ jobs:
             release/${{ steps.meta.outputs.zip_name }}
             release/SHA256SUMS.txt
 
+      - name: Generate release notes
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          ZIP_NAME: ${{ steps.meta.outputs.zip_name }}
+        run: |
+          node scripts/release-notes.mjs \
+            --tag "$TAG" \
+            --zip "$ZIP_NAME" \
+            --out "release/RELEASE_NOTES.md"
+          cat "release/RELEASE_NOTES.md"
+
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
-          VERSION: ${{ steps.meta.outputs.version }}
           ZIP_NAME: ${{ steps.meta.outputs.zip_name }}
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
           ZIP_PATH="release/${ZIP_NAME}"
           CHECKSUM_PATH="release/SHA256SUMS.txt"
-          SHA256=$(awk '{print $1}' "$CHECKSUM_PATH")
-
-          NOTES=$(cat <<EOF
-          ## 安装方式（Chrome / Edge）
-
-          1. 下载下方附件 \`${ZIP_NAME}\` 并解压到本地目录。
-          2. 打开 \`chrome://extensions\`（Edge 打开 \`edge://extensions\`）并开启右上角 **开发者模式**。
-          3. 点击 **加载已解压的扩展程序**，选择解压后的目录即可使用。
-
-          ## 校验信息
-
-          - 文件：\`${ZIP_NAME}\`
-          - SHA-256：\`${SHA256}\`
-          EOF
-          )
+          NOTES_PATH="release/RELEASE_NOTES.md"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP_PATH" "$CHECKSUM_PATH" --clobber
+            gh release edit "$TAG" --title "TokenyTab ${TAG}" --notes-file "$NOTES_PATH"
           else
             ARGS=(
               "$TAG"
@@ -128,8 +127,7 @@ jobs:
               "$CHECKSUM_PATH"
               --title "TokenyTab ${TAG}"
               --target "$GITHUB_SHA"
-              --notes "$NOTES"
-              --generate-notes
+              --notes-file "$NOTES_PATH"
             )
             if [ "$PRERELEASE" = "true" ]; then
               ARGS+=(--prerelease)

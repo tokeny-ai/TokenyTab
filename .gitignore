@@ -6,5 +6,6 @@ prototypes/
 # store packages (npm run package)
 release/*.zip
 release/SHA256SUMS.txt
+release/RELEASE_NOTES.md
 # downloaded sources for scripts/build-places.mjs
 .cache/

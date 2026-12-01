@@ -14,6 +14,7 @@
 		"build": "vite build",
 		"check": "tsc --noEmit",
 		"package": "npm run build && node scripts/package.mjs",
+		"release:notes": "node scripts/release-notes.mjs",
 		"places": "node scripts/build-places.mjs"
 	},
 	"dependencies": {

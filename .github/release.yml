@@ -1,0 +1,31 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - duplicate
+      - invalid
+  categories:
+    - title: 新增功能
+      labels:
+        - enhancement
+        - feature
+        - feat
+    - title: 优化改进
+      labels:
+        - improvement
+        - refactor
+        - perf
+        - documentation
+        - chore
+    - title: Bug 修复
+      labels:
+        - bug
+        - fix
+    - title: 破坏性变更
+      labels:
+        - breaking
+        - breaking-change
+        - compatibility
+    - title: 其他变更
+      labels:
+        - "*"
