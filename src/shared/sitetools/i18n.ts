@@ -2,6 +2,7 @@ import { getLocale, type Locale } from "../i18n";
 import type { SiteTool } from "./types";
 
 export const TOOL_CATEGORY_EN: Record<string, string> = {
+	"AI 对话": "AI Chat",
 	搜索资讯: "Search & News",
 	创作设计: "Create & Design",
 	文档效率: "Docs & Productivity",
@@ -19,6 +20,13 @@ export function toolCategoryLabel(category: string, locale: Locale = getLocale()
 
 /** Tools enabled out of the box when the user runs TokenyTab in English / international mode. */
 export const DEFAULT_ON_EN = new Set<string>([
+	"chatgpt-ask",
+	"claude-ask",
+	"gemini-ask",
+	"deepseek-ask",
+	"qwen-ask",
+	"perplexity-ask",
+	"grok-ask",
 	"google-search",
 	"hn-search",
 	"hn-front",

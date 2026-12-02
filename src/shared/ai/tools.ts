@@ -572,7 +572,12 @@ export function describeToolCall(name: string, args: Record<string, unknown>, si
 	if (siteTools?.length) registerSiteToolLabels(siteTools);
 	const label = dynamicSiteLabels.get(name) ?? getStaticLabels()[name] ?? name;
 	const url = typeof args.url === "string" ? hostOf(args.url) : "";
-	const query = typeof args.query === "string" ? args.query : "";
+	const query =
+		typeof args.query === "string"
+			? args.query
+			: typeof args.prompt === "string"
+				? args.prompt.replace(/\s+/g, " ").slice(0, 48)
+				: "";
 	// browser_fill_form: field count; browser_click_at: the point; photopea_run: the step's own label.
 	const detail =
 		typeof args.label === "string"

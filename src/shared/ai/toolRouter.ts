@@ -26,6 +26,13 @@ const PHOTOPEA_INTENT = /photopea|修图|p图|\bps\b|画布|海报|封面|图层
 
 /** Bidirectional synonym groups so natural Chinese/English queries match site tools reliably. */
 const SYNONYM_GROUPS: string[][] = [
+	["多模型", "会诊", "圆桌", "对比模型", "对比回答", "各家ai", "网页对话", "ask web chat"],
+	["chatgpt", "gpt"],
+	["deepseek", "深度求索"],
+	["kimi", "月之暗面"],
+	["qwen", "千问", "通义", "通义千问"],
+	["doubao", "豆包"],
+	["perplexity", "pplx"],
 	["天气", "气温", "下雨", "穿衣", "空气质量", "台风", "weather", "forecast"],
 	["视频", "up主", "番剧", "弹幕", "b站", "bilibili", "youtube", "油管", "抖音"],
 	["笔记", "攻略", "测评", "种草", "小红书", "xiaohongshu", "xhs"],

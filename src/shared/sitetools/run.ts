@@ -7,6 +7,7 @@ import { describeWeather, getWeather } from "../features/weather";
 import { getLocale, isEn } from "../i18n";
 import { loadSettings } from "../settings";
 import { type ExtractedPage, extractPage } from "./extract";
+import { runAiChatTool } from "./aiChat";
 import { CAPABILITY_BUILTINS } from "./capabilities";
 import { runIloveimg } from "./iloveimg";
 import type { SiteResultItem, SiteTool, SiteToolResult } from "./types";
@@ -274,6 +275,10 @@ function utf8Base64(text: string): string {
 type ToolOutput = Omit<SiteToolResult, "toolId" | "durationMs">;
 
 const BUILTINS: Record<string, (tool: SiteTool, args: Record<string, string>, ctx: SiteToolContext) => Promise<ToolOutput>> = {
+	async "ai-chat"(tool, args, ctx) {
+		return runAiChatTool(tool, args, ctx.signal);
+	},
+
 	async mermaid(_tool, args, ctx) {
 		const b64 = utf8Base64(args.code).replace(/\+/g, "-").replace(/\//g, "_");
 		const url = `https://mermaid.ink/img/${b64}?type=png&bgColor=FFFFFF&width=1200`;

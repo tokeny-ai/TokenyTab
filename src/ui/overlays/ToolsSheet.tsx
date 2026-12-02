@@ -17,6 +17,7 @@ const CATS = [ALL, ENABLED, ...CATEGORIES, MINE];
 
 /** Execution badge: how the tool reaches the site (prototype `.tag.read/.act/.api/.app/.local`). */
 function modeTag(t: SiteTool, en: boolean): [string, string] {
+	if (t.builtin === "ai-chat") return ["app", en ? "AI Chat" : "AI 对话"];
 	if (t.kind === "act") return ["act", en ? "Action" : "操作"];
 	if (t.kind === "app" || t.mode === "app") return ["app", en ? "Web App" : "网页应用"];
 	if (t.mode === "api") return ["api", "API"];
@@ -25,6 +26,19 @@ function modeTag(t: SiteTool, en: boolean): [string, string] {
 
 /** Showcase of web-app tools: brand colour only as a corner glow and icon; the example prompt is the call to action. */
 const FEATURED: { id: string; title: string; titleEn: string; tagline: string; taglineEn: string; icon: string; brand: string; ask: string; askEn: string; steps: string[]; stepsEn: string[] }[] = [
+	{
+		id: "chatgpt-ask",
+		title: "多模型网页会诊",
+		titleEn: "Multi-AI Web Council",
+		tagline: "后台直连 ChatGPT / Claude / Gemini / DeepSeek / Qwen / 豆包 / Perplexity / Grok",
+		taglineEn: "Query ChatGPT, Claude, Gemini, DeepSeek, Qwen, Perplexity & Grok in parallel",
+		icon: "AI",
+		brand: "#10a37f",
+		ask: "把「独立开发者做 SaaS 最容易踩的 3 个坑」同时问一下 ChatGPT、Claude 和 DeepSeek，汇总它们的共识与分歧",
+		askEn: "Ask ChatGPT, Claude, and Gemini for the top 3 SaaS pitfalls for solo founders, then compare their answers",
+		steps: ["复用网页登录态", "多标签并发提问", "提取全文汇总对比"],
+		stepsEn: ["Reuse web login", "Query tabs in parallel", "Compare full replies"],
+	},
 	{
 		id: "photopea-edit",
 		title: "Photopea",
