@@ -89,9 +89,12 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"button[aria-label*='Stop streaming']",
 			"button[aria-label*='Stop generating']",
 			"button[aria-label*='停止']",
+			// "正在思考" status shown before the first token arrives.
+			"[data-response-starting]",
 			".result-streaming",
 		],
 		assistantSelectors: [
+			"h4[data-conversation-role='assistant'] + div",
 			"[data-message-author-role='assistant'] .markdown",
 			"article[data-turn='assistant'] .markdown",
 			"[data-message-author-role='assistant']",
@@ -100,10 +103,14 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"article[data-turn='assistant'] [class*='thought']",
 			"[data-message-author-role='assistant'] [class*='thought']",
 		],
-		userTurnSelectors: ["[data-message-author-role='user']", "article[data-turn='user']"],
-		stripSelectors: [...COMMON_STRIP, "[data-message-author-role='assistant'] [class*='thought']"],
+		userTurnSelectors: ["h4[data-conversation-role='user']", "[data-message-author-role='user']", "article[data-turn='user']"],
+		stripSelectors: [...COMMON_STRIP, "[data-markdown-copy='exclude']", "[data-message-author-role='assistant'] [class*='thought']"],
 		loginUrlPatterns: ["auth.openai.com", "/auth/login"],
-		loginDomSelectors: ["[data-testid='login-button'][data-modal='true']", "dialog [data-testid='login-button']"],
+		loginDomSelectors: [
+			"[data-testid='modal-expired-session']",
+			"[data-testid='login-button'][data-modal='true']",
+			"dialog [data-testid='login-button']",
+		],
 	},
 	claude: {
 		id: "claude",
@@ -202,11 +209,13 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"textarea",
 		],
 		sendSelectors: [
-			"div[role='button'].ds-icon-button:not([aria-disabled='true'])",
+			"div[role='button'].ds-button--filled.ds-button--circle:not(.ds-button--disabled):not([aria-disabled='true'])",
 			"button[aria-label*='Send']:not([disabled])",
 			"button[aria-label*='发送']:not([disabled])",
 		],
 		stopSelectors: [
+			// While answering, the send button turns into the stop button; idle with an empty box it is disabled.
+			"div[role='button'].ds-button--filled.ds-button--circle:not(.ds-button--disabled)",
 			"div[role='button'][aria-label*='Stop']",
 			"div[role='button'][aria-label*='停止']",
 			"button[aria-label*='Stop']",
@@ -246,6 +255,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"button[aria-label*='Send']:not([disabled])",
 		],
 		stopSelectors: [
+			".send-button-container.stop",
 			".stop-button",
 			"[class*='stop-button']",
 			"button[aria-label*='停止']",
@@ -257,8 +267,8 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[class*='segment-assistant'] [class*='markdown']",
 			"[class*='assistant'] .markdown-body",
 		],
-		thinkSelectors: ["[class*='thinking-process']"],
-		stripSelectors: [...COMMON_STRIP, "[class*='thinking-process']", "[class*='search-process']"],
+		thinkSelectors: ["[class*='thinking-container']", "[class*='thinking-process']"],
+		stripSelectors: [...COMMON_STRIP, "[class*='thinking-container']", "[class*='thinking-process']", "[class*='search-process']"],
 		loginUrlPatterns: ["/login"],
 		loginDomSelectors: ["[class*='login-modal']", "[class*='auth-modal']"],
 	},
@@ -353,7 +363,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[class*='think-block']",
 			"[data-testid='message_action_bar']",
 		],
-		loginUrlPatterns: ["/login", "passport."],
+		loginUrlPatterns: ["/login", "passport.", "from_logout"],
 		loginDomSelectors: ["[data-testid*='login_modal']", "[class*='login-modal']"],
 	},
 	perplexity: {
@@ -378,6 +388,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 		],
 		sendSelectors: [
 			"button[aria-label='Submit']:not([disabled])",
+			"button[aria-label='提交']:not([disabled])",
 			"button[data-testid='submit-button']:not([disabled])",
 			"button[aria-label*='Send']:not([disabled])",
 			"button[type='submit']:not([disabled])",
@@ -428,12 +439,15 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[data-testid*='stop']",
 		],
 		assistantSelectors: [
+			"[data-testid='assistant-message'] [class*='sd:space-y']",
+			"[data-testid='assistant-message']",
 			".message-bubble .response-content-markdown",
 			".response-content-markdown",
 			"[class*='items-start'] .prose",
 			"div[dir='auto'].markdown",
 			".prose",
 		],
+		userTurnSelectors: ["[data-testid='user-message']"],
 		thinkSelectors: ["[class*='thinking-container']", "details"],
 		stripSelectors: [...COMMON_STRIP, "[class*='thinking-container']", "details"],
 		loginUrlPatterns: ["accounts.x.ai", "/sign-in", "x.com/i/flow/login"],
@@ -466,7 +480,16 @@ export function resolveAiChatAdapter(toolOrChatId: string): AiChatAdapter | unde
 
 const MAX_REPLY_CHARS = 24_000;
 const READY_TIMEOUT_MS = 14_000;
-const STREAM_TIMEOUT_MS = 120_000;
+/** Nothing arrived and the site shows no generating indicator for this long: give up waiting. */
+const STREAM_IDLE_TIMEOUT_MS = 120_000;
+/** The site still shows it is generating but the reply has not changed for this long (long reasoning, research). */
+const STREAM_STALL_TIMEOUT_MS = 10 * 60_000;
+/** Hard cap for one turn, so a stop selector matching something unrelated cannot hold the turn forever. */
+const STREAM_MAX_MS = 30 * 60_000;
+/** After opening a `?q=` entry URL, how long the site gets to send the prompt itself before we submit it. */
+const URL_AUTOSTART_GRACE_MS = 3_000;
+/** After sending, how long the prompt may stay in the input box before the send counts as swallowed. */
+const SUBMIT_CONFIRM_MS = 4_000;
 /** Fast ~6fps poll while streaming so tokens appear smoothly in real time inside TokenyTab's chat view. */
 const LIVE_POLL_MS = 160;
 /** Require ~1.6s of non-streaming stability with unchanged reply text before finishing the turn. */
@@ -640,13 +663,15 @@ function probeChatPage(cfg: {
 	};
 }
 
-/** Injected into the target tab: fills the chat box (textarea or contenteditable) and triggers send. */
+/**
+ * Injected into the target tab: fills the chat box (textarea or contenteditable) and sends it exactly once, with the
+ * composer's send button or, when none is found next to the input, a single Enter key press.
+ */
 async function fillAndSubmitPrompt(cfg: {
 	prompt: string;
-	usesUrlQuery: boolean;
 	inputSelectors: string[];
 	sendSelectors: string[];
-}): Promise<{ submitted: boolean; autoStarted: boolean }> {
+}): Promise<{ submitted: boolean }> {
 	const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 	const isVisible = (el: Element | null): el is HTMLElement => {
 		if (!el || !(el instanceof HTMLElement)) return false;
@@ -669,13 +694,14 @@ async function fillAndSubmitPrompt(cfg: {
 	};
 
 	const inputEl = findFirst(cfg.inputSelectors);
-	if (!inputEl) return { submitted: false, autoStarted: false };
+	if (!inputEl) return { submitted: false };
 
 	const readVal = () =>
 		(inputEl instanceof HTMLTextAreaElement || inputEl instanceof HTMLInputElement ? inputEl.value : inputEl.innerText || "").trim();
+	const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
 
-	const existing = readVal();
-	if (!existing || (!cfg.usesUrlQuery && existing !== cfg.prompt.trim())) {
+	// A `?q=` URL may have prefilled the prompt already; anything else in the box (a draft, a partial prefill) is replaced.
+	if (normalize(readVal()) !== normalize(cfg.prompt)) {
 		inputEl.focus();
 		if (inputEl instanceof HTMLTextAreaElement || inputEl instanceof HTMLInputElement) {
 			const proto = inputEl instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -692,7 +718,11 @@ async function fillAndSubmitPrompt(cfg: {
 				sel.removeAllRanges();
 				sel.addRange(range);
 			}
+			// Lexical/ProseMirror pick up the new selection on `selectionchange`, which fires asynchronously: inserting at
+			// once appends to the old caret instead of replacing, and reading back at once still sees the old text.
+			await wait(50);
 			document.execCommand("insertText", false, cfg.prompt);
+			await wait(50);
 			if (!readVal()) {
 				const dt = new DataTransfer();
 				dt.setData("text/plain", cfg.prompt);
@@ -701,34 +731,41 @@ async function fillAndSubmitPrompt(cfg: {
 		}
 		await wait(280);
 	}
+	if (!readVal()) return { submitted: false };
 
-	let sendBtn = findFirst(cfg.sendSelectors);
-	if (!sendBtn) {
-		const container = inputEl.closest("form, fieldset, [class*='input'], [class*='composer'], [class*='editor']") ?? inputEl.parentElement;
-		if (container) {
-			const btns = [...container.querySelectorAll("button:not([disabled]), div[role='button']:not([aria-disabled='true'])")].filter(isVisible);
-			sendBtn = btns.at(-1) ?? null;
+	// The send button is looked up only in the composer around the input (its nearest ancestors), never page-wide, and
+	// never an attach / voice / stop control: the last match in DOM order is the send button on every supported site.
+	const NOT_SEND = /attach|upload|file|voice|mic|record|stop|上传|附件|文件|语音|录音|停止/i;
+	const isSendCandidate = (el: HTMLElement) =>
+		isVisible(el) &&
+		!el.contains(inputEl) &&
+		!(el as HTMLButtonElement).disabled &&
+		el.getAttribute("aria-disabled") !== "true" &&
+		!el.querySelector("input[type='file']") &&
+		!NOT_SEND.test(`${el.getAttribute("aria-label") ?? ""} ${el.getAttribute("title") ?? ""} ${el.getAttribute("data-testid") ?? ""}`);
+	const findSendButton = (): HTMLElement | null => {
+		let scope = inputEl.parentElement;
+		for (let depth = 0; scope && scope !== document.body && depth < 12; depth++, scope = scope.parentElement) {
+			for (const sel of cfg.sendSelectors) {
+				try {
+					const matches = [...scope.querySelectorAll<HTMLElement>(sel)].filter(isSendCandidate);
+					if (matches.length > 0) return matches[matches.length - 1];
+				} catch {
+					/* ignore invalid selector */
+				}
+			}
 		}
-	} else if (cfg.sendSelectors[0]?.includes("ds-icon-button")) {
-		const allBtns = [...document.querySelectorAll(cfg.sendSelectors[0])].filter(isVisible);
-		if (allBtns.length > 1) sendBtn = allBtns.at(-1)!;
-	}
+		return null;
+	};
 
+	const sendBtn = findSendButton();
 	if (sendBtn) {
 		sendBtn.click();
-		await wait(380);
-	}
-
-	if (readVal().length > 0) {
+	} else {
 		inputEl.focus();
-		const enterInit: KeyboardEventInit = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
-		inputEl.dispatchEvent(new KeyboardEvent("keydown", enterInit));
-		inputEl.dispatchEvent(new KeyboardEvent("keypress", enterInit));
-		inputEl.dispatchEvent(new KeyboardEvent("keyup", enterInit));
-		await wait(300);
+		inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
 	}
-
-	return { submitted: true, autoStarted: Boolean(cfg.usesUrlQuery && !existing) };
+	return { submitted: true };
 }
 
 /** Injected into the target tab when the user clicks Stop in TokenyTab. */
@@ -831,6 +868,8 @@ export interface StreamAiChatResult {
 	url: string;
 	tabId: number;
 	aborted?: boolean;
+	/** Waiting for the reply timed out: `text` is what had arrived by then and may be incomplete. */
+	truncated?: boolean;
 }
 
 export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<StreamAiChatResult> {
@@ -965,9 +1004,18 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 			usedUrlQuery = false;
 		}
 
-		if (usedUrlQuery && !state?.isStreaming && (state?.assistantCount ?? 0) === 0 && !state?.hasUserTurn && !state?.inputText) {
-			await sleep(900);
-			state = await probe();
+		const startedFromUrl = (st: PageProbeState | undefined) =>
+			Boolean(st?.isStreaming || st?.hasUserTurn || ((st?.assistantCount ?? 0) > 0 && st?.latestReply));
+
+		// A `?q=` entry URL can make the site prefill and send the prompt itself: give it a moment before submitting, so
+		// the prompt is never sent twice.
+		if (usedUrlQuery) {
+			const graceDeadline = Date.now() + URL_AUTOSTART_GRACE_MS;
+			while (!startedFromUrl(state) && Date.now() < graceDeadline) {
+				if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+				await sleep(350);
+				state = await probe();
+			}
 		}
 
 		// 2. Capture baseline counts before submitting this turn so multi-turn tabs never echo the previous turn!
@@ -975,24 +1023,10 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 		const baselineThinkCount = usedUrlQuery ? 0 : (state?.thinkCount ?? 0);
 		const baselineReply = usedUrlQuery ? "" : (state?.latestReply ?? "");
 
-		const alreadyRunningFromUrl =
-			usedUrlQuery &&
-			(Boolean(state?.isStreaming) || Boolean(state?.hasUserTurn) || ((state?.assistantCount ?? 0) > 0 && Boolean(state?.latestReply)));
-
-		if (!alreadyRunningFromUrl) {
-			const [sub] = await chrome.scripting.executeScript({
-				target: { tabId },
-				func: fillAndSubmitPrompt,
-				args: [
-					{
-						prompt: effectivePrompt,
-						usesUrlQuery: usedUrlQuery,
-						inputSelectors: adapter.inputSelectors,
-						sendSelectors: adapter.sendSelectors,
-					},
-				],
-			});
-			if (!sub?.result?.submitted && !usedUrlQuery) {
+		const submitArgs = { prompt: effectivePrompt, inputSelectors: adapter.inputSelectors, sendSelectors: adapter.sendSelectors };
+		if (!(usedUrlQuery && startedFromUrl(state))) {
+			const [sub] = await chrome.scripting.executeScript({ target: { tabId }, func: fillAndSubmitPrompt, args: [submitArgs] });
+			if (!sub?.result?.submitted) {
 				keepTabOpen = true;
 				await chrome.tabs.update(tabId, { active: true }).catch(() => {});
 				throw new Error(
@@ -1002,13 +1036,36 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 					),
 				);
 			}
+			// The click or Enter can be swallowed (signed-out guest mode, a popup in the way): every supported site empties
+			// the box right after sending, so a prompt still sitting there with nothing started means it never left.
+			const notSent = (st: PageProbeState | undefined) =>
+				Boolean(st?.inputText && !st.isStreaming && st.assistantCount <= baselineCount && !st.hasLoginGate && !st.hasChallenge);
+			const confirmDeadline = Date.now() + SUBMIT_CONFIRM_MS;
+			let sent = await probe();
+			while (Date.now() < confirmDeadline && notSent(sent)) {
+				await sleep(300);
+				sent = await probe();
+			}
+			if (notSent(sent)) {
+				keepTabOpen = true;
+				await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+				throw new Error(
+					bi(
+						`${adapter.name} 没有接收这条消息（可能未登录，或页面需要额外操作），已为你打开该标签页。`,
+						`${adapter.name} did not take the message (you may need to sign in, or the page needs attention). Opened the tab for you.`,
+					),
+				);
+			}
 		}
 
-		// 3. Real-time streaming loop (~160ms): emit live thinking & reply deltas as the web DOM updates!
-		const streamDeadline = Date.now() + STREAM_TIMEOUT_MS;
+		// 3. Real-time streaming loop (~160ms): emit live thinking & reply deltas as the web DOM updates. The turn keeps
+		// going while the reply changes; it ends when the reply is stable, or by a timeout that marks it truncated.
+		const loopStartedAt = Date.now();
+		let lastActivityAt = loopStartedAt;
+		let siteGenerating = false;
 		let stablePolls = 0;
 
-		while (Date.now() < streamDeadline) {
+		for (;;) {
 			if (options.signal?.aborted) {
 				return {
 					chatId: adapter.id,
@@ -1020,27 +1077,23 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 					aborted: true,
 				};
 			}
+			const now = Date.now();
+			const idleLimit = siteGenerating ? STREAM_STALL_TIMEOUT_MS : STREAM_IDLE_TIMEOUT_MS;
+			if (now - loopStartedAt > STREAM_MAX_MS || now - lastActivityAt > idleLimit) break;
 
 			await sleep(LIVE_POLL_MS);
 			const cur = await probe();
 			if (!cur) continue;
 			finalUrl = cur.url || finalUrl;
+			siteGenerating = cur.isStreaming;
 
 			if (cur.hasChallenge || cur.hasLoginGate) {
 				const resumed = await handleGateIfNeeded(cur);
-				if (resumed?.hasInput) {
-					await chrome.scripting.executeScript({
-						target: { tabId },
-						func: fillAndSubmitPrompt,
-						args: [
-							{
-								prompt: effectivePrompt,
-								usesUrlQuery: false,
-								inputSelectors: adapter.inputSelectors,
-								sendSelectors: adapter.sendSelectors,
-							},
-						],
-					});
+				lastActivityAt = Date.now();
+				// Resubmit only when the prompt did not get through before the gate appeared.
+				const alreadySent = Boolean(resumed?.isStreaming || (resumed?.assistantCount ?? 0) > baselineCount);
+				if (resumed?.hasInput && !alreadySent) {
+					await chrome.scripting.executeScript({ target: { tabId }, func: fillAndSubmitPrompt, args: [submitArgs] });
 				}
 				continue;
 			}
@@ -1062,6 +1115,7 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 
 			const changed = currentThinking !== lastThinking || currentReply !== lastReply;
 			if (changed) {
+				lastActivityAt = Date.now();
 				lastThinking = currentThinking;
 				lastReply = currentReply;
 				emit(lastThinking, lastReply, true);
@@ -1091,6 +1145,8 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 			}
 		}
 
+		// Timed out: keep the tab so the user can read the rest there.
+		keepTabOpen = true;
 		if (lastReply) {
 			const trimmed = lastReply.slice(0, MAX_REPLY_CHARS);
 			emit(lastThinking, trimmed, false);
@@ -1101,10 +1157,10 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 				text: trimmed,
 				url: finalUrl,
 				tabId,
+				truncated: true,
 			};
 		}
 
-		keepTabOpen = true;
 		throw new Error(
 			bi(
 				`等待 ${adapter.name} 回复超时，已保留后台标签页（${finalUrl}）以便查看。`,
@@ -1159,6 +1215,6 @@ export async function runAiChatTool(
 		title: `${adapter.name} · ${bi("对话回复", "AI Reply")}`,
 		items: [],
 		...(keepOpen ? { tabId: res.tabId } : {}),
-		text: `【${adapter.name} 回复】（${res.url}）：\n\n${res.text}`,
+		text: `【${adapter.name} 回复】（${res.url}）：\n\n${res.text}${res.truncated ? `\n\n${bi("（等待超时，以上回复可能不完整）", "(Timed out: this reply may be incomplete.)")}` : ""}`,
 	};
 }

@@ -59,7 +59,7 @@ function buildTurns(messages: AgentMessage[]): Turn[] {
 						else answer.parts.push({ kind: "process", calls: [block] });
 					}
 				}
-				if (m.stopReason === "error" || m.stopReason === "aborted") answer.parts.push({ kind: "status", message: m });
+				if (m.stopReason === "error" || m.stopReason === "aborted" || m.stopReason === "length") answer.parts.push({ kind: "status", message: m });
 				return;
 			}
 			case "toolResult":
@@ -750,7 +750,7 @@ export function ThreadLog() {
 											) : (
 												<div key={i} className="a-stopped">
 													<Icon name="stop" size="s" />
-													已停止生成
+													{part.message.stopReason === "length" ? "回复未完整取回，内容可能被截断" : "已停止生成"}
 												</div>
 											);
 									}
