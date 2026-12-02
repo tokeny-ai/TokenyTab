@@ -128,7 +128,7 @@ npm run package  # 生产构建并打包到 release/tokenytab-<version>.zip
 npm run places   # 重新生成天气地点列表 public/places.json
 ```
 
-**发布新版本**：同步更新 `package.json` 与 `public/manifest.json` 的 `version` 后，推送 `v*` 标签（例如 `git tag v0.4.0 && git push origin v0.4.0`）或在 GitHub Actions 手动触发 **Release** 工作流，CI 会自动完成类型检查、构建、打包并创建 GitHub Release。
+**发布新版本**：版本号只在 `package.json` 维护。执行 `npm version 0.7.0 --no-git-tag-version`，会自动同步 `package-lock.json` 与 `public/manifest.json`（`npm run check` 会校验三者一致），提交后推送 `v*` 标签（例如 `git tag v0.7.0 && git push origin v0.7.0`），或在 GitHub Actions 手动触发 **Release** 工作流，CI 会自动完成类型检查、构建、打包并创建 GitHub Release。
 
 </details>
 

@@ -1,6 +1,6 @@
 # 商店上架资料（Chrome 应用商店 / Microsoft Edge 加载项）
 
-- 安装包：`tokenytab-0.3.0.zip`（`npm run package` 生成，或从 GitHub Releases 下载）
+- 安装包：`tokenytab-<version>.zip`（`npm run package` 生成，或从 [GitHub Releases](https://github.com/tokeny-ai/TokenyTab/releases/latest) 下载最新版）
 - 图片：`store/`
   - 商店图标 128×128：`icon-128x128.png`（Chrome）；徽标 300×300：`logo-300x300.png`（Edge）
   - 截图 1280×800：`screenshot-home / chat / cards-dark / tools`

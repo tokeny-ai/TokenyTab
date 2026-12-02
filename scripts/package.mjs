@@ -3,18 +3,16 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { versionMismatches } from "./version.mjs";
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = resolve(rootDir, "dist");
 const releaseDir = resolve(rootDir, "release");
 
-const pkg = JSON.parse(readFileSync(resolve(rootDir, "package.json"), "utf8"));
-const publicManifest = JSON.parse(readFileSync(resolve(rootDir, "public/manifest.json"), "utf8"));
-
-if (!pkg.version || pkg.version !== publicManifest.version) {
-	console.error(
-		`Version mismatch: package.json (${pkg.version}) !== public/manifest.json (${publicManifest.version})`,
-	);
+const { version, mismatches } = versionMismatches();
+if (mismatches.length) {
+	for (const line of mismatches) console.error(`Version mismatch: ${line}`);
+	console.error("Run `node scripts/version.mjs` to sync from package.json.");
 	process.exit(1);
 }
 
@@ -25,14 +23,14 @@ if (!existsSync(distManifestPath)) {
 }
 
 const distManifest = JSON.parse(readFileSync(distManifestPath, "utf8"));
-if (distManifest.version !== pkg.version) {
-	console.error(`Version mismatch: dist/manifest.json (${distManifest.version}) !== package.json (${pkg.version})`);
+if (distManifest.version !== version) {
+	console.error(`Version mismatch: dist/manifest.json (${distManifest.version}) !== package.json (${version})`);
 	process.exit(1);
 }
 
 mkdirSync(releaseDir, { recursive: true });
 
-const zipName = `tokenytab-${pkg.version}.zip`;
+const zipName = `tokenytab-${version}.zip`;
 const zipPath = resolve(releaseDir, zipName);
 const checksumPath = resolve(releaseDir, "SHA256SUMS.txt");
 

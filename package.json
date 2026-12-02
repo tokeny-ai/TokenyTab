@@ -12,7 +12,8 @@
 	"scripts": {
 		"dev": "vite build --watch --mode development",
 		"build": "vite build",
-		"check": "tsc --noEmit",
+		"check": "tsc --noEmit && node scripts/version.mjs --check",
+		"version": "node scripts/version.mjs && git add package-lock.json public/manifest.json",
 		"package": "npm run build && node scripts/package.mjs",
 		"release:notes": "node scripts/release-notes.mjs",
 		"places": "node scripts/build-places.mjs"

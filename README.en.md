@@ -130,6 +130,8 @@ npm run package  # build + zip to release/tokenytab-<version>.zip
 npm run places   # rebuild weather locations dataset public/places.json
 ```
 
+**Releasing**: the version lives only in `package.json`. Run `npm version 0.7.0 --no-git-tag-version` to sync `package-lock.json` and `public/manifest.json` (`npm run check` verifies all three match), commit, then push a `v*` tag (e.g. `git tag v0.7.0 && git push origin v0.7.0`) or trigger the **Release** workflow manually.
+
 </details>
 
 ---
