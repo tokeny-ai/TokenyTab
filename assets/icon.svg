@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+	<!-- TokenyTab mark: a T (tab) with an AI sparkle. Source of the PNGs next to it. -->
+	<defs>
+		<linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#7c6cff"/>
+			<stop offset="1" stop-color="#4f37d9"/>
+		</linearGradient>
+		<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#fff" stop-opacity=".18"/>
+			<stop offset=".55" stop-color="#fff" stop-opacity="0"/>
+		</linearGradient>
+	</defs>
+	<rect width="128" height="128" rx="30" fill="url(#bg)"/>
+	<rect width="128" height="128" rx="30" fill="url(#sheen)"/>
+	<path d="M28 39H78M53 39V90" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round"/>
+	<path d="M92 54C95.24 68.76 95.24 68.76 110 72C95.24 75.24 95.24 75.24 92 90C88.76 75.24 88.76 75.24 74 72C88.76 68.76 88.76 68.76 92 54Z" fill="#fff"/>
+</svg>
