@@ -21,6 +21,7 @@
     <a href="#核心亮点">核心亮点</a> ·
     <a href="#界面预览">界面预览</a> ·
     <a href="#快速安装">快速安装</a> ·
+    <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge 商店</a> ·
     <a href="#完整功能">完整功能</a> ·
     <a href="#架构">技术架构</a> ·
     <a href="#参与贡献">参与贡献</a>
@@ -98,14 +99,18 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 支持 **Chrome 120+**、**Edge** 及其他 Chromium 内核浏览器。
 
-### 方式一：下载发行版（推荐）
+### 方式一：从 Microsoft Edge 加载项安装（Edge 推荐）
+
+打开 [Microsoft Edge 加载项中的 TokenyTab](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb)，点击「获取」，无需开启开发者模式。
+
+### 方式二：下载发行版（手动安装）
 
 1. 前往 [Releases](https://github.com/tokeny-ai/TokenyTab/releases) 页面下载最新版本的 `tokenytab-x.y.z.zip` 并解压到本地目录。
 2. 打开扩展管理页：Chrome 访问 `chrome://extensions`（Edge 访问 `edge://extensions`）。
 3. 开启右上角「**开发者模式**」→ 点击「**加载已解压的扩展程序**」→ 选择刚才解压的目录。
 4. 新建标签页，跟随首次引导配置模型渠道（填写 API Key 并测试连接）及按需开启可选浏览器权限即可开始使用。
 
-### 方式二：从源码构建
+### 方式三：从源码构建
 
 需要 Node.js 22+：
 

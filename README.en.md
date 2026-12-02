@@ -21,6 +21,7 @@
     <a href="#highlights">Highlights</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#installation">Installation</a> ·
+    <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge Add-ons</a> ·
     <a href="#features">Features</a> ·
     <a href="#architecture">Architecture</a> ·
     <a href="#contributing">Contributing</a>
@@ -100,14 +101,18 @@ TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) 
 
 Compatible with **Chrome 120+**, **Edge**, and other Chromium-based browsers.
 
-### Option 1: Download a Release (Recommended)
+### Option 1: Install from Microsoft Edge Add-ons (Recommended for Edge)
+
+Open [TokenyTab on Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) and click **Get**. Developer mode is not required.
+
+### Option 2: Download a Release (Manual Installation)
 
 1. Download the latest `tokenytab-x.y.z.zip` from the [Releases](https://github.com/tokeny-ai/TokenyTab/releases) page and unzip it.
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
 4. Open a new tab and follow the first-run guide to configure your LLM provider API key and optional permissions.
 
-### Option 2: Build from Source
+### Option 3: Build from Source
 
 Requires Node.js 22+:
 
