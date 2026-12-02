@@ -1,9 +1,11 @@
-// Web AI chat driver: turns logged-in AI chat web apps (ChatGPT, Claude, Gemini, DeepSeek, Kimi)
-// into callable tools inside TokenyTab conversations by driving real browser tabs in the background.
+// Web AI chat driver: directly forwards user prompts from TokenyTab's chat composer to logged-in
+// web AI chat sessions (ChatGPT, Claude, Gemini, DeepSeek, Kimi, Qwen, Doubao, Perplexity, Grok),
+// reuses the same tab across multi-turn follow-ups in a conversation, and streams live thinking +
+// Markdown text back into TokenyTab's chat view in real time.
 // Never reverse-engineers private web APIs or bypasses anti-bot/login gates; if sign-in or human
-// verification is needed, leaves the tab open and prompts the user to complete it directly.
+// verification is needed, brings the tab forward and waits for the user to confirm completion.
 import { groupAgentTab, sleep, waitForTabLoad } from "../browserOps";
-import { bi } from "../i18n";
+import { bi, getLocale, type Locale } from "../i18n";
 import type { SiteTool, SiteToolResult } from "./types";
 
 export type AiChatProviderId =
@@ -17,16 +19,26 @@ export type AiChatProviderId =
 	| "perplexity"
 	| "grok";
 
-interface AiChatAdapter {
+export interface AiChatTargetMeta {
 	id: AiChatProviderId;
 	name: string;
+	nameEn: string;
+	domain: string;
+	color: string;
+	icon: string;
+	region: "global" | "cn";
+}
+
+export interface AiChatAdapter extends AiChatTargetMeta {
 	entryUrl: (prompt: string) => string;
-	/** True when entryUrl already embeds `?q=` so the site may auto-fill or auto-submit on load. */
+	/** True when entryUrl embeds `?q=` (for prompts <= 1200 chars) so the site may auto-fill or auto-submit on load. */
 	usesUrlQuery?: boolean;
 	inputSelectors: string[];
 	sendSelectors: string[];
 	stopSelectors: string[];
 	assistantSelectors: string[];
+	/** Selectors for collapsible reasoning / chain-of-thought blocks inside the latest turn. */
+	thinkSelectors: string[];
 	/** Optional selectors indicating the user's prompt bubble/heading is already rendered on screen. */
 	userTurnSelectors?: string[];
 	/** Selectors stripped before serializing an assistant turn (thinking traces, copy buttons, toolbars). */
@@ -53,6 +65,11 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 	chatgpt: {
 		id: "chatgpt",
 		name: "ChatGPT",
+		nameEn: "ChatGPT",
+		domain: "chatgpt.com",
+		color: "#10a37f",
+		icon: "G",
+		region: "global",
 		entryUrl: (prompt) => (prompt.length <= 1200 ? `https://chatgpt.com/?q=${encodeURIComponent(prompt)}` : "https://chatgpt.com/"),
 		usesUrlQuery: true,
 		inputSelectors: [
@@ -79,6 +96,10 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"article[data-turn='assistant'] .markdown",
 			"[data-message-author-role='assistant']",
 		],
+		thinkSelectors: [
+			"article[data-turn='assistant'] [class*='thought']",
+			"[data-message-author-role='assistant'] [class*='thought']",
+		],
 		userTurnSelectors: ["[data-message-author-role='user']", "article[data-turn='user']"],
 		stripSelectors: [...COMMON_STRIP, "[data-message-author-role='assistant'] [class*='thought']"],
 		loginUrlPatterns: ["auth.openai.com", "/auth/login"],
@@ -87,6 +108,11 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 	claude: {
 		id: "claude",
 		name: "Claude",
+		nameEn: "Claude",
+		domain: "claude.ai",
+		color: "#d97757",
+		icon: "C",
+		region: "global",
 		entryUrl: (prompt) => (prompt.length <= 1200 ? `https://claude.ai/new?q=${encodeURIComponent(prompt)}` : "https://claude.ai/new"),
 		usesUrlQuery: true,
 		inputSelectors: [
@@ -114,14 +140,20 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[data-testid='assistant-message']",
 			"div[data-is-streaming] [class*='claude']",
 		],
+		thinkSelectors: ["[data-testid*='thinking']"],
 		userTurnSelectors: ["[data-testid='user-message']"],
-		stripSelectors: [...COMMON_STRIP],
+		stripSelectors: [...COMMON_STRIP, "[data-testid*='thinking']"],
 		loginUrlPatterns: ["/login", "accounts.google.com"],
 		loginDomSelectors: ["input[type='email'][name='email']", "form[action*='login']"],
 	},
 	gemini: {
 		id: "gemini",
 		name: "Gemini",
+		nameEn: "Gemini",
+		domain: "gemini.google.com",
+		color: "#4285f4",
+		icon: "Gm",
+		region: "global",
 		entryUrl: () => "https://gemini.google.com/app",
 		inputSelectors: [
 			"rich-textarea .ql-editor[contenteditable='true']",
@@ -148,6 +180,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"model-response .model-response-text",
 			"model-response message-content",
 		],
+		thinkSelectors: ["model-response model-thoughts", "model-thoughts"],
 		stripSelectors: [...COMMON_STRIP, "model-thoughts", "[class*=' model-thoughts']"],
 		loginUrlPatterns: ["accounts.google.com", "ServiceLogin"],
 		loginDomSelectors: ["a[href*='accounts.google.com/ServiceLogin'][class*='sign-in']"],
@@ -155,6 +188,11 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 	deepseek: {
 		id: "deepseek",
 		name: "DeepSeek",
+		nameEn: "DeepSeek",
+		domain: "chat.deepseek.com",
+		color: "#4d6bfe",
+		icon: "DS",
+		region: "global",
 		entryUrl: () => "https://chat.deepseek.com/",
 		inputSelectors: [
 			"textarea#chat-input",
@@ -179,6 +217,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[class*='ds-markdown']:not([class*='think'] *)",
 			".ds-markdown",
 		],
+		thinkSelectors: [".ds-think-content", "[class*='think-content']"],
 		stripSelectors: [...COMMON_STRIP, ".ds-think-content", "[class*='think-content']"],
 		loginUrlPatterns: ["/sign_in", "/login"],
 		loginDomSelectors: [".ds-sign-in-form", "input[type='password']"],
@@ -186,6 +225,11 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 	kimi: {
 		id: "kimi",
 		name: "Kimi",
+		nameEn: "Kimi",
+		domain: "www.kimi.com",
+		color: "#111111",
+		icon: "K",
+		region: "cn",
 		entryUrl: () => "https://www.kimi.com/",
 		inputSelectors: [
 			".chat-input-editor[contenteditable='true']",
@@ -213,13 +257,19 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[class*='segment-assistant'] [class*='markdown']",
 			"[class*='assistant'] .markdown-body",
 		],
+		thinkSelectors: ["[class*='thinking-process']"],
 		stripSelectors: [...COMMON_STRIP, "[class*='thinking-process']", "[class*='search-process']"],
 		loginUrlPatterns: ["/login"],
 		loginDomSelectors: ["[class*='login-modal']", "[class*='auth-modal']"],
 	},
 	qwen: {
 		id: "qwen",
-		name: "Qwen Chat",
+		name: "Qwen",
+		nameEn: "Qwen",
+		domain: "chat.qwen.ai",
+		color: "#615ced",
+		icon: "Qw",
+		region: "global",
 		entryUrl: () => "https://chat.qwen.ai/",
 		inputSelectors: [
 			"textarea#chat-input",
@@ -249,6 +299,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[class*='response-content'] [class*='markdown']",
 			"[data-role='assistant'] [class*='markdown']",
 		],
+		thinkSelectors: ["details[type='reasoning']", "details.thinking", "[class*='thinking-container']"],
 		stripSelectors: [
 			...COMMON_STRIP,
 			"details[type='reasoning']",
@@ -262,6 +313,11 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 	doubao: {
 		id: "doubao",
 		name: "豆包",
+		nameEn: "Doubao",
+		domain: "www.doubao.com",
+		color: "#1664ff",
+		icon: "豆",
+		region: "cn",
 		entryUrl: () => "https://www.doubao.com/chat/",
 		inputSelectors: [
 			"textarea[data-testid='chat_input_input']",
@@ -290,6 +346,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[data-testid='receive_message'] [class*='markdown']",
 			"[class*='receive-message'] [class*='markdown']",
 		],
+		thinkSelectors: ["[data-testid='think_block_container']", "[class*='think-block']"],
 		stripSelectors: [
 			...COMMON_STRIP,
 			"[data-testid='think_block_container']",
@@ -302,6 +359,11 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 	perplexity: {
 		id: "perplexity",
 		name: "Perplexity",
+		nameEn: "Perplexity",
+		domain: "www.perplexity.ai",
+		color: "#20808d",
+		icon: "Px",
+		region: "global",
 		entryUrl: (prompt) =>
 			prompt.length <= 1200 ? `https://www.perplexity.ai/search?q=${encodeURIComponent(prompt)}` : "https://www.perplexity.ai/",
 		usesUrlQuery: true,
@@ -330,6 +392,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"div.prose",
 			"[dir='auto'].prose",
 		],
+		thinkSelectors: [],
 		userTurnSelectors: ["h1", "[data-testid='query-title']"],
 		stripSelectors: [...COMMON_STRIP],
 		loginUrlPatterns: ["/login", "/api/auth/signin"],
@@ -338,6 +401,11 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 	grok: {
 		id: "grok",
 		name: "Grok",
+		nameEn: "Grok",
+		domain: "grok.com",
+		color: "#111111",
+		icon: "Gk",
+		region: "global",
 		entryUrl: (prompt) => (prompt.length <= 1200 ? `https://grok.com/?q=${encodeURIComponent(prompt)}` : "https://grok.com/"),
 		usesUrlQuery: true,
 		inputSelectors: [
@@ -366,18 +434,43 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"div[dir='auto'].markdown",
 			".prose",
 		],
+		thinkSelectors: ["[class*='thinking-container']", "details"],
 		stripSelectors: [...COMMON_STRIP, "[class*='thinking-container']", "details"],
 		loginUrlPatterns: ["accounts.x.ai", "/sign-in", "x.com/i/flow/login"],
 		loginDomSelectors: ["a[href*='accounts.x.ai/sign-in'][data-modal='true']"],
 	},
 };
 
-const MAX_REPLY_CHARS = 12_000;
+const ZH_ORDER: AiChatProviderId[] = ["deepseek", "doubao", "kimi", "qwen", "chatgpt", "claude", "gemini", "perplexity", "grok"];
+const EN_ORDER: AiChatProviderId[] = ["chatgpt", "claude", "gemini", "perplexity", "grok", "deepseek", "qwen", "kimi", "doubao"];
+
+export function listAiChatTargets(locale: Locale = getLocale()): AiChatTargetMeta[] {
+	const ids = locale === "en" ? EN_ORDER : ZH_ORDER;
+	return ids.map((id) => AI_CHAT_ADAPTERS[id]);
+}
+
+export function isAiChatProviderId(id: string | undefined): id is AiChatProviderId {
+	return Boolean(id && id in AI_CHAT_ADAPTERS);
+}
+
+export function aiChatDisplayName(id: string, locale: Locale = getLocale()): string {
+	const a = isAiChatProviderId(id) ? AI_CHAT_ADAPTERS[id] : undefined;
+	if (!a) return id;
+	return locale === "en" ? a.nameEn : a.name;
+}
+
+export function resolveAiChatAdapter(toolOrChatId: string): AiChatAdapter | undefined {
+	const prefix = toolOrChatId.replace(/-ask$/, "");
+	return isAiChatProviderId(prefix) ? AI_CHAT_ADAPTERS[prefix] : undefined;
+}
+
+const MAX_REPLY_CHARS = 24_000;
 const READY_TIMEOUT_MS = 14_000;
-const STREAM_TIMEOUT_MS = 95_000;
-const POLL_INTERVAL_MS = 600;
-/** Require 3 consecutive non-streaming polls (~1.8s) with unchanged substantive text before finishing. */
-const STABLE_POLLS_REQUIRED = 3;
+const STREAM_TIMEOUT_MS = 120_000;
+/** Fast ~6fps poll while streaming so tokens appear smoothly in real time inside TokenyTab's chat view. */
+const LIVE_POLL_MS = 160;
+/** Require ~1.6s of non-streaming stability with unchanged reply text before finishing the turn. */
+const STABLE_POLLS_REQUIRED = 10;
 
 interface PageProbeState {
 	url: string;
@@ -388,15 +481,18 @@ interface PageProbeState {
 	hasLoginGate: boolean;
 	isStreaming: boolean;
 	assistantCount: number;
+	thinkCount: number;
+	latestThinking: string;
 	latestReply: string;
 	inputText: string;
 }
 
-/** Injected into the target tab: inspects page state and serializes the latest assistant turn to clean Markdown. */
+/** Injected into the target tab: inspects page state and serializes the latest thinking + assistant turn to Markdown. */
 function probeChatPage(cfg: {
 	inputSelectors: string[];
 	stopSelectors: string[];
 	assistantSelectors: string[];
+	thinkSelectors: string[];
 	userTurnSelectors: string[];
 	stripSelectors: string[];
 	loginUrlPatterns: string[];
@@ -417,15 +513,15 @@ function probeChatPage(cfg: {
 					if (isVisible(el)) return el;
 				}
 			} catch {
-				/* ignore invalid selector on older engines */
+				/* ignore invalid selector */
 			}
 		}
 		return null;
 	};
 
-	const serializeMarkdown = (root: Element): string => {
+	const serializeMarkdown = (root: Element, strips: string[]): string => {
 		const clone = root.cloneNode(true) as HTMLElement;
-		for (const sel of cfg.stripSelectors) {
+		for (const sel of strips) {
 			try {
 				for (const n of clone.querySelectorAll(sel)) n.remove();
 			} catch {
@@ -484,7 +580,6 @@ function probeChatPage(cfg: {
 		? (inputEl instanceof HTMLTextAreaElement || inputEl instanceof HTMLInputElement ? inputEl.value : inputEl.innerText || "").trim()
 		: "";
 
-	// Detect anti-bot / human-verification interstitials without interacting with them.
 	const hasChallenge =
 		/just a moment|verify you are human|checking your browser|安全验证|人机验证/i.test(title) ||
 		!!document.querySelector("iframe[src*='challenges.cloudflare.com'], #challenge-running, #cf-challenge-running");
@@ -512,7 +607,22 @@ function probeChatPage(cfg: {
 		}
 	}
 	const lastNode = assistantNodes.at(-1);
-	const latestReply = lastNode ? serializeMarkdown(lastNode) : "";
+	const latestReply = lastNode ? serializeMarkdown(lastNode, cfg.stripSelectors) : "";
+
+	let thinkNodes: Element[] = [];
+	for (const sel of cfg.thinkSelectors) {
+		try {
+			const found = [...document.querySelectorAll(sel)];
+			if (found.length > 0) {
+				thinkNodes = found;
+				break;
+			}
+		} catch {
+			/* ignore */
+		}
+	}
+	const lastThink = thinkNodes.at(-1);
+	const latestThinking = lastThink ? serializeMarkdown(lastThink, ["button", "svg", "style", "script", "summary"]) : "";
 
 	return {
 		url,
@@ -523,6 +633,8 @@ function probeChatPage(cfg: {
 		hasLoginGate: urlNeedsLogin || domNeedsLogin || modalBlocking,
 		isStreaming,
 		assistantCount: assistantNodes.length,
+		thinkCount: thinkNodes.length,
+		latestThinking,
 		latestReply,
 		inputText,
 	};
@@ -562,8 +674,6 @@ async function fillAndSubmitPrompt(cfg: {
 	const readVal = () =>
 		(inputEl instanceof HTMLTextAreaElement || inputEl instanceof HTMLInputElement ? inputEl.value : inputEl.innerText || "").trim();
 
-	// If `?q=` already populated the input (or already submitted it so input is now empty while a turn exists),
-	// avoid duplicating the text.
 	const existing = readVal();
 	if (!existing || (!cfg.usesUrlQuery && existing !== cfg.prompt.trim())) {
 		inputEl.focus();
@@ -575,7 +685,6 @@ async function fillAndSubmitPrompt(cfg: {
 			inputEl.dispatchEvent(new InputEvent("input", { bubbles: true, data: cfg.prompt, inputType: "insertText" }));
 			inputEl.dispatchEvent(new Event("change", { bubbles: true }));
 		} else {
-			// ContentEditable (ProseMirror / Lexical / Quill): use native insertText command so framework state updates.
 			const sel = window.getSelection();
 			if (sel) {
 				const range = document.createRange();
@@ -590,13 +699,10 @@ async function fillAndSubmitPrompt(cfg: {
 				inputEl.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
 			}
 		}
-		await wait(320);
+		await wait(280);
 	}
 
-	// Click explicit send button if present
 	let sendBtn = findFirst(cfg.sendSelectors);
-	// DeepSeek composer has multiple .ds-icon-button icons (search/think toggles + send arrow at the end);
-	// pick the last enabled button inside the input's composer container if multiple match.
 	if (!sendBtn) {
 		const container = inputEl.closest("form, fieldset, [class*='input'], [class*='composer'], [class*='editor']") ?? inputEl.parentElement;
 		if (container) {
@@ -610,53 +716,164 @@ async function fillAndSubmitPrompt(cfg: {
 
 	if (sendBtn) {
 		sendBtn.click();
-		await wait(450);
+		await wait(380);
 	}
 
-	// Fallback: if input still holds the prompt text, dispatch Enter keydown on the input element.
 	if (readVal().length > 0) {
 		inputEl.focus();
 		const enterInit: KeyboardEventInit = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
 		inputEl.dispatchEvent(new KeyboardEvent("keydown", enterInit));
 		inputEl.dispatchEvent(new KeyboardEvent("keypress", enterInit));
 		inputEl.dispatchEvent(new KeyboardEvent("keyup", enterInit));
-		await wait(350);
+		await wait(300);
 	}
 
 	return { submitted: true, autoStarted: Boolean(cfg.usesUrlQuery && !existing) };
 }
 
-export function resolveAiChatAdapter(toolId: string): AiChatAdapter | undefined {
-	const prefix = toolId.replace(/-ask$/, "") as AiChatProviderId;
-	return AI_CHAT_ADAPTERS[prefix];
+/** Injected into the target tab when the user clicks Stop in TokenyTab. */
+function clickStopOnPage(stopSelectors: string[]): boolean {
+	for (const sel of stopSelectors) {
+		try {
+			const el = document.querySelector<HTMLElement>(sel);
+			if (el) {
+				el.click();
+				return true;
+			}
+		} catch {
+			/* ignore */
+		}
+	}
+	return false;
 }
 
-export async function runAiChatTool(
-	tool: SiteTool,
-	args: Record<string, string>,
-	signal?: AbortSignal,
-): Promise<Omit<SiteToolResult, "toolId" | "durationMs">> {
-	const adapter = resolveAiChatAdapter(tool.id);
-	if (!adapter) throw new Error(`未知的 AI 对话站点工具：${tool.id}`);
+/** Live background tabs bound to `(sessionId::chatId)` so multi-turn chats continue in the exact same web thread. */
+const sessionTabs = new Map<string, number>();
 
-	const prompt = (args.prompt || args.query || "").trim();
-	if (!prompt) {
-		throw new Error(bi("请提供要发送给 AI 的问题（prompt 参数）", "Please provide a prompt to send"));
+function sessionTabKey(sessionId: string, chatId: AiChatProviderId): string {
+	return `${sessionId}::${chatId}`;
+}
+
+async function getReusableTab(sessionId: string, adapter: AiChatAdapter): Promise<number | undefined> {
+	const key = sessionTabKey(sessionId, adapter.id);
+	const existingId = sessionTabs.get(key);
+	if (existingId === undefined) return undefined;
+	try {
+		const tab = await chrome.tabs.get(existingId);
+		const url = tab.url ?? "";
+		const baseDomain = adapter.domain.replace(/^www\./, "");
+		if (tab.id !== undefined && url.includes(baseDomain)) {
+			return tab.id;
+		}
+	} catch {
+		/* tab was closed by user */
 	}
-	const keepOpenRequested = args.keepOpen === "true" || args.keepOpen === "1";
+	sessionTabs.delete(key);
+	return undefined;
+}
 
-	const targetUrl = adapter.entryUrl(prompt);
-	const usedUrlQuery = Boolean(adapter.usesUrlQuery && prompt.length <= 1200);
-	const tab = await chrome.tabs.create({ url: targetUrl, active: false });
-	const tabId = tab.id!;
-	void groupAgentTab(tabId);
+export async function stopSessionAiChat(sessionId: string, chatId?: AiChatProviderId): Promise<void> {
+	for (const [key, tabId] of sessionTabs) {
+		if (!key.startsWith(`${sessionId}::`)) continue;
+		const id = key.split("::")[1] as AiChatProviderId;
+		if (chatId && id !== chatId) continue;
+		const adapter = AI_CHAT_ADAPTERS[id];
+		if (!adapter) continue;
+		await chrome.scripting
+			.executeScript({ target: { tabId }, func: clickStopOnPage, args: [adapter.stopSelectors] })
+			.catch(() => {});
+	}
+}
 
-	let keepTabOpen = keepOpenRequested;
-	const closeTab = () => chrome.tabs.remove(tabId).catch(() => {});
+export function closeSessionAiChatTabs(sessionId: string): void {
+	for (const [key, tabId] of [...sessionTabs.entries()]) {
+		if (!key.startsWith(`${sessionId}::`)) continue;
+		sessionTabs.delete(key);
+		void chrome.tabs
+			.get(tabId)
+			.then((t) => {
+				// Only auto-close if the tab is still in the background; keep it if the user switched to view it.
+				if (!t.active) return chrome.tabs.remove(tabId);
+			})
+			.catch(() => {});
+	}
+}
+
+export interface StreamAiChatUpdate {
+	thinking: string;
+	text: string;
+	url: string;
+	isStreaming: boolean;
+}
+
+export interface StreamAiChatOptions {
+	/** Conversation ID for multi-turn tab reuse; omit for one-shot stateless tool calls. */
+	sessionId?: string;
+	chatId: AiChatProviderId;
+	prompt: string;
+	/** Prior conversation context prepended ONLY when opening a brand-new tab mid-conversation. */
+	priorContext?: string;
+	/** Close the tab after finishing (default false when `sessionId` is provided so follow-ups reuse the tab). */
+	closeOnFinish?: boolean;
+	signal?: AbortSignal;
+	onUpdate?: (update: StreamAiChatUpdate) => void;
+	/** Optional interactive hook when sign-in or human verification is required; returns true once user confirms. */
+	onAuthGate?: (info: { tabId: number; siteName: string; kind: "login" | "challenge"; url: string }) => Promise<boolean>;
+	/** Called after returning from an interactive auth gate to bring TokenyTab back to the front. */
+	onResumeFocus?: () => void;
+}
+
+export interface StreamAiChatResult {
+	chatId: AiChatProviderId;
+	siteName: string;
+	thinking: string;
+	text: string;
+	url: string;
+	tabId: number;
+	aborted?: boolean;
+}
+
+export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<StreamAiChatResult> {
+	const adapter = AI_CHAT_ADAPTERS[options.chatId];
+	if (!adapter) throw new Error(`未知的 AI 对话站点：${options.chatId}`);
+
+	const rawPrompt = options.prompt.trim();
+	if (!rawPrompt) {
+		throw new Error(bi("请输入要发送的内容", "Please enter a message"));
+	}
+
+	const reusableTabId = options.sessionId ? await getReusableTab(options.sessionId, adapter) : undefined;
+	const isReusedTab = reusableTabId !== undefined;
+	const effectivePrompt = !isReusedTab && options.priorContext ? `${options.priorContext}\n\n${rawPrompt}` : rawPrompt;
+
+	let tabId: number;
+	let usedUrlQuery = false;
+	let targetUrl: string;
+
+	if (isReusedTab) {
+		tabId = reusableTabId;
+		const existingTab = await chrome.tabs.get(tabId);
+		targetUrl = existingTab.url || adapter.entryUrl(effectivePrompt);
+		usedUrlQuery = false;
+	} else {
+		targetUrl = adapter.entryUrl(effectivePrompt);
+		usedUrlQuery = Boolean(adapter.usesUrlQuery && effectivePrompt.length <= 1200);
+		const created = await chrome.tabs.create({ url: targetUrl, active: false });
+		tabId = created.id!;
+		void groupAgentTab(tabId);
+		if (options.sessionId) {
+			sessionTabs.set(sessionTabKey(options.sessionId, adapter.id), tabId);
+		}
+	}
+
+	let keepTabOpen = options.closeOnFinish === undefined ? Boolean(options.sessionId) : !options.closeOnFinish;
+
 	const onAbort = () => {
-		if (!keepTabOpen) void closeTab();
+		void chrome.scripting
+			.executeScript({ target: { tabId }, func: clickStopOnPage, args: [adapter.stopSelectors] })
+			.catch(() => {});
 	};
-	signal?.addEventListener("abort", onAbort, { once: true });
+	options.signal?.addEventListener("abort", onAbort, { once: true });
 
 	const probe = async (): Promise<PageProbeState | undefined> => {
 		const [res] = await chrome.scripting.executeScript({
@@ -667,6 +884,7 @@ export async function runAiChatTool(
 					inputSelectors: adapter.inputSelectors,
 					stopSelectors: adapter.stopSelectors,
 					assistantSelectors: adapter.assistantSelectors,
+					thinkSelectors: adapter.thinkSelectors,
 					userTurnSelectors: adapter.userTurnSelectors ?? [],
 					stripSelectors: adapter.stripSelectors,
 					loginUrlPatterns: adapter.loginUrlPatterns,
@@ -677,59 +895,84 @@ export async function runAiChatTool(
 		return res?.result as PageProbeState | undefined;
 	};
 
-	try {
-		await waitForTabLoad(tabId, 25_000);
+	const handleGateIfNeeded = async (st: PageProbeState | undefined): Promise<PageProbeState | undefined> => {
+		if (!st || (!st.hasChallenge && !st.hasLoginGate)) return st;
+		keepTabOpen = true;
+		await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+		const kind = st.hasChallenge ? "challenge" : "login";
+		if (!options.onAuthGate) {
+			throw new Error(
+				kind === "challenge"
+					? bi(
+							`已打开 ${adapter.name} 标签页，站点需要完成页面人机验证，请手动完成后再发送。`,
+							`Opened ${adapter.name} tab: please complete the verification check on the page and try again.`,
+						)
+					: bi(
+							`已打开 ${adapter.name} 标签页，当前尚未登录账号，请先完成登录后再发送。`,
+							`Opened ${adapter.name} tab: please sign in first and try again.`,
+						),
+			);
+		}
+		const confirmed = await options.onAuthGate({ tabId, siteName: adapter.name, kind, url: st.url || targetUrl });
+		if (!confirmed) {
+			throw new DOMException("Aborted", "AbortError");
+		}
+		options.onResumeFocus?.();
+		await waitForTabLoad(tabId, 15_000).catch(() => {});
+		// Wait up to 8s for chat input to appear after login redirect
+		const deadline = Date.now() + 8_000;
+		let next = await probe();
+		while (Date.now() < deadline && !next?.hasInput && !next?.isStreaming) {
+			await sleep(400);
+			next = await probe();
+		}
+		return next;
+	};
 
-		// 1. Wait until either the chat input is mounted, auto-query streaming started, or a login/challenge gate is detected.
+	let lastThinking = "";
+	let lastReply = "";
+	let finalUrl = targetUrl;
+
+	const emit = (thinking: string, text: string, isStreaming: boolean) => {
+		options.onUpdate?.({
+			thinking,
+			text: text.slice(0, MAX_REPLY_CHARS),
+			url: finalUrl,
+			isStreaming,
+		});
+	};
+
+	try {
+		if (!isReusedTab) {
+			await waitForTabLoad(tabId, 25_000);
+		}
+
+		// 1. Wait until input mounts, URL query starts streaming, or login/challenge gate appears.
 		const readyDeadline = Date.now() + READY_TIMEOUT_MS;
 		let state = await probe();
 		while (Date.now() < readyDeadline) {
-			if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+			if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
 			if (state?.hasChallenge || state?.hasLoginGate) break;
 			if (state?.hasInput || state?.isStreaming || (usedUrlQuery && (state?.assistantCount ?? 0) > 0)) break;
-			await sleep(450);
+			await sleep(350);
 			state = await probe();
 		}
 
-		if (state?.hasChallenge) {
-			keepTabOpen = true;
-			await chrome.tabs.update(tabId, { active: true }).catch(() => {});
-			return {
-				url: state.url || targetUrl,
-				title: `${adapter.name} · ${bi("需完成页面验证", "Verification Required")}`,
-				items: [],
-				tabId,
-				text: bi(
-					`已在标签页中打开 ${adapter.name}，站点当前触发了浏览器人机验证页。已为你切到该标签页，请手动完成验证后再重试调用。`,
-					`Opened ${adapter.name} in a tab, which is showing a human verification check. Please complete it in the opened tab and retry.`,
-				),
-			};
+		const hadGateBeforeSubmit = Boolean(state?.hasChallenge || state?.hasLoginGate);
+		if (hadGateBeforeSubmit) {
+			state = await handleGateIfNeeded(state);
+			// After signing in, any initial `?q=` parameter was usually stripped by OAuth redirect, so submit explicitly.
+			usedUrlQuery = false;
 		}
 
-		if (state?.hasLoginGate) {
-			keepTabOpen = true;
-			await chrome.tabs.update(tabId, { active: true }).catch(() => {});
-			return {
-				url: state.url || targetUrl,
-				title: `${adapter.name} · ${bi("请先登录", "Sign-in Required")}`,
-				items: [],
-				tabId,
-				text: bi(
-					`已在标签页中打开 ${adapter.name}，但当前浏览器尚未登录该账号。已为你保留并打开该标签页，请完成登录后再重新提问。`,
-					`Opened ${adapter.name}, but you are not signed in yet. Please sign in on the opened tab and try again.`,
-				),
-			};
-		}
-
-		// For `?q=` deep-linked sites (ChatGPT, Claude, Perplexity, Grok), give auto-submission a brief moment
-		// to kick in before deciding whether we need to manually fill/click Send.
 		if (usedUrlQuery && !state?.isStreaming && (state?.assistantCount ?? 0) === 0 && !state?.hasUserTurn && !state?.inputText) {
-			await sleep(1000);
+			await sleep(900);
 			state = await probe();
 		}
 
-		// 2. Capture baseline assistant state and submit prompt if `?q=` did not already auto-submit.
+		// 2. Capture baseline counts before submitting this turn so multi-turn tabs never echo the previous turn!
 		const baselineCount = usedUrlQuery ? 0 : (state?.assistantCount ?? 0);
+		const baselineThinkCount = usedUrlQuery ? 0 : (state?.thinkCount ?? 0);
 		const baselineReply = usedUrlQuery ? "" : (state?.latestReply ?? "");
 
 		const alreadyRunningFromUrl =
@@ -742,7 +985,7 @@ export async function runAiChatTool(
 				func: fillAndSubmitPrompt,
 				args: [
 					{
-						prompt,
+						prompt: effectivePrompt,
 						usesUrlQuery: usedUrlQuery,
 						inputSelectors: adapter.inputSelectors,
 						sendSelectors: adapter.sendSelectors,
@@ -752,107 +995,170 @@ export async function runAiChatTool(
 			if (!sub?.result?.submitted && !usedUrlQuery) {
 				keepTabOpen = true;
 				await chrome.tabs.update(tabId, { active: true }).catch(() => {});
-				return {
-					url: state?.url || targetUrl,
-					title: `${adapter.name} · ${bi("未找到输入框", "Input Not Ready")}`,
-					items: [],
-					tabId,
-					text: bi(
-						`已打开 ${adapter.name}，但未能定位到对话输入框（可能尚未登录或页面仍在加载）。已为你保留该标签页以便检查。`,
-						`Opened ${adapter.name}, but could not locate the chat input (you may need to sign in). Left the tab open for inspection.`,
+				throw new Error(
+					bi(
+						`未能定位到 ${adapter.name} 的对话输入框（可能需要先登录），已为你打开该标签页。`,
+						`Could not find the chat input on ${adapter.name} (you may need to sign in). Opened the tab for you.`,
 					),
-				};
+				);
 			}
 		}
 
-		// 3. Poll until a new assistant response finishes streaming and stabilizes.
+		// 3. Real-time streaming loop (~160ms): emit live thinking & reply deltas as the web DOM updates!
 		const streamDeadline = Date.now() + STREAM_TIMEOUT_MS;
-		let lastReply = "";
 		let stablePolls = 0;
-		let finalUrl = state?.url || targetUrl;
 
 		while (Date.now() < streamDeadline) {
-			if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-			await sleep(POLL_INTERVAL_MS);
+			if (options.signal?.aborted) {
+				return {
+					chatId: adapter.id,
+					siteName: adapter.name,
+					thinking: lastThinking,
+					text: lastReply.slice(0, MAX_REPLY_CHARS),
+					url: finalUrl,
+					tabId,
+					aborted: true,
+				};
+			}
+
+			await sleep(LIVE_POLL_MS);
 			const cur = await probe();
 			if (!cur) continue;
 			finalUrl = cur.url || finalUrl;
 
 			if (cur.hasChallenge || cur.hasLoginGate) {
-				keepTabOpen = true;
-				await chrome.tabs.update(tabId, { active: true }).catch(() => {});
-				return {
-					url: finalUrl,
-					title: `${adapter.name} · ${bi("需要登录或验证", "Action Required")}`,
-					items: [],
-					tabId,
-					text: bi(
-						`${adapter.name} 在发送消息时弹出了登录或验证提示，已为你打开该标签页，请完成后再试。`,
-						`${adapter.name} requested sign-in or verification after submitting. Left the tab open so you can complete it.`,
-					),
-				};
+				const resumed = await handleGateIfNeeded(cur);
+				if (resumed?.hasInput) {
+					await chrome.scripting.executeScript({
+						target: { tabId },
+						func: fillAndSubmitPrompt,
+						args: [
+							{
+								prompt: effectivePrompt,
+								usesUrlQuery: false,
+								inputSelectors: adapter.inputSelectors,
+								sendSelectors: adapter.sendSelectors,
+							},
+						],
+					});
+				}
+				continue;
 			}
 
-			const hasNewTurn = cur.assistantCount > baselineCount || (cur.latestReply.length > 0 && cur.latestReply !== baselineReply);
-			if (!hasNewTurn || !cur.latestReply) {
+			const hasNewThinking =
+				cur.thinkCount > baselineThinkCount || (baselineThinkCount === 0 && cur.latestThinking.length > 0);
+			const hasNewAssistant =
+				cur.assistantCount > baselineCount ||
+				(baselineCount === 0 && cur.latestReply.length > 0) ||
+				(cur.assistantCount === baselineCount && baselineCount > 0 && cur.latestReply !== baselineReply && cur.isStreaming);
+
+			const currentThinking = hasNewThinking ? cur.latestThinking : "";
+			const currentReply = hasNewAssistant ? cur.latestReply : "";
+
+			if (!currentThinking && !currentReply) {
 				stablePolls = 0;
 				continue;
 			}
 
-			if (cur.isStreaming) {
-				lastReply = cur.latestReply;
+			const changed = currentThinking !== lastThinking || currentReply !== lastReply;
+			if (changed) {
+				lastThinking = currentThinking;
+				lastReply = currentReply;
+				emit(lastThinking, lastReply, true);
+			}
+
+			if (cur.isStreaming || !currentReply) {
 				stablePolls = 0;
 				continue;
 			}
 
-			if (cur.latestReply === lastReply) {
+			if (!changed) {
 				stablePolls++;
 				if (stablePolls >= STABLE_POLLS_REQUIRED) {
-					const trimmed = cur.latestReply.slice(0, MAX_REPLY_CHARS);
+					const trimmed = lastReply.slice(0, MAX_REPLY_CHARS);
+					emit(lastThinking, trimmed, false);
 					return {
+						chatId: adapter.id,
+						siteName: adapter.name,
+						thinking: lastThinking,
+						text: trimmed,
 						url: finalUrl,
-						title: `${adapter.name} · ${bi("对话回复", "AI Reply")}`,
-						items: [],
-						...(keepTabOpen ? { tabId } : {}),
-						text: `【${adapter.name} 回复】（${finalUrl}）：\n\n${trimmed}`,
+						tabId,
 					};
 				}
 			} else {
-				lastReply = cur.latestReply;
 				stablePolls = 1;
 			}
 		}
 
-		// Timeout fallback: if partial streaming reply was captured, return what arrived so far rather than failing empty.
 		if (lastReply) {
 			const trimmed = lastReply.slice(0, MAX_REPLY_CHARS);
+			emit(lastThinking, trimmed, false);
 			return {
+				chatId: adapter.id,
+				siteName: adapter.name,
+				thinking: lastThinking,
+				text: trimmed,
 				url: finalUrl,
-				title: `${adapter.name} · ${bi("部分回复（超时截断）", "Partial Reply")}`,
-				items: [],
-				...(keepTabOpen ? { tabId } : {}),
-				text: bi(
-					`【${adapter.name} 回复（生成耗时较长，已返回当前生成内容）】（${finalUrl}）：\n\n${trimmed}`,
-					`[${adapter.name} Partial Reply — timed out waiting for completion] (${finalUrl}):\n\n${trimmed}`,
-				),
+				tabId,
 			};
 		}
 
 		keepTabOpen = true;
-		return {
-			url: finalUrl,
-			title: `${adapter.name} · ${bi("等待回复超时", "Timed Out")}`,
-			items: [],
-			tabId,
-			text: bi(
-				`等待 ${adapter.name} 回复超时，已保留后台标签页（tabId=${tabId}，${finalUrl}），你可以切过去查看或用 browser_snapshot 读取。`,
-				`Timed out waiting for ${adapter.name} to respond. Kept tab ${tabId} (${finalUrl}) open so you can inspect it or read via browser_snapshot.`,
+		throw new Error(
+			bi(
+				`等待 ${adapter.name} 回复超时，已保留后台标签页（${finalUrl}）以便查看。`,
+				`Timed out waiting for ${adapter.name} to respond. Kept tab (${finalUrl}) open for inspection.`,
 			),
-		};
+		);
+	} catch (err) {
+		if ((err as Error)?.name === "AbortError" || options.signal?.aborted) {
+			return {
+				chatId: adapter.id,
+				siteName: adapter.name,
+				thinking: lastThinking,
+				text: lastReply.slice(0, MAX_REPLY_CHARS),
+				url: finalUrl,
+				tabId,
+				aborted: true,
+			};
+		}
+		throw err;
 	} finally {
-		signal?.removeEventListener("abort", onAbort);
+		options.signal?.removeEventListener("abort", onAbort);
 		if (!keepTabOpen) {
-			await closeTab();
+			await chrome.tabs.remove(tabId).catch(() => {});
+			if (options.sessionId) {
+				sessionTabs.delete(sessionTabKey(options.sessionId, adapter.id));
+			}
 		}
 	}
+}
+
+/** SiteTool wrapper used when an API-mode Agent invokes `site_<id>-ask` as a background research tool. */
+export async function runAiChatTool(
+	tool: SiteTool,
+	args: Record<string, string>,
+	signal?: AbortSignal,
+): Promise<Omit<SiteToolResult, "toolId" | "durationMs">> {
+	const adapter = resolveAiChatAdapter(tool.id);
+	if (!adapter) throw new Error(`未知的 AI 对话站点工具：${tool.id}`);
+
+	const prompt = (args.prompt || args.query || "").trim();
+	const keepOpen = args.keepOpen === "true" || args.keepOpen === "1";
+
+	const res = await streamAiChatTurn({
+		chatId: adapter.id,
+		prompt,
+		closeOnFinish: !keepOpen,
+		signal,
+	});
+
+	return {
+		url: res.url,
+		title: `${adapter.name} · ${bi("对话回复", "AI Reply")}`,
+		items: [],
+		...(keepOpen ? { tabId: res.tabId } : {}),
+		text: `【${adapter.name} 回复】（${res.url}）：\n\n${res.text}`,
+	};
 }
