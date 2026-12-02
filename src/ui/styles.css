@@ -142,6 +142,13 @@ svg.i.l { width: 18px; height: 18px; }
 .run-badge.waiting { background: color-mix(in srgb, var(--orange) 14%, transparent); color: var(--orange); }
 .hist-btn { position: relative; }
 .hist-btn .run-dot { position: absolute; top: 6px; right: 6px; }
+.ib.has-badge { position: relative; }
+.ib-badge { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
+.update-pill { padding: 0 4px 0 11px; gap: 2px; border-color: color-mix(in srgb, var(--green) 35%, var(--border)); background: color-mix(in srgb, var(--green) 8%, var(--surface)); }
+.update-pill:hover { border-color: color-mix(in srgb, var(--green) 55%, var(--border)); }
+.update-pill-main { display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 4px 0 0; border: 0; background: none; color: inherit; }
+.update-pill-x { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.update-pill-x:hover { background: var(--surface-3); color: var(--fg); }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); }
 .sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; }
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { CUSTOM_PROVIDER, configuredProviders, currentModelId, listModels } from "../../shared/ai/models";
+import { configuredProviders, currentModelId, listModels } from "../../shared/ai/models";
+import { providerDisplayName } from "../../shared/ai/providerMeta";
 import { saveSettings } from "../../shared/settings";
-import { useBi, useSettings } from "../hooks";
+import { useBi, useLocale, useSettings } from "../hooks";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
 
@@ -10,6 +11,7 @@ const MAX_PER_PROVIDER = 40;
 /** `.model`: the current model; opens a list of models from the providers the user configured. */
 export function ModelPicker() {
 	const settings = useSettings();
+	const locale = useLocale();
 	const t = useBi();
 	const { surface, go } = useShell();
 	const [open, setOpen] = useState(false);
@@ -50,10 +52,18 @@ export function ModelPicker() {
 		else void chrome.tabs.create({});
 	};
 
+	const activeModel = currentModelId(settings);
+	const activeProviderName = providerDisplayName(settings, settings.provider, undefined, locale);
+
 	return (
 		<span className="model-anchor" ref={root}>
-			<button type="button" className="model" title={t("切换模型", "Switch model")} onClick={() => setOpen(!open)}>
-				<span className="ellipsis">{currentModelId(settings) || t("选择模型", "Select model")}</span>
+			<button
+				type="button"
+				className="model"
+				title={activeModel ? t(`切换模型（当前：${activeProviderName} · ${activeModel}）`, `Switch model (${activeProviderName} · ${activeModel})`) : t("切换模型", "Switch model")}
+				onClick={() => setOpen(!open)}
+			>
+				<span className="ellipsis">{activeModel || t("选择模型", "Select model")}</span>
 				<Icon name="chevd" size="s" />
 			</button>
 			{open && (
@@ -66,7 +76,7 @@ export function ModelPicker() {
 								<div className="dd-sec">{g.name}</div>
 								{g.models.length === 0 && <div className="meta model-empty">{t("没有匹配的模型", "No matching models")}</div>}
 								{g.models.map((m) => {
-									const on = settings.provider === g.id && (g.id === CUSTOM_PROVIDER || settings.modelId === m.id);
+									const on = settings.provider === g.id && activeModel === m.id;
 									return (
 										<button
 											type="button"
@@ -87,7 +97,7 @@ export function ModelPicker() {
 					</div>
 					<button type="button" className="dd-item model-item" onClick={openSettings}>
 						<Icon name="settings" size="s" />
-						<span className="grow">{t("模型与 API Key 设置", "Model & API Key Settings")}</span>
+						<span className="grow">{t("模型与渠道设置", "Model & Channel Settings")}</span>
 					</button>
 				</div>
 			)}

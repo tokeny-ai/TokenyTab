@@ -62,7 +62,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 ### 🔒 纯本地、隐私优先、自带 Key（BYOK）
 - **零服务器、零账号、零统计**：所有数据仅保存在本机浏览器（`IndexedDB` 与 `chrome.storage.local`），API Key 绝不经由第三方中转；完整说明见 [隐私政策](PRIVACY.md)。
-- **主流模型任选**：开箱支持 DeepSeek、Kimi、智谱、Claude、OpenAI 以及任意自定义 OpenAI 兼容端点（含本地模型 / 中转服务）。
+- **主流模型任选**：开箱支持 DeepSeek、阿里云百炼、火山方舟、硅基流动、Kimi、智谱、MiniMax、Claude、OpenAI、Gemini 等渠道，支持添加多个自定义兼容渠道（OpenAI / Anthropic 兼容，含本地模型与中转服务）并自由命名。
 - **按需授权 & 一键备份**：「浏览历史」「书签」「最常访问」均为可选权限，默认不开启；「设置 → 数据备份」支持将全部数据导出为单个 zip 包（可选是否包含 API Key）随时迁移恢复。
 
 ---

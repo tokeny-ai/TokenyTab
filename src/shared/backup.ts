@@ -14,7 +14,7 @@ import type { Settings } from "./settings";
 const FORMAT = "tokenytab-backup";
 const FORMAT_VERSION = 1;
 /** chrome.storage.local keys that are live state of this browser, not data: the running focus timer, the setup guide. */
-const TRANSIENT_KEYS = new Set(["focus", "onboarding"]);
+const TRANSIENT_KEYS = new Set(["focus", "onboarding", "updateCheck"]);
 
 export interface BackupManifest {
 	format: typeof FORMAT;
@@ -82,7 +82,13 @@ function decode(value: unknown, files: Record<string, Uint8Array>): unknown {
 const json = (value: unknown) => strToU8(JSON.stringify(value, null, 2));
 
 function withoutSecrets(settings: Settings): Settings {
-	return { ...settings, apiKeys: {}, oauth: {}, custom: { ...settings.custom, apiKey: "" } };
+	return {
+		...settings,
+		apiKeys: {},
+		oauth: {},
+		custom: settings.custom ? { ...settings.custom, apiKey: "" } : settings.custom,
+		customChannels: Array.isArray(settings.customChannels) ? settings.customChannels.map((c) => ({ ...c, apiKey: "" })) : settings.customChannels,
+	};
 }
 
 export function backupFileName(at = new Date()): string {
@@ -173,7 +179,16 @@ export async function restoreBackup(backup: ParsedBackup): Promise<void> {
 	if (!backup.manifest.secrets && isPlainObject(next.settings) && current.settings) {
 		const own = current.settings as Settings;
 		const restored = next.settings as unknown as Settings;
-		next.settings = { ...restored, apiKeys: own.apiKeys ?? {}, oauth: own.oauth ?? {}, custom: { ...restored.custom, apiKey: own.custom?.apiKey ?? "" } };
+		const ownChannels = new Map((own.customChannels ?? []).map((c) => [c.id, c.apiKey]));
+		next.settings = {
+			...restored,
+			apiKeys: own.apiKeys ?? {},
+			oauth: own.oauth ?? {},
+			custom: restored.custom ? { ...restored.custom, apiKey: own.custom?.apiKey ?? "" } : restored.custom,
+			customChannels: Array.isArray(restored.customChannels)
+				? restored.customChannels.map((c) => ({ ...c, apiKey: ownChannels.get(c.id) ?? (c.id === "custom" ? (own.custom?.apiKey ?? "") : "") }))
+				: restored.customChannels,
+		};
 	}
 	// Remove only what the backup does not set: a remove-then-set would flash default settings in open views.
 	const stale = Object.keys(current).filter((k) => !TRANSIENT_KEYS.has(k) && !(k in next));

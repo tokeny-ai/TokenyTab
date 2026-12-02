@@ -3,10 +3,21 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { backupFileName, exportBackup, type ParsedBackup, readBackup, restoreBackup } from "../../shared/backup";
+import { VOLCENGINE_PROVIDER } from "../../shared/ai/cnProviders";
 import { pingModel } from "../../shared/ai/complete";
-import { CUSTOM_PROVIDER, hasOAuthCredential, hasProviderCredentials, listModels, listProviders } from "../../shared/ai/models";
+import {
+	currentModelId,
+	defaultProviderBaseUrl,
+	fetchEndpointModels,
+	getCustomChannel,
+	hasOAuthCredential,
+	hasProviderCredentials,
+	isCustomProvider,
+	listModels,
+	listProviders,
+} from "../../shared/ai/models";
 import { isOAuthProvider, oauthProviderInfo } from "../../shared/ai/oauth";
-import { providerMeta, providerOrderFor } from "../../shared/ai/providerMeta";
+import { providerDisplayName, providerMeta, providerOrderFor } from "../../shared/ai/providerMeta";
 import { clearTelemetry, loadTelemetry, summarizeTelemetry, type TelemetrySummary } from "../../shared/ai/telemetry";
 import { describeToolCall } from "../../shared/ai/tools";
 import { type OptionalPermission, requestPermission } from "../../shared/browser";
@@ -26,11 +37,21 @@ import { listSkills } from "../../shared/features/skills";
 import { defaultCityForLocale, type LanguagePref, resolveLocale } from "../../shared/i18n";
 import { resetNavToLocale } from "../../shared/nav";
 import { isSearchTemplate, SEARCH_ENGINES, searchEngineLabel, type SearchEngineId } from "../../shared/search";
-import { type Settings, saveSettings, type ThinkingLevel } from "../../shared/settings";
+import {
+	type CustomApiProtocol,
+	type CustomChannel,
+	type CustomModelSpec,
+	createCustomChannel,
+	type Settings,
+	saveSettings,
+	type ThinkingLevel,
+} from "../../shared/settings";
 import { resetToolsToLocale } from "../../shared/sitetools/store";
 import type { Skill } from "../../shared/types";
+import { checkLatestRelease, currentAppVersion, formatTag, GITHUB_RELEASES_URL, GITHUB_REPO_URL } from "../../shared/update";
 import { Status } from "../cards/CardFrame";
-import { useAsyncAction, useBi, useLocale, usePermission, useSettings, useStoreQuery } from "../hooks";
+import { Markdown } from "../components/Markdown";
+import { useAsyncAction, useBi, useLocale, usePermission, useSettings, useStoreQuery, useUpdateStatus } from "../hooks";
 import { ToolIcon } from "../overlays/ToolIcon";
 import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
@@ -55,8 +76,8 @@ const ctx = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` 
 
 // ── building blocks ─────────────────────────────────────────────────
 
-export function ProviderIcon({ id, size = 20 }: { id: string; size?: number }) {
-	const meta = providerMeta(id);
+export function ProviderIcon({ id, name, size = 20 }: { id: string; name?: string; size?: number }) {
+	const meta = providerMeta(id, name);
 	const style = { "--pi": `${size}px` } as CSSProperties;
 	if (meta.icon)
 		return (
@@ -64,15 +85,18 @@ export function ProviderIcon({ id, size = 20 }: { id: string; size?: number }) {
 				<img src={`/${meta.icon}`} alt="" draggable={false} />
 			</span>
 		);
-	if (id === CUSTOM_PROVIDER)
+	if (isCustomProvider(id)) {
+		const trimmed = name?.trim();
+		const isGeneric = !trimmed || trimmed.startsWith("自定义") || /^custom\b/i.test(trimmed);
 		return (
 			<span className="prov-ico letter" style={{ ...style, background: meta.color }}>
-				<Icon name="link" size="s" />
+				{isGeneric ? <Icon name="link" size="s" /> : <b>{Array.from(trimmed)[0]?.toUpperCase()}</b>}
 			</span>
 		);
+	}
 	return (
 		<span className="prov-ico fav" style={style}>
-			<ToolIcon tool={{ domain: meta.domain, icon: meta.name.slice(0, 1), color: meta.color, site: meta.name }} />
+			<ToolIcon tool={{ domain: meta.domain, icon: (name?.trim() || meta.name).slice(0, 1), color: meta.color, site: name?.trim() || meta.name }} />
 		</span>
 	);
 }
@@ -164,13 +188,34 @@ function TestButton({ draft, provider, modelId }: { draft: Settings; provider: s
 
 // ── 模型 ────────────────────────────────────────────────────────────
 
+const CUSTOM_PROTOCOLS: { value: CustomApiProtocol; label: string; labelEn: string }[] = [
+	{ value: "openai-completions", label: "OpenAI 兼容", labelEn: "OpenAI-Compatible" },
+	{ value: "anthropic-messages", label: "Anthropic 兼容", labelEn: "Anthropic-Compatible" },
+	{ value: "openai-responses", label: "OpenAI Responses", labelEn: "OpenAI Responses" },
+];
+
 /** 全局设置: the default model (grouped by configured channel) and reasoning effort. */
-function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: (provider: string) => void }) {
+function GlobalModel({
+	draft,
+	set,
+	open,
+	onAddCustom,
+}: {
+	draft: Settings;
+	set: Patch;
+	open: (provider: string) => void;
+	onAddCustom: () => void;
+}) {
 	const locale = useLocale();
 	const t = useBi();
 	const providers = providerList(draft).filter((p) => isConfigured(draft, p.id));
-	const value = `${draft.provider}::${draft.provider === CUSTOM_PROVIDER ? draft.custom.modelId : draft.modelId}`;
-	const fastValue = draft.fastProvider ? `${draft.fastProvider}::${draft.fastProvider === CUSTOM_PROVIDER ? draft.custom.modelId : draft.fastModelId}` : "";
+	const activeModel = currentModelId(draft);
+	const value = `${draft.provider}::${activeModel}`;
+	const fastModels = draft.fastProvider ? listModels(draft, draft.fastProvider) : [];
+	const resolvedFastId = draft.fastProvider
+		? (fastModels.find((m) => m.id === draft.fastModelId)?.id ?? fastModels[0]?.id ?? draft.fastModelId)
+		: "";
+	const fastValue = draft.fastProvider && resolvedFastId ? `${draft.fastProvider}::${resolvedFastId}` : "";
 	const thinkingLabels: Record<ThinkingLevel, string> = {
 		off: t("关闭", "Off"),
 		minimal: t("极少", "Min"),
@@ -190,9 +235,16 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 					<div className="st-empty">
 						<Icon name="sparkles" />
 						<div>{t("还没有可用的渠道", "No AI providers configured yet")}</div>
-						<button type="button" className="btn primary sm" onClick={() => open(locale === "en" ? "openrouter" : "deepseek")}>
-							{locale === "en" ? "Configure OpenRouter" : "配置 DeepSeek"}
-						</button>
+						<div className="row" style={{ gap: 8 }}>
+							<button type="button" className="btn primary sm" onClick={() => open(locale === "en" ? "openrouter" : "deepseek")}>
+								{locale === "en" ? "Configure OpenRouter" : "配置 DeepSeek"}
+							</button>
+							{locale !== "en" && (
+								<button type="button" className="btn sm" onClick={() => open("bailian")}>
+									配置阿里云百炼
+								</button>
+							)}
+						</div>
 					</div>
 				) : (
 					<>
@@ -203,11 +255,11 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 								onChange={(e) => {
 									const [provider, ...rest] = e.target.value.split("::");
 									const modelId = rest.join("::");
-									set(provider === CUSTOM_PROVIDER ? { provider } : { provider, modelId });
+									set({ provider, modelId });
 								}}
 							>
 								{providers.map((p) => (
-									<optgroup key={p.id} label={providerMeta(p.id, p.name, locale).name}>
+									<optgroup key={p.id} label={providerDisplayName(draft, p.id, p.name, locale)}>
 										{listModels(draft, p.id).map((m) => (
 											<option key={m.id} value={`${p.id}::${m.id}`}>
 												{m.name}
@@ -227,13 +279,13 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 										return;
 									}
 									const [fastProvider, ...rest] = e.target.value.split("::");
-									const fastModelId = fastProvider === CUSTOM_PROVIDER ? "" : rest.join("::");
+									const fastModelId = rest.join("::");
 									set({ fastProvider, fastModelId });
 								}}
 							>
 								<option value="">{t("跟随默认模型", "Same as Chat Model")}</option>
 								{providers.map((p) => (
-									<optgroup key={p.id} label={providerMeta(p.id, p.name, locale).name}>
+									<optgroup key={p.id} label={providerDisplayName(draft, p.id, p.name, locale)}>
 										{listModels(draft, p.id).map((m) => (
 											<option key={m.id} value={`${p.id}::${m.id}`}>
 												{m.name}
@@ -247,7 +299,7 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 				)}
 				{providers.length > 0 && (
 					<Row label={t("连接测试", "Test Connection")} hint={t("用默认模型发一句话", "Send a quick ping to your default model")}>
-						<TestButton draft={draft} provider={draft.provider} modelId={draft.provider === CUSTOM_PROVIDER ? draft.custom.modelId : draft.modelId} />
+						<TestButton draft={draft} provider={draft.provider} modelId={activeModel} />
 					</Row>
 				)}
 			</Section>
@@ -262,15 +314,25 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 					</div>
 				</Row>
 			</Section>
-			<Section title={t("渠道", "Providers")} hint={t("点击进入渠道进行一键 OAuth 登录或配置 API Key。", "Click any provider to sign in via OAuth or enter your API key.")}>
+			<Section
+				title={t("渠道", "Providers")}
+				hint={t("点击进入渠道进行配置、自定义命名，或添加多个本地 / 中转自定义渠道。", "Click any provider to configure credentials, rename it, or add custom compatible endpoints.")}
+				actions={
+					<button type="button" className="btn primary sm" onClick={onAddCustom}>
+						<Icon name="plus" size="s" />
+						{t("新增自定义渠道", "Add Custom Channel")}
+					</button>
+				}
+			>
 				<div className="st-chans">
 					{providerList(draft).map((p) => {
 						const on = isConfigured(draft, p.id);
 						const viaOAuth = hasOAuthCredential(draft, p.id);
+						const label = providerDisplayName(draft, p.id, p.name, locale);
 						return (
 							<button key={p.id} type="button" className={`st-chan${on ? " on" : ""}`} onClick={() => open(p.id)}>
-								<ProviderIcon id={p.id} size={22} />
-								<span className="grow ellipsis">{providerMeta(p.id, p.name, locale).name}</span>
+								<ProviderIcon id={p.id} name={label} size={22} />
+								<span className="grow ellipsis">{label}</span>
 								<span className={`st-state${on ? " on" : ""}`}>{viaOAuth ? t("已登录", "Signed in") : on ? t("已配置", "Ready") : t("未配置", "Not set")}</span>
 							</button>
 						);
@@ -281,13 +343,28 @@ function GlobalModel({ draft, set, open }: { draft: Settings; set: Patch; open: 
 	);
 }
 
-function ModelRow({ model, isDefault, canUse, onDefault }: { model: Model<Api>; isDefault: boolean; canUse: boolean; onDefault: () => void }) {
+function ModelRow({
+	model,
+	isDefault,
+	canUse,
+	badge,
+	onDefault,
+	onRemove,
+}: {
+	model: Model<Api>;
+	isDefault: boolean;
+	canUse: boolean;
+	badge?: string;
+	onDefault: () => void;
+	onRemove?: () => void;
+}) {
 	const t = useBi();
 	return (
 		<div className={`st-model${isDefault ? " on" : ""}`}>
 			<div className="grow">
 				<div className="st-model-name">
 					<span className="ellipsis">{model.name}</span>
+					{badge && <span className="tag">{badge}</span>}
 					{model.reasoning && <span className="tag local">{t("推理", "Reasoning")}</span>}
 					{model.input.includes("image") && <span className="tag read">{t("视觉", "Vision")}</span>}
 				</div>
@@ -295,49 +372,278 @@ function ModelRow({ model, isDefault, canUse, onDefault }: { model: Model<Api>; 
 					{model.id} · {t("上下文", "Context")} {ctx(model.contextWindow)}
 				</div>
 			</div>
-			{isDefault ? (
-				<span className="tag ok">
-					<Icon name="check" size="s" />
-					{t("默认", "Default")}
-				</span>
-			) : (
-				<button type="button" className="btn ghost sm st-set-default" disabled={!canUse} title={canUse ? undefined : t("先登录账号或填写 API Key", "Sign in or enter an API key first")} onClick={onDefault}>
-					{t("设为默认", "Set Default")}
-				</button>
-			)}
+			<div className="row" style={{ gap: 6, flexShrink: 0 }}>
+				{isDefault ? (
+					<span className="tag ok">
+						<Icon name="check" size="s" />
+						{t("默认", "Default")}
+					</span>
+				) : (
+					<button type="button" className="btn ghost sm st-set-default" disabled={!canUse} title={canUse ? undefined : t("先登录账号或填写 API Key", "Sign in or enter an API key first")} onClick={onDefault}>
+						{t("设为默认", "Set Default")}
+					</button>
+				)}
+				{onRemove && (
+					<button type="button" className="ib sm" title={t("移除此自定义模型", "Remove custom model")} aria-label={t("移除模型", "Remove model")} onClick={onRemove}>
+						<Icon name="x" size="s" />
+					</button>
+				)}
+			</div>
 		</div>
 	);
 }
 
-/** One channel: header with status and key link, credentials, then its models. */
-function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }) {
+/** Inline bar inside a channel's 模型 card to append custom model IDs / inference endpoint IDs. */
+function AddModelBar({
+	placeholder,
+	defaultVision = true,
+	defaultReasoning = false,
+	onAdd,
+}: {
+	placeholder: string;
+	defaultVision?: boolean;
+	defaultReasoning?: boolean;
+	onAdd: (spec: CustomModelSpec) => void;
+}) {
+	const t = useBi();
+	const [id, setId] = useState("");
+	const [name, setName] = useState("");
+	const [vision, setVision] = useState(defaultVision);
+	const [reasoning, setReasoning] = useState(defaultReasoning);
+
+	const submit = () => {
+		const cleanId = id.trim();
+		if (!cleanId) return;
+		onAdd({
+			id: cleanId,
+			...(name.trim() ? { name: name.trim() } : {}),
+			vision,
+			reasoning,
+		});
+		setId("");
+		setName("");
+	};
+
+	return (
+		<div className="st-add-model">
+			<input
+				className="inp mono grow"
+				value={id}
+				placeholder={placeholder}
+				spellCheck={false}
+				onChange={(e) => setId(e.target.value)}
+				onKeyDown={(e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						submit();
+					}
+				}}
+			/>
+			<input
+				className="inp st-add-model-alias"
+				value={name}
+				placeholder={t("备注名称（可选）", "Display name (opt.)")}
+				onChange={(e) => setName(e.target.value)}
+				onKeyDown={(e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						submit();
+					}
+				}}
+			/>
+			<button type="button" className={`btn sm ghost${vision ? " active-pill" : ""}`} title={t("是否支持图片输入", "Toggle image input support")} onClick={() => setVision(!vision)}>
+				{t("视觉", "Vision")}{vision ? " ✓" : ""}
+			</button>
+			<button type="button" className={`btn sm ghost${reasoning ? " active-pill" : ""}`} title={t("是否支持思考/推理", "Toggle reasoning support")} onClick={() => setReasoning(!reasoning)}>
+				{t("推理", "Reasoning")}{reasoning ? " ✓" : ""}
+			</button>
+			<button type="button" className="btn sm" disabled={!id.trim()} onClick={submit}>
+				<Icon name="plus" size="s" />
+				{t("添加模型", "Add Model")}
+			</button>
+		</div>
+	);
+}
+
+/** One channel: header with status and key link, credentials & naming, then its models. */
+function Channel({
+	id,
+	draft,
+	set,
+	onAddCustom,
+	onDeleteCustom,
+}: {
+	id: string;
+	draft: Settings;
+	set: Patch;
+	onAddCustom: () => void;
+	onDeleteCustom: (id: string) => void;
+}) {
 	const { toast } = useShell();
 	const locale = useLocale();
 	const t = useBi();
-	const meta = providerMeta(id, undefined, locale);
+	const custom = isCustomProvider(id);
+	const customChannel = custom ? getCustomChannel(draft, id) : undefined;
+	const meta = providerMeta(id, customChannel?.name, locale);
+	const displayName = providerDisplayName(draft, id, meta.name, locale);
 	const models = listModels(draft, id);
 	const [query, setQuery] = useState("");
+	const syncAction = useAsyncAction();
 	const on = isConfigured(draft, id);
 	const viaOAuth = hasOAuthCredential(draft, id);
 	const oauthInfo = oauthProviderInfo(id);
-	const custom = id === CUSTOM_PROVIDER;
 	const shown = query ? models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(query.toLowerCase())) : models;
-	const testModel = draft.provider === id ? draft.modelId : (models.find((m) => m.id === meta.model)?.id ?? models[0]?.id ?? "");
+	const activeDefaultId = currentModelId(draft);
+	const testModel =
+		draft.provider === id && activeDefaultId
+			? activeDefaultId
+			: (models.find((m) => m.id === meta.model)?.id ?? models[0]?.id ?? customChannel?.modelId ?? "");
+
+	const defaultBaseUrl = !custom ? defaultProviderBaseUrl(id) : undefined;
+	const builtinExtras = !custom ? (draft.extraModels?.[id] ?? []) : [];
+	const builtinExtraIds = new Set(builtinExtras.map((m) => m.id));
+
+	const patchCustomChannel = (patch: Partial<CustomChannel>) => {
+		if (!customChannel) return;
+		const nextChannels = draft.customChannels.map((c) => (c.id === id ? { ...c, ...patch } : c));
+		set({ customChannels: nextChannels });
+	};
+
+	const setChannelAlias = (alias: string) => {
+		const next = { ...draft.channelNames };
+		if (alias) next[id] = alias;
+		else delete next[id];
+		set({ channelNames: next });
+	};
+
+	const setBuiltinBaseUrl = (url: string) => {
+		const next = { ...draft.providerBaseUrls };
+		if (url) next[id] = url;
+		else delete next[id];
+		set({ providerBaseUrls: next });
+	};
+
+	const addBuiltinExtraModel = (spec: CustomModelSpec) => {
+		const prev = draft.extraModels?.[id] ?? [];
+		const filtered = prev.filter((m) => m.id !== spec.id);
+		const nextExtras = [spec, ...filtered];
+		const patch: Partial<Settings> = { extraModels: { ...draft.extraModels, [id]: nextExtras } };
+		if (draft.provider === id && !draft.modelId) {
+			patch.modelId = spec.id;
+		}
+		set(patch);
+		toast(t(`已添加模型 ${spec.id}`, `Added model ${spec.id}`));
+	};
+
+	const removeBuiltinExtraModel = (modelId: string) => {
+		const prev = draft.extraModels?.[id] ?? [];
+		const nextList = prev.filter((m) => m.id !== modelId);
+		const nextMap = { ...draft.extraModels };
+		if (nextList.length) nextMap[id] = nextList;
+		else delete nextMap[id];
+		set({ extraModels: nextMap });
+	};
+
+	const addCustomChannelModel = (spec: CustomModelSpec) => {
+		if (!customChannel) return;
+		if (!customChannel.modelId.trim()) {
+			patchCustomChannel({
+				modelId: spec.id,
+				vision: spec.vision ?? customChannel.vision,
+				reasoning: spec.reasoning ?? customChannel.reasoning,
+			});
+		} else if (customChannel.modelId.trim() !== spec.id) {
+			const rest = (customChannel.models ?? []).filter((m) => m.id !== spec.id);
+			patchCustomChannel({ models: [...rest, spec] });
+		}
+		toast(t(`已添加模型 ${spec.id}`, `Added model ${spec.id}`));
+	};
+
+	const removeCustomChannelModel = (modelId: string) => {
+		if (!customChannel) return;
+		const remaining = (customChannel.models ?? []).filter((m) => m.id !== modelId);
+		if (customChannel.modelId.trim() === modelId) {
+			const [promoted, ...tail] = remaining;
+			patchCustomChannel({ modelId: promoted?.id ?? "", models: tail });
+		} else {
+			patchCustomChannel({ models: remaining });
+		}
+	};
+
+	const syncRemoteModels = () =>
+		syncAction.run(async (signal) => {
+			if (custom && customChannel) {
+				const fetched = await fetchEndpointModels({
+					baseUrl: customChannel.baseUrl,
+					apiKey: customChannel.apiKey,
+					api: customChannel.api,
+					providerId: id,
+					signal,
+				});
+				const primary = customChannel.modelId.trim() || fetched[0].id;
+				const existingMap = new Map((customChannel.models ?? []).map((m) => [m.id, m]));
+				for (const item of fetched) {
+					if (item.id !== primary && !existingMap.has(item.id)) existingMap.set(item.id, item);
+				}
+				patchCustomChannel({ modelId: primary, models: [...existingMap.values()] });
+				toast(t(`已从接口同步 ${fetched.length} 个模型`, `Synced ${fetched.length} models from endpoint`));
+			} else if (!custom) {
+				const baseUrl = draft.providerBaseUrls?.[id]?.trim() || defaultBaseUrl || "";
+				const fetched = await fetchEndpointModels({
+					baseUrl,
+					apiKey: draft.apiKeys[id],
+					providerId: id,
+					signal,
+				});
+				const presetIds = new Set(models.filter((m) => !builtinExtraIds.has(m.id)).map((m) => m.id));
+				const existingExtras = new Map(builtinExtras.map((m) => [m.id, m]));
+				let added = 0;
+				for (const item of fetched) {
+					if (!presetIds.has(item.id) && !existingExtras.has(item.id)) {
+						existingExtras.set(item.id, item);
+						added++;
+					}
+				}
+				set({ extraModels: { ...draft.extraModels, [id]: [...existingExtras.values()] } });
+				toast(
+					added > 0
+						? t(`已同步新增 ${added} 个模型（共发现 ${fetched.length} 个）`, `Added ${added} new models (${fetched.length} found)`)
+						: t(`接口共返回 ${fetched.length} 个模型，均已在列表中`, `All ${fetched.length} returned models are already listed`),
+				);
+			}
+		});
+
+	if (custom && !customChannel) {
+		return (
+			<div className="st-empty">
+				<Icon name="link" />
+				<div>{t("该自定义渠道不存在或已删除", "This custom channel no longer exists")}</div>
+				<button type="button" className="btn primary sm" onClick={onAddCustom}>
+					<Icon name="plus" size="s" />
+					{t("新增自定义渠道", "Add Custom Channel")}
+				</button>
+			</div>
+		);
+	}
+
+	const isRenamedBuiltin = !custom && !!draft.channelNames?.[id]?.trim() && draft.channelNames[id].trim() !== meta.name;
+	const supportsRemoteSync = custom || id === "siliconflow" || id === "bailian" || id === "deepseek" || id === "openai" || id === "openrouter";
 
 	return (
 		<>
 			<PageHead
-				icon={<ProviderIcon id={id} size={36} />}
-				title={meta.name}
+				icon={<ProviderIcon id={id} name={displayName} size={36} />}
+				title={displayName}
 				hint={
 					<>
+						{isRenamedBuiltin && `${meta.name} · `}
 						{meta.description}
 						{meta.description && " · "}
 						{t(`${models.length} 个模型`, `${models.length} models`)}
 					</>
 				}
 				actions={
-					<div className="row">
+					<div className="row" style={{ gap: 8 }}>
 						<span className={`st-state${on ? " on" : ""}`}>{viaOAuth ? t("已登录", "Signed in") : on ? t("已配置", "Ready") : t("未配置", "Not set")}</span>
 						{meta.keyUrl && (
 							<a className="btn sm" href={meta.keyUrl} target="_blank" rel="noreferrer">
@@ -345,46 +651,141 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 								<Icon name="ext" size="s" />
 							</a>
 						)}
+						{custom && (
+							<>
+								<button type="button" className="btn sm" onClick={onAddCustom}>
+									<Icon name="plus" size="s" />
+									{t("新增渠道", "New Channel")}
+								</button>
+								<button
+									type="button"
+									className="btn ghost sm danger-text"
+									onClick={() => {
+										if (!on || confirm(t(`确定删除自定义渠道「${displayName}」？`, `Delete custom channel "${displayName}"?`))) onDeleteCustom(id);
+									}}
+								>
+									<Icon name="trash" size="s" />
+									{t("删除", "Delete")}
+								</button>
+							</>
+						)}
 					</div>
 				}
 			/>
 
-			{custom ? (
-				<Section title={t("连接", "Connection")} hint={t("任何 OpenAI 兼容的接口：本地 Ollama / LM Studio / vLLM，或第三方中转。", "Any OpenAI-compatible API: local Ollama / LM Studio / vLLM, or custom relay.")}>
-					<Row label="Base URL" hint={t("通常以 /v1 结尾", "Usually ends with /v1")}>
-						<input className="inp mono" value={draft.custom.baseUrl} placeholder="http://localhost:11434/v1" onChange={(e) => set({ custom: { ...draft.custom, baseUrl: e.target.value.trim() } })} />
+			{custom && customChannel ? (
+				<Section
+					title={t("渠道与连接", "Channel & Connection")}
+					hint={t(
+						"支持添加多个自定义渠道并自由命名：可接入本地 Ollama / LM Studio / vLLM，或 OneAPI / NewAPI 等任意中转网关。",
+						"Add multiple custom channels with custom names: connect local Ollama / LM Studio / vLLM, or any OpenAI / Anthropic compatible proxy.",
+					)}
+				>
+					<Row label={t("渠道名称", "Channel Name")} hint={t("显示在左侧栏、全局设置与对话模型切换器中", "Shown in sidebar, overview, and chat model picker")}>
+						<input
+							className="inp"
+							value={customChannel.name}
+							placeholder={t("例如：本地 Ollama / 公司中转站 / 备用网关", "e.g. Local Ollama / Team Gateway / Relay")}
+							onChange={(e) => patchCustomChannel({ name: e.target.value })}
+						/>
 					</Row>
-					<Row label={t("模型 ID", "Model ID")}>
-						<input className="inp mono" value={draft.custom.modelId} placeholder="qwen3:8b" onChange={(e) => set({ custom: { ...draft.custom, modelId: e.target.value.trim() } })} />
+					<Row label={t("接口协议", "API Protocol")} hint={t("绝大多数本地服务与中转站选择 OpenAI 兼容", "Most local servers and relays use OpenAI-Compatible")}>
+						<div className="choice">
+							{CUSTOM_PROTOCOLS.map((p) => (
+								<button
+									key={p.value}
+									type="button"
+									className={(customChannel.api ?? "openai-completions") === p.value ? "on" : ""}
+									onClick={() => patchCustomChannel({ api: p.value })}
+								>
+									{t(p.label, p.labelEn)}
+								</button>
+							))}
+						</div>
+					</Row>
+					<Row
+						label="Base URL"
+						hint={
+							<>
+								{(customChannel.api ?? "openai-completions") === "anthropic-messages"
+									? t("Anthropic 兼容地址（如 https://api.example.com）", "Anthropic-compatible base URL")
+									: t("通常以 /v1 结尾", "Usually ends with /v1")}
+								{!customChannel.baseUrl && (
+									<>
+										{" · "}
+										<button
+											type="button"
+											className="st-inline-link"
+											onClick={() =>
+												patchCustomChannel({
+													name:
+														!customChannel.name || customChannel.name.startsWith("自定义") || /^custom\b/i.test(customChannel.name)
+															? t("本地 Ollama", "Local Ollama")
+															: customChannel.name,
+													baseUrl: "http://localhost:11434/v1",
+													modelId: customChannel.modelId || "qwen3:8b",
+												})
+											}
+										>
+											{t("填入 Ollama 示例", "Fill Ollama preset")}
+										</button>
+									</>
+								)}
+							</>
+						}
+					>
+						<input
+							className="inp mono"
+							value={customChannel.baseUrl}
+							placeholder={(customChannel.api ?? "openai-completions") === "anthropic-messages" ? "https://api.example.com" : "http://localhost:11434/v1"}
+							spellCheck={false}
+							onChange={(e) => patchCustomChannel({ baseUrl: e.target.value.trim() })}
+						/>
+					</Row>
+					<Row label="API Key" hint={t("本地 Ollama / LM Studio 等无鉴权服务可留空", "Optional for keyless local servers")}>
+						<SecretInput value={customChannel.apiKey} placeholder="sk-…" onChange={(apiKey) => patchCustomChannel({ apiKey })} />
+					</Row>
+					<Row label={t("主力模型 ID", "Primary Model ID")} hint={t("填写默认模型 ID，也可点击下方「从接口获取模型」自动拉取", "Default model ID, or click Fetch Models below")}>
+						<input
+							className="inp mono"
+							value={customChannel.modelId}
+							placeholder={t("例如：qwen3:8b / deepseek-v3.2 / claude-sonnet-4-5", "e.g. qwen3:8b / llama3.2 / claude-sonnet-4-5")}
+							spellCheck={false}
+							onChange={(e) => patchCustomChannel({ modelId: e.target.value.trim() })}
+						/>
 					</Row>
 					<Row label={t("上下文窗口", "Context Window")} hint="tokens">
-						<input className="inp num" type="number" min={1024} step={1024} value={draft.custom.contextWindow} onChange={(e) => set({ custom: { ...draft.custom, contextWindow: Number(e.target.value) } })} />
-					</Row>
-					<Row label="API Key" hint={t("本地模型可留空", "Optional for local models")}>
-						<SecretInput value={draft.custom.apiKey} placeholder="sk-…" onChange={(apiKey) => set({ custom: { ...draft.custom, apiKey } })} />
+						<input
+							className="inp num"
+							type="number"
+							min={1024}
+							step={1024}
+							value={customChannel.contextWindow}
+							onChange={(e) => patchCustomChannel({ contextWindow: Number(e.target.value) })}
+						/>
 					</Row>
 					<Row label={t("视觉能力（图片输入）", "Vision (Image Input)")} hint={t("中转站多模态模型或本地 VL 模型开启，用于看网页截图与修图", "Enable for multimodal / VL models to read screenshots & images")}>
 						<div className="choice">
-							<button type="button" className={draft.custom.vision !== false ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, vision: true } })}>
+							<button type="button" className={customChannel.vision !== false ? "on" : ""} onClick={() => patchCustomChannel({ vision: true })}>
 								{t("支持", "Enabled")}
 							</button>
-							<button type="button" className={draft.custom.vision === false ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, vision: false } })}>
+							<button type="button" className={customChannel.vision === false ? "on" : ""} onClick={() => patchCustomChannel({ vision: false })}>
 								{t("纯文本", "Text Only")}
 							</button>
 						</div>
 					</Row>
-					<Row label={t("推理能力（思考模式）", "Reasoning (Thinking Mode)")} hint={t("支持 reasoning_effort 的思考模型可开启", "Enable for models supporting reasoning_effort")}>
+					<Row label={t("推理能力（思考模式）", "Reasoning (Thinking Mode)")} hint={t("支持思考过程或 reasoning_effort 的模型可开启", "Enable for models supporting thinking / reasoning_effort")}>
 						<div className="choice">
-							<button type="button" className={draft.custom.reasoning ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, reasoning: true } })}>
+							<button type="button" className={customChannel.reasoning ? "on" : ""} onClick={() => patchCustomChannel({ reasoning: true })}>
 								{t("支持", "Enabled")}
 							</button>
-							<button type="button" className={!draft.custom.reasoning ? "on" : ""} onClick={() => set({ custom: { ...draft.custom, reasoning: false } })}>
+							<button type="button" className={!customChannel.reasoning ? "on" : ""} onClick={() => patchCustomChannel({ reasoning: false })}>
 								{t("不支持", "Disabled")}
 							</button>
 						</div>
 					</Row>
-					<Row label={t("连接测试", "Test Connection")}>
-						<TestButton draft={draft} provider={id} modelId={draft.custom.modelId} />
+					<Row label={t("连接测试", "Test Connection")} hint={testModel ? t(`使用 ${testModel}`, `Using ${testModel}`) : t("填写 Base URL 与模型 ID 后可测试", "Enter Base URL and Model ID to test")}>
+						<TestButton draft={draft} provider={id} modelId={testModel} />
 					</Row>
 					<p className="st-note">
 						<Icon name="shield" size="s" />
@@ -393,7 +794,7 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 				</Section>
 			) : (
 				<Section
-					title={oauthInfo ? (oauthInfo.oauthOnly ? t("账号登录", "Account Sign-in") : t("账号登录与密钥", "Account Sign-in & API Key")) : "API Key"}
+					title={oauthInfo ? (oauthInfo.oauthOnly ? t("账号登录与渠道设置", "Account Sign-in & Channel") : t("账号登录与密钥", "Account Sign-in & API Key")) : t("API Key 与渠道设置", "API Key & Channel")}
 					hint={t("凭据只保存在本机（chrome.storage.local），请求直接从浏览器发往服务商。", "Credentials stay locally in chrome.storage.local; requests go directly to the provider.")}
 				>
 					{isOAuthProvider(id) && (
@@ -403,17 +804,17 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 							onAuthorized={(result) => {
 								if (result.type === "api_key") {
 									set({ apiKeys: { ...draft.apiKeys, [id]: result.apiKey } });
-									toast(t(`已通过 OAuth 获取并保存 ${meta.name} API Key`, `Saved ${meta.name} API key via OAuth`));
+									toast(t(`已通过 OAuth 获取并保存 ${displayName} API Key`, `Saved ${displayName} API key via OAuth`));
 								} else {
 									set({ oauth: { ...draft.oauth, [id]: result.credential } });
-									toast(t(`已登录 ${meta.name}`, `Signed in to ${meta.name}`));
+									toast(t(`已登录 ${displayName}`, `Signed in to ${displayName}`));
 								}
 							}}
 							onLogout={() => {
 								const next = { ...draft.oauth };
 								delete next[id];
 								set({ oauth: next });
-								toast(t(`已退出 ${meta.name} 登录`, `Signed out of ${meta.name}`));
+								toast(t(`已退出 ${displayName} 登录`, `Signed out of ${displayName}`));
 							}}
 						/>
 					)}
@@ -422,35 +823,105 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 							<SecretInput value={draft.apiKeys[id] ?? ""} placeholder={t("粘贴 API Key", "Paste API Key")} onChange={(key) => set({ apiKeys: { ...draft.apiKeys, [id]: key } })} />
 						</Row>
 					)}
+					<Row label={t("渠道名称", "Channel Name")} hint={t("可自定义别名（如区分工作/个人账号），留空恢复默认名称", "Optional custom alias; leave blank to use default name")}>
+						<input className="inp" value={draft.channelNames?.[id] ?? ""} placeholder={meta.name} onChange={(e) => setChannelAlias(e.target.value)} />
+					</Row>
+					{!oauthInfo?.oauthOnly && defaultBaseUrl && (
+						<Row label={t("接口地址（可选）", "Base URL (Optional)")} hint={meta.baseUrlHint ?? t("留空使用官方默认地址；如有专属地域节点或代理网关可在此覆盖", "Leave blank for official endpoint, or override with a regional/proxy URL")}>
+							<input
+								className="inp mono"
+								value={draft.providerBaseUrls?.[id] ?? ""}
+								placeholder={defaultBaseUrl}
+								spellCheck={false}
+								onChange={(e) => setBuiltinBaseUrl(e.target.value.trim())}
+							/>
+						</Row>
+					)}
 					<Row label={t("连接测试", "Test Connection")} hint={on ? t(`使用 ${testModel}`, `Using ${testModel}`) : oauthInfo?.oauthOnly ? t("登录后可测试", "Sign in to test") : t("登录或填写密钥后可测试", "Sign in or enter API key to test")}>
 						<TestButton draft={draft} provider={id} modelId={testModel} />
 					</Row>
+					{id === VOLCENGINE_PROVIDER && (
+						<p className="st-note">
+							<Icon name="sparkles" size="s" />
+							{t(
+								"火山方舟既支持直接调用预置模型 ID（如 doubao-seed-2-0-pro-260215），也支持在下方「模型」中添加控制台创建的推理接入点 ID（形如 ep-2026xxxx-xxxx）。",
+								"Volcengine Ark supports both preset model IDs (e.g. doubao-seed-2-0-pro-260215) and custom inference endpoint IDs (ep-2026xxxx-xxxx) added below.",
+							)}
+						</p>
+					)}
 				</Section>
 			)}
 
 			<Section
 				title={t("模型", "Models")}
-				hint={on ? t("设为默认后，对话将使用该模型。", "Set any model as default for chat.") : oauthInfo?.oauthOnly ? t("登录账号后即可使用这些模型。", "Sign in to use these models.") : t("登录账号或填写 API Key 后即可使用这些模型。", "Sign in or enter an API key to use these models.")}
+				hint={on ? t("设为默认后，对话将使用该模型。可手动补充新模型 ID 或推理接入点。", "Set any model as default for chat, or add custom model / endpoint IDs.") : oauthInfo?.oauthOnly ? t("登录账号后即可使用这些模型。", "Sign in to use these models.") : t("登录账号或填写 API Key 后即可使用这些模型。", "Sign in or enter an API key to use these models.")}
 				actions={
-					models.length > 8 ? (
-						<div className="search st-filter">
-							<Icon name="search" size="s" />
-							<input value={query} placeholder={t("筛选模型", "Filter models")} onChange={(e) => setQuery(e.target.value)} />
-						</div>
-					) : undefined
+					<div className="row" style={{ gap: 8 }}>
+						{supportsRemoteSync && (
+							<button
+								type="button"
+								className="btn sm"
+								disabled={syncAction.busy || (custom ? !customChannel?.baseUrl.trim() : !on)}
+								title={custom ? t("请求 Base URL 下的 /models 接口拉取模型", "Query /models from Base URL") : t("从服务商 /models 接口同步可用模型", "Sync available models from /models")}
+								onClick={syncRemoteModels}
+							>
+								<Icon name="refresh" size="s" />
+								{syncAction.busy ? t("获取中…", "Fetching…") : t("从接口获取模型", "Fetch Models")}
+							</button>
+						)}
+						{!custom && builtinExtras.length > 0 && (
+							<button
+								type="button"
+								className="btn ghost sm"
+								onClick={() => {
+									const next = { ...draft.extraModels };
+									delete next[id];
+									set({ extraModels: next });
+								}}
+							>
+								{t(`清空自添（${builtinExtras.length}）`, `Clear Custom (${builtinExtras.length})`)}
+							</button>
+						)}
+						{models.length > 8 && (
+							<div className="search st-filter">
+								<Icon name="search" size="s" />
+								<input value={query} placeholder={t("筛选模型", "Filter models")} onChange={(e) => setQuery(e.target.value)} />
+							</div>
+						)}
+					</div>
 				}
 			>
+				<Status action={syncAction} label={t("正在从接口获取模型列表…", "Fetching model list…")} />
+				{!oauthInfo?.oauthOnly && (
+					<AddModelBar
+						placeholder={custom ? t("添加更多模型 ID（同一渠道可配置多个模型）", "Add another model ID to this channel…") : (meta.extraModelPlaceholder ?? t("手动添加新模型 ID…", "Add custom model ID…"))}
+						defaultVision={custom ? customChannel?.vision !== false : true}
+						defaultReasoning={custom ? !!customChannel?.reasoning : id === VOLCENGINE_PROVIDER}
+						onAdd={custom ? addCustomChannelModel : addBuiltinExtraModel}
+					/>
+				)}
 				<div className="st-models">
-					{shown.map((m) => (
-						<ModelRow
-							key={m.id}
-							model={m}
-							isDefault={draft.provider === id && (custom || draft.modelId === m.id)}
-							canUse={on}
-							onDefault={() => set(custom ? { provider: id } : { provider: id, modelId: m.id })}
-						/>
-					))}
-					{shown.length === 0 && <div className="st-empty small">{custom ? t("填写模型 ID 后出现在这里", "Enter a model ID above to see it here") : t("没有匹配的模型", "No matching models")}</div>}
+					{shown.map((m) => {
+						const isExtra = custom ? models.length > 1 || m.id === customChannel?.modelId : builtinExtraIds.has(m.id);
+						return (
+							<ModelRow
+								key={m.id}
+								model={m}
+								badge={!custom && builtinExtraIds.has(m.id) ? t("自添", "Custom") : undefined}
+								isDefault={draft.provider === id && activeDefaultId === m.id}
+								canUse={on}
+								onDefault={() => set({ provider: id, modelId: m.id })}
+								onRemove={isExtra ? () => (custom ? removeCustomChannelModel(m.id) : removeBuiltinExtraModel(m.id)) : undefined}
+							/>
+						);
+					})}
+					{shown.length === 0 && (
+						<div className="st-empty small">
+							{custom
+								? t("填写主力模型 ID 或点击右上角「从接口获取模型」后出现在这里", "Enter a Primary Model ID above or click Fetch Models")
+								: t("没有匹配的模型", "No matching models")}
+						</div>
+					)}
 				</div>
 			</Section>
 		</>
@@ -460,9 +931,11 @@ function Channel({ id, draft, set }: { id: string; draft: Settings; set: Patch }
 function providerList(draft: Settings): { id: string; name: string }[] {
 	const order = providerOrderFor();
 	const all = listProviders(draft);
+	const customOrder = new Map((draft.customChannels ?? []).map((c, idx) => [c.id, idx]));
 	const rank = (id: string) => {
+		if (isCustomProvider(id)) return order.length + (customOrder.get(id) ?? 999);
 		const i = order.indexOf(id);
-		return i < 0 ? order.length : i;
+		return i < 0 ? order.length - 1 : i;
 	};
 	return all.toSorted((a, b) => rank(a.id) - rank(b.id));
 }
@@ -1276,11 +1749,180 @@ function Diagnostics() {
 	);
 }
 
+// ── 关于与更新 ──────────────────────────────────────────────────────
+
+const fmtBytes = (n: number) =>
+	n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+
+function About() {
+	const locale = useLocale();
+	const t = useBi();
+	const { toast } = useShell();
+	const status = useUpdateStatus();
+	const check = useAsyncAction();
+	const currentTag = formatTag(currentAppVersion());
+	const dateFmt = locale === "en" ? "en-US" : "zh-CN";
+
+	const runCheck = () =>
+		check.run(async (signal) => {
+			const res = await checkLatestRelease({ signal });
+			if (res.hasUpdate) {
+				toast(t(`发现新版本 ${res.latestTag}`, `New version ${res.latestTag} available`));
+			} else {
+				toast(t(`当前已是最新版本（${res.latestTag}）`, `Already up to date (${res.latestTag})`));
+			}
+		});
+
+	return (
+		<>
+			<PageHead
+				icon={<span className="st-page-ico"><Icon name="refresh" /></span>}
+				title={t("关于与更新", "About & Updates")}
+				hint={t("通过 GitHub Releases 检测最新版本；每次打开新标签页时会自动静默检查。", "Checks GitHub Releases for new versions; automatically checks when a New Tab opens.")}
+			/>
+			<Section title={t("版本检测", "Version Status")}>
+				<div className="st-about-hero">
+					<img className="st-about-logo" src="/icons/icon.svg" alt="" draggable={false} />
+					<div className="grow min-w-0">
+						<div className="st-about-title">
+							<b>TokenyTab</b>
+							<span className="tag mono">{currentTag}</span>
+							{status?.hasUpdate ? (
+								<span className="st-update-badge">{t(`新版本 ${status.latestTag}`, `New ${status.latestTag}`)}</span>
+							) : status ? (
+								<span className="st-state on">{t(`已是最新（${status.latestTag}）`, `Up to date (${status.latestTag})`)}</span>
+							) : (
+								<span className="st-state">{t("尚未检查", "Not checked yet")}</span>
+							)}
+						</div>
+						<div className="meta">
+							{status?.checkedAt
+								? t(
+										`最近检测：${new Date(status.checkedAt).toLocaleString(dateFmt, { dateStyle: "medium", timeStyle: "short" })}`,
+										`Last checked: ${new Date(status.checkedAt).toLocaleString(dateFmt, { dateStyle: "medium", timeStyle: "short" })}`,
+									)
+								: t("点击右侧按钮立即从 GitHub 获取最新版本", "Click Check for Updates to fetch the latest GitHub release")}
+						</div>
+					</div>
+					<button type="button" className="btn primary sm" disabled={check.busy} onClick={() => void runCheck()}>
+						<Icon name="refresh" size="s" />
+						{check.busy ? t("检测中…", "Checking…") : t("检查更新", "Check for Updates")}
+					</button>
+				</div>
+				<Status action={check} label={t("正在请求 GitHub Releases…", "Querying GitHub Releases…")} />
+				<div className="st-note">
+					<Icon name="clock" size="s" />
+					<div>
+						{t(
+							"自动检测仅在打开新标签页时触发（同一浏览器会话内每 30 分钟最多自动请求一次），后台 Service Worker 不会轮询。",
+							"Automatic checks run only when a New Tab page opens (throttled to once every 30 minutes per browser session), with zero background polling.",
+						)}
+					</div>
+				</div>
+			</Section>
+
+			{status?.hasUpdate && (
+				<Section
+					title={t(`发现新版本 ${status.latestTag}`, `New Release ${status.latestTag}`)}
+					hint={
+						status.publishedAt
+							? t(
+									`发布于 ${new Date(status.publishedAt).toLocaleDateString(dateFmt, { dateStyle: "medium" })}${status.releaseName && status.releaseName !== status.latestTag ? ` · ${status.releaseName}` : ""}`,
+									`Published ${new Date(status.publishedAt).toLocaleDateString(dateFmt, { dateStyle: "medium" })}${status.releaseName && status.releaseName !== status.latestTag ? ` · ${status.releaseName}` : ""}`,
+								)
+							: status.releaseName
+					}
+					actions={
+						<div className="row" style={{ gap: 8 }}>
+							{status.zipAsset && (
+								<a className="btn primary sm st-ext-btn" href={status.zipAsset.downloadUrl} target="_blank" rel="noopener noreferrer">
+									<Icon name="download" size="s" />
+									{t(
+										`下载更新包${status.zipAsset.size ? ` (${fmtBytes(status.zipAsset.size)})` : ""}`,
+										`Download .zip${status.zipAsset.size ? ` (${fmtBytes(status.zipAsset.size)})` : ""}`,
+									)}
+								</a>
+							)}
+							<a className="btn sm st-ext-btn" href={status.releaseUrl} target="_blank" rel="noopener noreferrer">
+								<Icon name="ext" size="s" />
+								{t("前往 Release 页面", "View Release")}
+							</a>
+						</div>
+					}
+				>
+					<div className="st-note">
+						<Icon name="sparkles" size="s" />
+						<div>
+							{t(
+								"升级提示：下载最新 .zip 压缩包解压覆盖原扩展目录，并在 chrome://extensions 点击「重新加载」即可完成升级；所有本地对话、配置与知识库数据均会完整保留。",
+								"How to upgrade: extract the latest .zip over your existing extension folder and click Reload on chrome://extensions. All local chats, settings, and knowledge data stay intact.",
+							)}
+						</div>
+					</div>
+					{status.notes && (
+						<div className="st-release-notes">
+							<Markdown text={status.notes} />
+						</div>
+					)}
+				</Section>
+			)}
+
+			{status && !status.hasUpdate && status.notes && (
+				<Section
+					title={t(`当前版本说明（${status.latestTag}）`, `Release Notes (${status.latestTag})`)}
+					actions={
+						<a className="btn ghost sm st-ext-btn" href={status.releaseUrl} target="_blank" rel="noopener noreferrer">
+							<Icon name="ext" size="s" />
+							GitHub Release
+						</a>
+					}
+				>
+					<div className="st-release-notes">
+						<Markdown text={status.notes} />
+					</div>
+				</Section>
+			)}
+
+			<Section title={t("开源仓库", "Open Source")}>
+				<Row label={t("GitHub 仓库", "GitHub Repository")} hint="tokeny-ai/TokenyTab">
+					<a className="btn sm st-ext-btn" href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
+						<Icon name="ext" size="s" />
+						{t("打开仓库", "Open Repo")}
+					</a>
+				</Row>
+				<Row label={t("历史版本与更新日志", "Releases & Changelog")} hint="github.com/tokeny-ai/TokenyTab/releases">
+					<a className="btn sm st-ext-btn" href={GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+						<Icon name="ext" size="s" />
+						{t("查看全部版本", "All Releases")}
+					</a>
+				</Row>
+			</Section>
+		</>
+	);
+}
+
 // ── shell ───────────────────────────────────────────────────────────
 
-type Page = { kind: "global" } | { kind: "channel"; id: string } | { kind: "general" | "brief" | "focus" | "skills" | "automations" | "diagnostics" | "privacy" | "backup" };
+export type GeneralSubpage = "general" | "brief" | "focus" | "skills" | "automations" | "diagnostics" | "privacy" | "backup" | "about";
 
-const GENERAL_PAGES: { kind: Exclude<Page["kind"], "global" | "channel">; label: string; labelEn: string; icon: IconName }[] = [
+type Page = { kind: "global" } | { kind: "channel"; id: string } | { kind: GeneralSubpage };
+
+let pendingSettingsSubpage: GeneralSubpage | undefined;
+const subpageListeners = new Set<(kind: GeneralSubpage) => void>();
+
+/** Navigate SettingsView directly to a specific general subpage (e.g. "about") when opened or already mounted. */
+export function requestSettingsSubpage(kind: GeneralSubpage): void {
+	pendingSettingsSubpage = kind;
+	for (const fn of subpageListeners) fn(kind);
+}
+
+function consumePendingSubpage(): GeneralSubpage | undefined {
+	const next = pendingSettingsSubpage;
+	pendingSettingsSubpage = undefined;
+	return next;
+}
+
+const GENERAL_PAGES: { kind: GeneralSubpage; label: string; labelEn: string; icon: IconName }[] = [
 	{ kind: "general", label: "个人与偏好", labelEn: "General & Language", icon: "pin" },
 	{ kind: "brief", label: "每日简报", labelEn: "Daily Brief", icon: "news" },
 	{ kind: "focus", label: "专注", labelEn: "Focus", icon: "target" },
@@ -1289,6 +1931,7 @@ const GENERAL_PAGES: { kind: Exclude<Page["kind"], "global" | "channel">; label:
 	{ kind: "diagnostics", label: "运行诊断", labelEn: "Diagnostics", icon: "sparkles" },
 	{ kind: "privacy", label: "隐私与权限", labelEn: "Privacy", icon: "shield" },
 	{ kind: "backup", label: "数据备份", labelEn: "Backup", icon: "download" },
+	{ kind: "about", label: "关于与更新", labelEn: "About & Updates", icon: "refresh" },
 ];
 
 const LINKS: { view: "tools" | "appearance" | "customize"; label: string; labelEn: string; icon: IconName }[] = [
@@ -1327,14 +1970,64 @@ function useAutosave(): { draft: Settings; set: Patch; saved: boolean } {
  * `settings`: personal preferences, brief, focus, skills and privacy.
  */
 export function SettingsView({ section }: { section: "models" | "settings" }) {
-	const { go } = useShell();
+	const { go, toast } = useShell();
 	const locale = useLocale();
 	const t = useBi();
 	const { draft, set, saved } = useAutosave();
-	const [page, setPage] = useState<Page>(section === "models" ? { kind: "global" } : { kind: "general" });
-	useEffect(() => setPage(section === "models" ? { kind: "global" } : { kind: "general" }), [section]);
+	const updateStatus = useUpdateStatus();
+	const [page, setPage] = useState<Page>(() =>
+		section === "models" ? { kind: "global" } : { kind: consumePendingSubpage() ?? "general" },
+	);
+	const prevSection = useRef(section);
+	useEffect(() => {
+		if (prevSection.current === section) return;
+		prevSection.current = section;
+		setPage(section === "models" ? { kind: "global" } : { kind: consumePendingSubpage() ?? "general" });
+	}, [section]);
+	useEffect(() => {
+		const onRequest = (kind: GeneralSubpage) => {
+			if (section === "settings") {
+				pendingSettingsSubpage = undefined;
+				setPage({ kind });
+			}
+		};
+		subpageListeners.add(onRequest);
+		return () => {
+			subpageListeners.delete(onRequest);
+		};
+	}, [section]);
 	const providers = useMemo(() => providerList(draft), [draft, locale]);
+	const builtinProviders = useMemo(() => providers.filter((p) => !isCustomProvider(p.id)), [providers]);
+	const customProviders = useMemo(() => providers.filter((p) => isCustomProvider(p.id)), [providers]);
 	const key = page.kind === "channel" ? `channel:${page.id}` : page.kind;
+
+	const addCustomChannel = () => {
+		const created = createCustomChannel(undefined, (draft.customChannels?.length ?? 0) + 1, locale);
+		set({ customChannels: [...(draft.customChannels ?? []), created] });
+		setPage({ kind: "channel", id: created.id });
+	};
+
+	const deleteCustomChannel = (id: string) => {
+		const removedName = providerDisplayName(draft, id, undefined, locale);
+		const nextCustom = (draft.customChannels ?? []).filter((c) => c.id !== id);
+		const nextNames = { ...draft.channelNames };
+		delete nextNames[id];
+		const nextDraft: Settings = { ...draft, customChannels: nextCustom, channelNames: nextNames };
+		const patch: Partial<Settings> = { customChannels: nextCustom, channelNames: nextNames };
+		if (draft.provider === id) {
+			const fallback = providerList(nextDraft).find((p) => isConfigured(nextDraft, p.id))?.id ?? (locale === "en" ? "openrouter" : "deepseek");
+			const fallbackModel = listModels(nextDraft, fallback)[0]?.id ?? (locale === "en" ? "~anthropic/claude-sonnet-latest" : "deepseek-flash");
+			patch.provider = fallback;
+			patch.modelId = fallbackModel;
+		}
+		if (draft.fastProvider === id) {
+			patch.fastProvider = "";
+			patch.fastModelId = "";
+		}
+		set(patch);
+		setPage(nextCustom[0] ? { kind: "channel", id: nextCustom[0].id } : { kind: "global" });
+		toast(t(`已删除渠道「${removedName}」`, `Deleted channel "${removedName}"`));
+	};
 
 	const nav = (k: string, label: string, icon: ReactNode, onClick: () => void, trailing?: ReactNode) => (
 		<button key={k} type="button" className={`st-nav-item${key === k ? " on" : ""}`} aria-current={key === k ? "page" : undefined} onClick={onClick}>
@@ -1350,20 +2043,54 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 				{section === "models" ? (
 					<>
 						{nav("global", t("全局设置", "Overview"), <Icon name="sliders" size="s" />, () => setPage({ kind: "global" }))}
-						<div className="st-nav-sec">{t("渠道", "Providers")}</div>
-						{providers.map((p) =>
-							nav(
+						<div className="st-nav-sec">{t("内置渠道", "Built-in Providers")}</div>
+						{builtinProviders.map((p) => {
+							const label = providerDisplayName(draft, p.id, p.name, locale);
+							return nav(
 								`channel:${p.id}`,
-								providerMeta(p.id, p.name, locale).name,
-								<ProviderIcon id={p.id} size={18} />,
+								label,
+								<ProviderIcon id={p.id} name={label} size={18} />,
 								() => setPage({ kind: "channel", id: p.id }),
 								isConfigured(draft, p.id) ? <span className="st-dot" title={t("已配置", "Configured")} /> : undefined,
-							),
+							);
+						})}
+						<div className="st-nav-sec st-nav-sec-row">
+							<span>{t("自定义渠道", "Custom Channels")}</span>
+							<button type="button" className="st-nav-add" title={t("新增自定义渠道", "Add Custom Channel")} onClick={addCustomChannel}>
+								<Icon name="plus" size="s" />
+								{t("添加", "Add")}
+							</button>
+						</div>
+						{customProviders.map((p) => {
+							const label = providerDisplayName(draft, p.id, p.name, locale);
+							return nav(
+								`channel:${p.id}`,
+								label,
+								<ProviderIcon id={p.id} name={label} size={18} />,
+								() => setPage({ kind: "channel", id: p.id }),
+								isConfigured(draft, p.id) ? <span className="st-dot" title={t("已配置", "Configured")} /> : undefined,
+							);
+						})}
+						{customProviders.length === 0 && (
+							<button type="button" className="st-nav-item muted" onClick={addCustomChannel}>
+								<Icon name="plus" size="s" />
+								<span className="grow ellipsis">{t("新增自定义渠道…", "Add Custom Channel…")}</span>
+							</button>
 						)}
 					</>
 				) : (
 					<>
-						{GENERAL_PAGES.map((p) => nav(p.kind, t(p.label, p.labelEn), <Icon name={p.icon} size="s" />, () => setPage({ kind: p.kind })))}
+						{GENERAL_PAGES.map((p) =>
+							nav(
+								p.kind,
+								t(p.label, p.labelEn),
+								<Icon name={p.icon} size="s" />,
+								() => setPage({ kind: p.kind }),
+								p.kind === "about" && updateStatus?.hasUpdate ? (
+									<span className="st-update-badge">{updateStatus.latestTag}</span>
+								) : undefined,
+							),
+						)}
 						<div className="st-nav-sec">{t("更多", "More")}</div>
 						{LINKS.map((l) => nav(`link:${l.view}`, t(l.label, l.labelEn), <Icon name={l.icon} size="s" />, () => go(l.view), <Icon name="chevr" size="s" className="muted" />))}
 					</>
@@ -1371,8 +2098,8 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 				<div className="st-saved">{saved ? t("✓ 已自动保存到本机", "✓ Auto-saved locally") : t("保存中…", "Saving…")}</div>
 			</aside>
 			<div className="st-main" key={key}>
-				{page.kind === "global" && <GlobalModel draft={draft} set={set} open={(id) => setPage({ kind: "channel", id })} />}
-				{page.kind === "channel" && <Channel id={page.id} draft={draft} set={set} />}
+				{page.kind === "global" && <GlobalModel draft={draft} set={set} open={(id) => setPage({ kind: "channel", id })} onAddCustom={addCustomChannel} />}
+				{page.kind === "channel" && <Channel id={page.id} draft={draft} set={set} onAddCustom={addCustomChannel} onDeleteCustom={deleteCustomChannel} />}
 				{page.kind === "general" && <General draft={draft} set={set} />}
 				{page.kind === "brief" && <Brief draft={draft} set={set} />}
 				{page.kind === "focus" && <Focus draft={draft} set={set} />}
@@ -1381,6 +2108,7 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 				{page.kind === "diagnostics" && <Diagnostics />}
 				{page.kind === "privacy" && <Privacy />}
 				{page.kind === "backup" && <Backup />}
+				{page.kind === "about" && <About />}
 			</div>
 		</div>
 	);

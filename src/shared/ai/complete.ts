@@ -1,6 +1,6 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { loadSettings, type Settings } from "../settings";
-import { apiKeyOverrideFor, assertConfigured, getModels, hasOAuthCredential, listModels, resolveFastModel, resolveModel } from "./models";
+import { apiKeyOverrideFor, assertConfigured, getModels, hasOAuthCredential, isCustomProvider, listModels, resolveFastModel, resolveModel } from "./models";
 import { completeWithRetry } from "./retry";
 
 export interface CompleteRequest {
@@ -51,7 +51,7 @@ export async function pingModel(settings: Settings, provider: string, modelId: s
 		model,
 		{ systemPrompt: "简短回答。", messages: [{ role: "user", content: "用一句话打个招呼，并说出你是什么模型。", timestamp: Date.now() }] },
 		{
-			apiKey: hasOAuthCredential(settings, provider) ? undefined : (apiKeyOverrideFor(settings, provider) ?? (provider === "custom" ? "local" : undefined)),
+			apiKey: hasOAuthCredential(settings, provider) ? undefined : (apiKeyOverrideFor(settings, provider) ?? (isCustomProvider(provider) ? "local" : undefined)),
 			signal,
 			maxTokens: Math.min(1024, model.maxTokens || 1024),
 			sessionId: crypto.randomUUID(),

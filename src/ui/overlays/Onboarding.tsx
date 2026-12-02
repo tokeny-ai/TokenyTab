@@ -3,14 +3,15 @@
 // ends it for good; everything stays changeable in 设置.
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { VOLCENGINE_PROVIDER } from "../../shared/ai/cnProviders";
 import { pingModel } from "../../shared/ai/complete";
-import { CUSTOM_PROVIDER, hasOAuthCredential, listModels, listProviders } from "../../shared/ai/models";
+import { currentModelId, getCustomChannel, hasOAuthCredential, isCustomProvider, listModels, listProviders } from "../../shared/ai/models";
 import { isOAuthProvider, oauthProviderInfo } from "../../shared/ai/oauth";
-import { providerMeta, providerOrderFor } from "../../shared/ai/providerMeta";
+import { providerDisplayName, providerMeta, providerOrderFor } from "../../shared/ai/providerMeta";
 import { type Appearance, saveAppearance, WALLPAPERS, wallpaperLook } from "../../shared/appearance";
 import type { Locale } from "../../shared/i18n";
 import { resetNavToLocale } from "../../shared/nav";
-import { finishOnboarding, type Settings, saveSettings, watchOnboarding } from "../../shared/settings";
+import { createCustomChannel, type CustomChannel, finishOnboarding, type Settings, saveSettings, watchOnboarding } from "../../shared/settings";
 import { resetToolsToLocale } from "../../shared/sitetools/store";
 import { Status } from "../cards/CardFrame";
 import { useAsyncAction, useBi, useLocale, usePermission, useSettings } from "../hooks";
@@ -254,25 +255,55 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 	const [provider, setProvider] = useState(settings.provider);
 	const [apiKeys, setApiKeys] = useState(settings.apiKeys);
 	const [oauth, setOauth] = useState(settings.oauth);
-	const [custom, setCustom] = useState(settings.custom);
+	const [channelNames, setChannelNames] = useState(settings.channelNames);
+	const extraModels = settings.extraModels;
+	const [customChannels, setCustomChannels] = useState<CustomChannel[]>(
+		settings.customChannels?.length ? settings.customChannels : [createCustomChannel({ id: "custom" }, 1, locale)],
+	);
 	const [models, setModels] = useState<Record<string, string>>({});
+	const [customEndpointModel, setCustomEndpointModel] = useState("");
 	const [reply, setReply] = useState<string>();
 	const test = useAsyncAction();
 	const save = useAsyncAction();
-	const draft: Settings = { ...settings, provider, apiKeys, oauth, custom };
-	const isCustom = provider === CUSTOM_PROVIDER;
+
+	const effectiveExtraModels =
+		provider === VOLCENGINE_PROVIDER && customEndpointModel.trim()
+			? {
+					...extraModels,
+					[VOLCENGINE_PROVIDER]: [
+						{ id: customEndpointModel.trim(), vision: true, reasoning: true },
+						...(extraModels[VOLCENGINE_PROVIDER] ?? []).filter((m) => m.id !== customEndpointModel.trim()),
+					],
+				}
+			: extraModels;
+
+	const draft: Settings = { ...settings, provider, apiKeys, oauth, channelNames, extraModels: effectiveExtraModels, customChannels };
+	const isCustom = isCustomProvider(provider);
+	const activeCustom = isCustom ? getCustomChannel(draft, provider) : undefined;
 	const oauthInfo = oauthProviderInfo(provider);
 	const catalog = listModels(draft, provider);
-	const modelId = isCustom ? custom.modelId : (models[provider] ?? startModel(draft, provider));
+	const modelId = isCustom
+		? (activeCustom?.modelId ?? "")
+		: provider === VOLCENGINE_PROVIDER && customEndpointModel.trim()
+			? customEndpointModel.trim()
+			: (models[provider] ?? startModel(draft, provider));
 	const ready = isConfigured(draft, provider) && !!modelId;
-	const meta = providerMeta(provider, provider, locale);
-	const providers = providerOrderFor(locale).filter((id) => listProviders(draft).some((p) => p.id === id));
+	const meta = providerMeta(provider, activeCustom?.name ?? provider, locale);
+	const displayName = providerDisplayName(draft, provider, meta.name, locale);
+	const allListed = listProviders(draft);
+	const builtinIds = providerOrderFor(locale).filter((id) => !isCustomProvider(id) && allListed.some((p) => p.id === id));
+	const customIds = customChannels.map((c) => c.id);
+	const providers = [...builtinIds, ...customIds];
+
+	const patchActiveCustom = (patch: Partial<CustomChannel>) => {
+		setCustomChannels((prev) => prev.map((c) => (c.id === provider ? { ...c, ...patch } : c)));
+	};
 
 	// A different channel, key, OAuth session or endpoint invalidates the last test.
 	useEffect(() => {
 		setReply(undefined);
 		test.clearError();
-	}, [provider, apiKeys, oauth, custom, modelId]);
+	}, [provider, apiKeys, oauth, customChannels, modelId, customEndpointModel]);
 
 	return (
 		<>
@@ -284,28 +315,50 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 					)}
 				</p>
 				<div className="ob-provs" role="radiogroup" aria-label={t("渠道", "Provider")}>
-					{providers.map((id) => (
-						<button key={id} type="button" role="radio" aria-checked={id === provider} className={`ob-prov${id === provider ? " on" : ""}`} onClick={() => setProvider(id)}>
-							<ProviderIcon id={id} size={22} />
-							<span className="ellipsis">{providerMeta(id, id, locale).name}</span>
-							{id !== CUSTOM_PROVIDER && isConfigured(draft, id) && <span className="st-dot" title={hasOAuthCredential(draft, id) ? t("已 OAuth 登录", "Signed in via OAuth") : t("已填写 API Key", "API key configured")} />}
-						</button>
-					))}
+					{providers.map((id) => {
+						const label = providerDisplayName(draft, id, undefined, locale);
+						return (
+							<button key={id} type="button" role="radio" aria-checked={id === provider} className={`ob-prov${id === provider ? " on" : ""}`} onClick={() => setProvider(id)}>
+								<ProviderIcon id={id} name={label} size={22} />
+								<span className="ellipsis">{label}</span>
+								{isConfigured(draft, id) && <span className="st-dot" title={hasOAuthCredential(draft, id) ? t("已 OAuth 登录", "Signed in via OAuth") : t("已配置", "Configured")} />}
+							</button>
+						);
+					})}
 				</div>
 				<div className="ob-form">
-					{isCustom ? (
+					{isCustom && activeCustom ? (
 						<>
 							<label className="ob-field">
+								<span>{t("渠道名称", "Channel Name")}</span>
+								<input
+									className="inp"
+									value={activeCustom.name}
+									placeholder={t("例如：本地 Ollama / 公司中转站", "e.g. Local Ollama / Team Gateway")}
+									onChange={(e) => patchActiveCustom({ name: e.target.value })}
+								/>
+							</label>
+							<label className="ob-field">
 								<span>Base URL</span>
-								<input className="inp mono" value={custom.baseUrl} placeholder="http://localhost:11434/v1" onChange={(e) => setCustom({ ...custom, baseUrl: e.target.value.trim() })} />
+								<input
+									className="inp mono"
+									value={activeCustom.baseUrl}
+									placeholder="http://localhost:11434/v1"
+									onChange={(e) => patchActiveCustom({ baseUrl: e.target.value.trim() })}
+								/>
 							</label>
 							<label className="ob-field">
 								<span>{t("模型 ID", "Model ID")}</span>
-								<input className="inp mono" value={custom.modelId} placeholder="llama3.2" onChange={(e) => setCustom({ ...custom, modelId: e.target.value.trim() })} />
+								<input
+									className="inp mono"
+									value={activeCustom.modelId}
+									placeholder={locale === "en" ? "llama3.2" : "qwen3:8b"}
+									onChange={(e) => patchActiveCustom({ modelId: e.target.value.trim() })}
+								/>
 							</label>
 							<div className="ob-field">
 								<span>{t("API Key（本地模型可留空）", "API Key (optional for local models)")}</span>
-								<SecretInput value={custom.apiKey} placeholder="sk-…" onChange={(apiKey) => setCustom({ ...custom, apiKey })} />
+								<SecretInput value={activeCustom.apiKey} placeholder="sk-…" onChange={(apiKey) => patchActiveCustom({ apiKey })} />
 							</div>
 						</>
 					) : (
@@ -334,7 +387,7 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 							{!oauthInfo?.oauthOnly && (
 								<div className="ob-field">
 									<span className="ob-field-head">
-										{meta.name} API Key
+										{displayName} API Key
 										{meta.keyUrl && (
 											<a className="ob-link" href={meta.keyUrl} target="_blank" rel="noreferrer">
 												{t("获取 API Key", "Get API Key")}
@@ -347,13 +400,52 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 							)}
 							<label className="ob-field">
 								<span>{t("默认模型", "Default Model")}</span>
-								<select className="inp" value={modelId} onChange={(e) => setModels({ ...models, [provider]: e.target.value })}>
+								<select
+									className="inp"
+									value={provider === VOLCENGINE_PROVIDER && customEndpointModel.trim() ? "__ep__" : modelId}
+									onChange={(e) => {
+										if (e.target.value === "__ep__") return;
+										setCustomEndpointModel("");
+										setModels({ ...models, [provider]: e.target.value });
+									}}
+								>
+									{provider === VOLCENGINE_PROVIDER && customEndpointModel.trim() && (
+										<option value="__ep__">{customEndpointModel.trim()} ({t("推理接入点", "Endpoint")})</option>
+									)}
 									{catalog.map((m) => (
 										<option key={m.id} value={m.id}>
 											{m.name}
 										</option>
 									))}
 								</select>
+							</label>
+							{provider === VOLCENGINE_PROVIDER && (
+								<label className="ob-field">
+									<span>{t("或填写方舟推理接入点 ID（可选）", "Or enter Ark Endpoint ID (optional)")}</span>
+									<input
+										className="inp mono"
+										value={customEndpointModel}
+										placeholder={t("ep-2026xxxx-xxxx（留空则使用上方预置模型）", "ep-2026xxxx-xxxx (leave blank for preset above)")}
+										onChange={(e) => setCustomEndpointModel(e.target.value.trim())}
+									/>
+								</label>
+							)}
+							<label className="ob-field">
+								<span>{t("渠道别名（可选）", "Channel Alias (optional)")}</span>
+								<input
+									className="inp"
+									value={channelNames[provider] ?? ""}
+									placeholder={meta.name}
+									onChange={(e) => {
+										const v = e.target.value;
+										setChannelNames((prev) => {
+											const next = { ...prev };
+											if (v) next[provider] = v;
+											else delete next[provider];
+											return next;
+										});
+									}}
+								/>
 							</label>
 						</>
 					)}
@@ -370,7 +462,14 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 							</span>
 						)}
 					</div>
-					{isCustom && <p className="ob-note">{t("Ollama 需允许扩展来源：设置环境变量 OLLAMA_ORIGINS=chrome-extension://* 后重启 Ollama。", "For Ollama, set OLLAMA_ORIGINS=chrome-extension://* and restart Ollama.")}</p>}
+					{isCustom && (
+						<p className="ob-note">
+							{t(
+								"Ollama 需允许扩展来源：设置环境变量 OLLAMA_ORIGINS=chrome-extension://* 后重启 Ollama。进入设置后还可继续添加多个自定义渠道。",
+								"For Ollama, set OLLAMA_ORIGINS=chrome-extension://* and restart Ollama. You can add more custom channels later in Settings.",
+							)}
+						</p>
+					)}
 					<Status action={save} label={t("保存中…", "Saving…")} />
 				</div>
 			</div>
@@ -382,7 +481,15 @@ function ModelStep({ settings, onSaved, footer }: { settings: Settings; onSaved:
 					title={ready ? undefined : isCustom ? t("先填写 Base URL 和模型 ID", "Enter Base URL and Model ID first") : oauthInfo?.oauthOnly ? t("先完成登录", "Sign in first") : t("先登录账号或填写 API Key", "Sign in or enter an API key first")}
 					onClick={() =>
 						save.run(async () => {
-							await saveSettings(isCustom ? { provider, apiKeys, oauth, custom } : { provider, modelId, apiKeys, oauth, custom });
+							await saveSettings({
+								provider,
+								modelId,
+								apiKeys,
+								oauth,
+								channelNames,
+								extraModels: effectiveExtraModels,
+								customChannels,
+							});
 							onSaved();
 						})
 					}
@@ -402,7 +509,7 @@ function DoneStep({ settings, onAsk }: { settings: Settings; onAsk: (text: strin
 	const topSites = usePermission("topSites");
 	const granted = PERMISSIONS.filter((p) => ({ history, bookmarks, topSites })[p.id]).map((p) => t(p.label, p.labelEn));
 	const connected = isConfigured(settings, settings.provider);
-	const model = settings.provider === CUSTOM_PROVIDER ? settings.custom.modelId : settings.modelId;
+	const model = currentModelId(settings);
 	const examples = locale === "en" ? EXAMPLES_EN : EXAMPLES_ZH;
 	return (
 		<div className="ob-body">
@@ -411,7 +518,7 @@ function DoneStep({ settings, onAsk }: { settings: Settings; onAsk: (text: strin
 					<Icon name={connected ? "check" : "sparkles"} size="s" />
 					<span className="grow">
 						{connected
-							? `${t("模型：", "Model: ")}${providerMeta(settings.provider, settings.provider, locale).name} · ${model}`
+							? `${t("模型：", "Model: ")}${providerDisplayName(settings, settings.provider, undefined, locale)} · ${model}`
 							: t("还没有连接模型：AI 对话需要模型，随时可以在「设置 → 模型」里配置", "No AI model connected yet — configure one anytime in Settings → Models")}
 					</span>
 				</div>

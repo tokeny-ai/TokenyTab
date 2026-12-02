@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { uiZoom } from "../../shared/appearance";
 import { listBoard } from "../../shared/cards";
+import { checkUpdateOnTabOpen, dismissUpdateBanner } from "../../shared/update";
 import { CustomizeDrawer } from "../board/CustomizeDrawer";
 import { CardsPage } from "../board/CardsPage";
 import { CanvasContext } from "../cards/context";
@@ -8,7 +9,7 @@ import { ChatView } from "../chat/ChatView";
 import { Composer } from "../chat/Composer";
 import { ConversationList } from "../chat/ConversationList";
 import { WeatherSky } from "../components/WeatherScene";
-import { useBi, useFocusState, useStoreQuery } from "../hooks";
+import { useBi, useFocusState, useStoreQuery, useUpdateStatus } from "../hooks";
 import { NavPage } from "../nav/NavPage";
 import { AddToolModal } from "../overlays/AddToolModal";
 import { AppearanceDrawer } from "../overlays/AppearanceDrawer";
@@ -18,6 +19,7 @@ import { Onboarding } from "../overlays/Onboarding";
 import { TabsPopover } from "../overlays/TabsPopover";
 import { ToolsSheet } from "../overlays/ToolsSheet";
 import { PanelSheet } from "../views/PanelSheet";
+import { requestSettingsSubpage } from "../views/SettingsView";
 import { ContextMenuHost, type MenuSection } from "./ContextMenu";
 import { type View, useShell } from "./context";
 import { Icon, type IconName } from "./Icon";
@@ -67,6 +69,9 @@ function Topbar({
 	const { view, go, thread } = useShell();
 	const t = useBi();
 	const tabCount = useTabCount();
+	const updateStatus = useUpdateStatus();
+	const hasUpdate = !!updateStatus?.hasUpdate;
+	const showUpdatePill = hasUpdate && updateStatus.dismissedTag !== updateStatus.latestTag;
 	const toggle = (v: View) => go(view === v ? "home" : v);
 	// Conversations working off screen: all of them on the home page, the others while one is open.
 	const away = thread.running.filter((r) => view !== "chat" || r.id !== thread.conversationId);
@@ -79,6 +84,32 @@ function Topbar({
 			</button>
 			<div className="right">
 				{focusChip}
+				{showUpdatePill && (
+					<span className="pill update-pill">
+						<button
+							type="button"
+							className="update-pill-main"
+							onClick={() => {
+								requestSettingsSubpage("about");
+								go("settings");
+							}}
+							title={t(`发现新版本 ${updateStatus.latestTag} · 点击查看更新详情`, `New release ${updateStatus.latestTag} · Click to view details`)}
+						>
+							<span className="dot" />
+							<span>{t("新版本", "Update")}</span>
+							<b>{updateStatus.latestTag}</b>
+						</button>
+						<button
+							type="button"
+							className="update-pill-x"
+							onClick={() => void dismissUpdateBanner(updateStatus.latestTag)}
+							title={t("忽略此版本提醒", "Dismiss")}
+							aria-label={t("忽略此版本提醒", "Dismiss")}
+						>
+							<Icon name="x" size="s" />
+						</button>
+					</span>
+				)}
 				<button
 					ref={historyBtnRef}
 					type="button"
@@ -111,17 +142,24 @@ function Topbar({
 					<IconButton icon="zap" title={t("网站工具", "Site Tools")} on={view === "tools" || view === "addtool"} onClick={() => toggle("tools")} />
 					<IconButton icon="layout" title={t("定制首页", "Customize Home")} on={view === "customize"} onClick={() => toggle("customize")} />
 					<IconButton icon="sliders" title={t("外观", "Appearance")} on={view === "appearance"} onClick={() => toggle("appearance")} />
-					<IconButton icon="settings" title={t("设置", "Settings")} on={view === "models" || view === "settings" || view === "knowledge" || view === "workspaces"} onClick={() => toggle("settings")} />
+					<IconButton
+						icon="settings"
+						title={hasUpdate ? t(`设置 · 有新版本 ${updateStatus.latestTag}`, `Settings · Update ${updateStatus.latestTag} available`) : t("设置", "Settings")}
+						on={view === "models" || view === "settings" || view === "knowledge" || view === "workspaces"}
+						badge={hasUpdate}
+						onClick={() => toggle("settings")}
+					/>
 				</nav>
 			</div>
 		</header>
 	);
 }
 
-function IconButton({ icon, title, on, onClick }: { icon: IconName; title: string; on: boolean; onClick: () => void }) {
+function IconButton({ icon, title, on, badge, onClick }: { icon: IconName; title: string; on: boolean; badge?: boolean; onClick: () => void }) {
 	return (
-		<button type="button" className={`ib${on ? " on" : ""}`} title={title} aria-label={title} aria-pressed={on} onClick={onClick}>
+		<button type="button" className={`ib${on ? " on" : ""}${badge ? " has-badge" : ""}`} title={title} aria-label={title} aria-pressed={on} onClick={onClick}>
 			<Icon name={icon} size="l" />
+			{badge && <i className="ib-badge" />}
 		</button>
 	);
 }
@@ -480,6 +518,11 @@ export function NewTab() {
 	const focusScreenOpen = focusActive && !focusBypassed;
 	const minimal = appearance.minimal && appearance.showGreeting && view === "home";
 	useChromeMetrics();
+
+	// Check GitHub's latest release ONLY when a New Tab page opens (throttled per browser session).
+	useEffect(() => {
+		void checkUpdateOnTabOpen();
+	}, []);
 
 	// Whenever a new focus session starts, automatically enter the full-screen countdown and dismiss overlays.
 	useEffect(() => {

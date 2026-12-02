@@ -5,6 +5,7 @@ import { type FolderStatus, getFolderStatus } from "../shared/features/localfile
 import { bi, getLocale, type Locale, onLocaleChange } from "../shared/i18n";
 import { DEFAULT_SETTINGS, loadFocus, loadSettings, onFocusChange, onSettingsChange, type Settings } from "../shared/settings";
 import type { FocusState } from "../shared/types";
+import { loadUpdateStatus, onUpdateStatusChange, type UpdateStatus } from "../shared/update";
 
 /** Whether an optional permission is granted; follows grants and revocations made anywhere (settings, the setup guide, a card). */
 export function usePermission(permission: OptionalPermission | "topSites"): boolean | undefined {
@@ -69,6 +70,15 @@ export function useFocusState(): FocusState | undefined {
 		return onFocusChange(setFocus);
 	}, []);
 	return focus;
+}
+
+export function useUpdateStatus(): UpdateStatus | undefined {
+	const [status, setStatus] = useState<UpdateStatus>();
+	useEffect(() => {
+		void loadUpdateStatus().then(setStatus);
+		return onUpdateStatusChange(setStatus);
+	}, []);
+	return status;
 }
 
 /** Load data and reload whenever one of the IndexedDB stores changes in any extension context, or `deps` change. */

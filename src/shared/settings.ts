@@ -1,8 +1,18 @@
-import { defaultCityForLocale, getLocale, type LanguagePref, setActiveLanguage } from "./i18n";
+import { bi, defaultCityForLocale, getLocale, type LanguagePref, type Locale, setActiveLanguage } from "./i18n";
 import type { SearchEngineId } from "./search";
 import type { FocusState } from "./types";
 
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high";
+
+export type CustomApiProtocol = "openai-completions" | "anthropic-messages" | "openai-responses";
+
+export interface CustomModelSpec {
+	id: string;
+	name?: string;
+	contextWindow?: number;
+	vision?: boolean;
+	reasoning?: boolean;
+}
 
 export interface CustomEndpoint {
 	/** OpenAI-compatible base URL, e.g. http://localhost:11434/v1 for Ollama. */
@@ -16,6 +26,17 @@ export interface CustomEndpoint {
 	reasoning?: boolean;
 }
 
+export interface CustomChannel extends CustomEndpoint {
+	/** Provider id: "custom" or "custom:<id>". */
+	id: string;
+	/** User-defined display name for this channel. */
+	name: string;
+	/** Wire protocol; defaults to "openai-completions". */
+	api?: CustomApiProtocol;
+	/** Optional additional models hosted on the same endpoint. */
+	models?: CustomModelSpec[];
+}
+
 export interface OAuthCredential {
 	type: "oauth";
 	access: string;
@@ -26,7 +47,7 @@ export interface OAuthCredential {
 }
 
 export interface Settings {
-	/** pi-ai provider id, or "custom" for the OpenAI-compatible endpoint. */
+	/** pi-ai provider id, or a custom channel id ("custom" / "custom:<id>"). */
 	provider: string;
 	modelId: string;
 	/** Optional lightweight/fast model for background tasks (titles, brief, tab clustering, compaction). Empty = follow default model. */
@@ -35,6 +56,15 @@ export interface Settings {
 	apiKeys: Record<string, string>;
 	/** OAuth credentials keyed by provider id (auto-refreshed by pi-ai's CredentialStore). */
 	oauth: Record<string, OAuthCredential>;
+	/** User-defined display names keyed by provider id (built-in or custom channels). */
+	channelNames: Record<string, string>;
+	/** Optional Base URL overrides keyed by built-in provider id. */
+	providerBaseUrls: Record<string, string>;
+	/** User-added custom models / inference endpoint IDs keyed by built-in provider id. */
+	extraModels: Record<string, CustomModelSpec[]>;
+	/** Multiple user-created custom endpoints. */
+	customChannels: CustomChannel[];
+	/** Legacy single custom endpoint kept synced with the primary custom channel for backward compatibility. */
 	custom: CustomEndpoint;
 	thinkingLevel: ThinkingLevel;
 	userName: string;
@@ -57,8 +87,38 @@ export interface Settings {
 	customSearchUrl: string;
 }
 
-export function defaultSettingsFor(locale = getLocale()): Settings {
+const LEGACY_DEFAULT_CUSTOM: CustomEndpoint = {
+	baseUrl: "http://localhost:11434/v1",
+	modelId: "qwen3:8b",
+	apiKey: "",
+	contextWindow: 32768,
+	vision: true,
+	reasoning: false,
+};
+
+export function createCustomChannel(partial?: Partial<CustomChannel>, index = 1, locale: Locale = getLocale()): CustomChannel {
+	const id = partial?.id?.trim() || `custom:${crypto.randomUUID().slice(0, 8)}`;
+	const defaultName =
+		id === "custom"
+			? bi("自定义（OpenAI 兼容）", "Custom (OpenAI-Compatible)", locale)
+			: bi(`自定义渠道 ${index}`, `Custom Channel ${index}`, locale);
+	return {
+		id,
+		name: partial?.name ?? defaultName,
+		api: partial?.api ?? "openai-completions",
+		baseUrl: partial?.baseUrl ?? "",
+		modelId: partial?.modelId ?? "",
+		apiKey: partial?.apiKey ?? "",
+		contextWindow: Number.isFinite(partial?.contextWindow) && (partial?.contextWindow ?? 0) >= 1024 ? Number(partial?.contextWindow) : 128000,
+		vision: partial?.vision !== false,
+		reasoning: !!partial?.reasoning,
+		models: Array.isArray(partial?.models) ? partial.models.filter((m) => m && typeof m.id === "string" && m.id.trim().length > 0) : [],
+	};
+}
+
+export function defaultSettingsFor(locale: Locale = getLocale()): Settings {
 	const en = locale === "en";
+	const starterCustom = createCustomChannel({ id: "custom" }, 1, locale);
 	return {
 		language: "auto",
 		provider: en ? "openrouter" : "deepseek",
@@ -67,7 +127,11 @@ export function defaultSettingsFor(locale = getLocale()): Settings {
 		fastModelId: "",
 		apiKeys: {},
 		oauth: {},
-		custom: { baseUrl: "http://localhost:11434/v1", modelId: "qwen3:8b", apiKey: "", contextWindow: 32768, vision: true, reasoning: false },
+		channelNames: {},
+		providerBaseUrls: {},
+		extraModels: {},
+		customChannels: [starterCustom],
+		custom: { baseUrl: "", modelId: "", apiKey: "", contextWindow: 128000, vision: true, reasoning: false },
 		thinkingLevel: "off",
 		userName: "",
 		interests: en ? "AI, Software Engineering, Product Design" : "AI、软件工程、产品设计",
@@ -92,26 +156,84 @@ export interface SettingsRequest {
 	type: "get-settings";
 }
 
+function normalizeCustomChannels(stored: Partial<Settings>, locale: Locale): CustomChannel[] {
+	if (Array.isArray(stored.customChannels)) {
+		return stored.customChannels.map((c, idx) => createCustomChannel(c, idx + 1, locale));
+	}
+	const sc = stored.custom;
+	const legacyCustomized =
+		stored.provider === "custom" ||
+		stored.fastProvider === "custom" ||
+		!!sc?.apiKey ||
+		(!!sc &&
+			((sc.baseUrl !== undefined && sc.baseUrl !== LEGACY_DEFAULT_CUSTOM.baseUrl) ||
+				(sc.modelId !== undefined && sc.modelId !== LEGACY_DEFAULT_CUSTOM.modelId) ||
+				(sc.contextWindow !== undefined && sc.contextWindow !== LEGACY_DEFAULT_CUSTOM.contextWindow) ||
+				(sc.reasoning !== undefined && sc.reasoning !== LEGACY_DEFAULT_CUSTOM.reasoning) ||
+				(sc.vision !== undefined && sc.vision !== LEGACY_DEFAULT_CUSTOM.vision)));
+	if (legacyCustomized) {
+		return [
+			createCustomChannel(
+				{
+					id: "custom",
+					name: stored.channelNames?.custom?.trim() || undefined,
+					...LEGACY_DEFAULT_CUSTOM,
+					...sc,
+				},
+				1,
+				locale,
+			),
+		];
+	}
+	return [createCustomChannel({ id: "custom" }, 1, locale)];
+}
+
+export function normalizeSettings(stored: Partial<Settings>, locale: Locale = getLocale()): Settings {
+	const defaults = defaultSettingsFor(locale);
+	const customChannels = normalizeCustomChannels(stored, locale);
+	const primaryCustom = customChannels[0] ?? createCustomChannel({ id: "custom" }, 1, locale);
+	return {
+		...defaults,
+		...stored,
+		apiKeys: { ...defaults.apiKeys, ...stored.apiKeys },
+		oauth: { ...defaults.oauth, ...stored.oauth },
+		channelNames: { ...defaults.channelNames, ...stored.channelNames },
+		providerBaseUrls: { ...defaults.providerBaseUrls, ...stored.providerBaseUrls },
+		extraModels: { ...defaults.extraModels, ...stored.extraModels },
+		customChannels,
+		custom: {
+			baseUrl: primaryCustom.baseUrl,
+			modelId: primaryCustom.modelId,
+			apiKey: primaryCustom.apiKey,
+			contextWindow: primaryCustom.contextWindow,
+			vision: primaryCustom.vision,
+			reasoning: primaryCustom.reasoning,
+		},
+	};
+}
+
 export async function loadSettings(): Promise<Settings> {
 	// Offscreen documents only get chrome.runtime; they ask the service worker instead.
 	if (!chrome.storage) return chrome.runtime.sendMessage<SettingsRequest, Settings>({ target: "background", type: "get-settings" });
 	const { settings } = await chrome.storage.local.get("settings");
 	const stored = (settings ?? {}) as Partial<Settings>;
 	const resolvedLocale = setActiveLanguage(stored.language);
-	const defaults = defaultSettingsFor(resolvedLocale);
-	return {
-		...defaults,
-		...stored,
-		apiKeys: { ...defaults.apiKeys, ...stored.apiKeys },
-		oauth: { ...defaults.oauth, ...stored.oauth },
-		custom: { ...defaults.custom, ...stored.custom },
-	};
+	return normalizeSettings(stored, resolvedLocale);
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
 	const current = await loadSettings();
-	const next = { ...current, ...patch };
-	if (patch.language !== undefined) setActiveLanguage(patch.language);
+	const merged: Partial<Settings> = { ...current, ...patch };
+	// Legacy callers patching `custom` without `customChannels` update the "custom" channel in place.
+	if (patch.custom && !patch.customChannels) {
+		const idx = current.customChannels.findIndex((c) => c.id === "custom");
+		merged.customChannels =
+			idx >= 0
+				? current.customChannels.map((c, i) => (i === idx ? { ...c, ...patch.custom } : c))
+				: [createCustomChannel({ id: "custom", ...patch.custom }), ...current.customChannels];
+	}
+	const resolvedLocale = patch.language !== undefined ? setActiveLanguage(patch.language) : getLocale();
+	const next = normalizeSettings(merged, resolvedLocale);
 	await chrome.storage.local.set({ settings: next });
 	return next;
 }

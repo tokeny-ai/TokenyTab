@@ -64,7 +64,7 @@ TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) 
 
 ### 🔒 100% Local-First & BYOK
 - **Zero servers, zero telemetry**: All conversations, notes, layouts, and API keys stay strictly inside your browser (`IndexedDB` & `chrome.storage.local`). See [PRIVACY.md](PRIVACY.md).
-- **Flexible model providers**: Works out of the box with DeepSeek, Kimi, Zhipu, Claude, OpenAI, and any custom OpenAI-compatible endpoint (including local LLMs).
+- **Flexible model providers**: Works out of the box with DeepSeek, Alibaba Cloud Bailian (DashScope), Volcengine Ark (Doubao), SiliconFlow, Kimi, Zhipu, MiniMax, Claude, OpenAI, Gemini, plus multiple user-named custom OpenAI/Anthropic-compatible channels (including local LLMs and relay gateways).
 - **Optional permissions & full Zip backup**: History, bookmarks, and top sites are opt-in (`optional_permissions`). Export and restore your entire workspace as a single `.zip` archive at any time (with an option to exclude API keys).
 
 ---
