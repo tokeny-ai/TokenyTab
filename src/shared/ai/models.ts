@@ -23,13 +23,9 @@ import { bi, getLocale } from "../i18n";
 import type { CustomApiProtocol, CustomChannel, CustomModelSpec, Settings } from "../settings";
 import { BAILIAN_PROVIDER, bailianProvider, SILICONFLOW_PROVIDER, siliconflowProvider, VOLCENGINE_PROVIDER, volcengineProvider } from "./cnProviders";
 import { browserOAuthAuth, createChromeCredentialStore, isOAuthProvider } from "./oauth";
-import { providerDisplayName, providerOrderFor } from "./providerMeta";
+import { CUSTOM_PROVIDER, isCustomProvider, providerDisplayName, providerOrderFor } from "./providerMeta";
 
-export const CUSTOM_PROVIDER = "custom";
-
-export function isCustomProvider(id: string): boolean {
-	return id === CUSTOM_PROVIDER || id.startsWith("custom:");
-}
+export { CUSTOM_PROVIDER, isCustomProvider };
 
 export function getCustomChannel(settings: Settings, id: string): CustomChannel | undefined {
 	return settings.customChannels?.find((c) => c.id === id);

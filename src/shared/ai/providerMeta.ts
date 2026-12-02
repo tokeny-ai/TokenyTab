@@ -3,7 +3,12 @@
 import { bi, getLocale, type Locale } from "../i18n";
 import type { Settings } from "../settings";
 import { BAILIAN_PROVIDER, SILICONFLOW_PROVIDER, VOLCENGINE_PROVIDER } from "./cnProviders";
-import { CUSTOM_PROVIDER, isCustomProvider } from "./models";
+
+export const CUSTOM_PROVIDER = "custom";
+
+export function isCustomProvider(id: string | undefined): boolean {
+	return id === CUSTOM_PROVIDER || (typeof id === "string" && id.startsWith("custom:"));
+}
 
 export interface ProviderMeta {
 	name: string;

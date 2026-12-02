@@ -1,4 +1,5 @@
 import { completeJSON } from "../ai/complete";
+import { assertConfigured, hasProviderCredentials } from "../ai/models";
 import { get, put } from "../db";
 import { isEn } from "../i18n";
 import { loadSettings, today } from "../settings";
@@ -37,6 +38,8 @@ export async function buildBrief(options: { force?: boolean; signal?: AbortSigna
 	}
 	const settings = await loadSettings();
 	if (settings.feeds.length === 0) return undefined;
+	if (!options.force && !hasProviderCredentials(settings, settings.provider)) return undefined;
+	assertConfigured(settings);
 	const since = Date.now() - 36 * 3600_000;
 	const items: FeedItem[] = [];
 	await Promise.all(

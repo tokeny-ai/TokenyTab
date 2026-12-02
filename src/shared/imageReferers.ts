@@ -18,12 +18,15 @@ const BASE_ID = 1000;
 const OAUTH_BASE_ID = 1100;
 const COPILOT_UA = "GitHubCopilotChat/0.35.0";
 
-/**
- * Browser fetch() forbids overriding User-Agent and automatically attaches `Origin: chrome-extension://...`,
- * which causes GitHub Copilot's `/copilot_internal/v2/token` (and ChatGPT Codex backend) to reject extension
- * requests with HTTP 403 anti-scraping errors. Scope strictly to TokenyTab's own XHR/fetch requests.
- */
-export async function installOAuthHeaderRules(enterpriseDomain?: string): Promise<void> {
+/** Serialize rule updates within the same JS context so overlapping startup/effect calls never race. */
+let ruleUpdateChain: Promise<void> = Promise.resolve();
+function serializeRuleUpdate(fn: () => Promise<void>): Promise<void> {
+	const next = ruleUpdateChain.then(fn, fn);
+	ruleUpdateChain = next.catch(() => {});
+	return next;
+}
+
+async function applyOAuthHeaderRules(enterpriseDomain?: string): Promise<void> {
 	if (typeof chrome === "undefined" || !chrome.declarativeNetRequest?.updateDynamicRules) return;
 	const { MODIFY_HEADERS } = chrome.declarativeNetRequest.RuleActionType;
 	const { SET, REMOVE } = chrome.declarativeNetRequest.HeaderOperation;
@@ -78,25 +81,41 @@ export async function installOAuthHeaderRules(enterpriseDomain?: string): Promis
 	const ours = existing.filter((r) => r.id >= OAUTH_BASE_ID && r.id < OAUTH_BASE_ID + 50);
 	const key = (r: chrome.declarativeNetRequest.Rule) => JSON.stringify([r.id, r.action.requestHeaders, r.condition]);
 	if (ours.length === rules.length && rules.every((r) => ours.some((o) => key(o) === key(r)))) return;
-	await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ours.map((r) => r.id), addRules: rules });
+	// Always include every target rule id (plus optional enterprise slot) in removeRuleIds so cross-context
+	// concurrent updates (`background` vs `newtab`) atomically replace rather than colliding on id 1100.
+	const removeRuleIds = Array.from(new Set([...ours.map((r) => r.id), ...rules.map((r) => r.id), OAUTH_BASE_ID + 4]));
+	await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules: rules });
+}
+
+/**
+ * Browser fetch() forbids overriding User-Agent and automatically attaches `Origin: chrome-extension://...`,
+ * which causes GitHub Copilot's `/copilot_internal/v2/token` (and ChatGPT Codex backend) to reject extension
+ * requests with HTTP 403 anti-scraping errors. Scope strictly to TokenyTab's own XHR/fetch requests.
+ */
+export function installOAuthHeaderRules(enterpriseDomain?: string): Promise<void> {
+	return serializeRuleUpdate(() => applyOAuthHeaderRules(enterpriseDomain));
 }
 
 /** Idempotent: called by the service worker and by every TokenyTab page, writes only when the rules differ. */
-export async function installImageRefererRules(): Promise<void> {
-	const rules: chrome.declarativeNetRequest.Rule[] = CDNS.map(([requestDomains, referer], i) => ({
-		id: BASE_ID + i,
-		priority: 1,
-		action: {
-			type: chrome.declarativeNetRequest.RuleActionType.MODIFY_HEADERS,
-			requestHeaders: [{ header: "referer", operation: chrome.declarativeNetRequest.HeaderOperation.SET, value: referer }],
-		},
-		condition: { requestDomains, initiatorDomains: [chrome.runtime.id], resourceTypes: [chrome.declarativeNetRequest.ResourceType.IMAGE] },
-	}));
-	const existing = await chrome.declarativeNetRequest.getDynamicRules();
-	const ours = existing.filter((r) => r.id >= BASE_ID && r.id < BASE_ID + 100);
-	const key = (r: chrome.declarativeNetRequest.Rule) => JSON.stringify([r.id, r.action.requestHeaders?.[0]?.value, r.condition.requestDomains, r.condition.initiatorDomains]);
-	if (!(ours.length === rules.length && rules.every((r) => ours.some((o) => key(o) === key(r))))) {
-		await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ours.map((r) => r.id), addRules: rules });
-	}
-	await installOAuthHeaderRules();
+export function installImageRefererRules(): Promise<void> {
+	return serializeRuleUpdate(async () => {
+		if (typeof chrome === "undefined" || !chrome.declarativeNetRequest?.updateDynamicRules) return;
+		const rules: chrome.declarativeNetRequest.Rule[] = CDNS.map(([requestDomains, referer], i) => ({
+			id: BASE_ID + i,
+			priority: 1,
+			action: {
+				type: chrome.declarativeNetRequest.RuleActionType.MODIFY_HEADERS,
+				requestHeaders: [{ header: "referer", operation: chrome.declarativeNetRequest.HeaderOperation.SET, value: referer }],
+			},
+			condition: { requestDomains, initiatorDomains: [chrome.runtime.id], resourceTypes: [chrome.declarativeNetRequest.ResourceType.IMAGE] },
+		}));
+		const existing = await chrome.declarativeNetRequest.getDynamicRules();
+		const ours = existing.filter((r) => r.id >= BASE_ID && r.id < BASE_ID + 100);
+		const key = (r: chrome.declarativeNetRequest.Rule) => JSON.stringify([r.id, r.action.requestHeaders?.[0]?.value, r.condition.requestDomains, r.condition.initiatorDomains]);
+		if (!(ours.length === rules.length && rules.every((r) => ours.some((o) => key(o) === key(r))))) {
+			const removeRuleIds = Array.from(new Set([...ours.map((r) => r.id), ...rules.map((r) => r.id)]));
+			await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules: rules });
+		}
+		await applyOAuthHeaderRules();
+	});
 }

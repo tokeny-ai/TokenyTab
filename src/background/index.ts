@@ -22,7 +22,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 	void chrome.alarms.create("brief-check", { periodInMinutes: 30, delayInMinutes: 1 });
 	void chrome.alarms.create("automation-check", { periodInMinutes: 1, delayInMinutes: 1 });
 	// Installs and updates can reset dynamic rules after the worker's startup call already ran.
-	void installImageRefererRules();
+	void installImageRefererRules().catch(() => {});
 	// Earlier versions cached an AI summary for 工作现场 here; the card now reads browsing history directly.
 	void chrome.storage.local.remove(["resume", "desktopEnabled"]);
 	// Leftovers of the removed Tokeny desktop connection: its keepalive alarm and the toolbar badge it set.
@@ -33,7 +33,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 });
 
 // Dynamic rules persist, but re-applying on every worker start keeps them in sync after updates and reloads.
-void installImageRefererRules();
+void installImageRefererRules().catch(() => {});
 // Ensure the lightweight scheduled-automation ticker alarm exists even across extension restarts.
 void chrome.alarms.get("automation-check").then((a) => {
 	if (!a) void chrome.alarms.create("automation-check", { periodInMinutes: 1, delayInMinutes: 1 });

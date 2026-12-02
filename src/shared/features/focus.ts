@@ -1,6 +1,7 @@
 import { completeText } from "../ai/complete";
+import { hasProviderCredentials } from "../ai/models";
 import { get, update } from "../db";
-import { loadFocus, saveFocus } from "../settings";
+import { loadFocus, loadSettings, saveFocus } from "../settings";
 import type { FocusSession } from "../types";
 
 export async function startFocus(goal: string, minutes: number): Promise<void> {
@@ -16,6 +17,8 @@ export async function startFocus(goal: string, minutes: number): Promise<void> {
 export async function reviewFocusSession(id: string, signal?: AbortSignal): Promise<FocusSession | undefined> {
 	const session = await get("focusSessions", id);
 	if (!session || session.review) return session;
+	const settings = await loadSettings();
+	if (!hasProviderCredentials(settings, settings.provider)) return session;
 	const minutes = Math.round((session.endedAt - session.startedAt) / 60_000);
 	const visits = Object.entries(session.visits)
 		.sort((a, b) => b[1] - a[1])
