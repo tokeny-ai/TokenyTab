@@ -47,7 +47,9 @@
 				"https://chat.qwen.ai/*",
 				"https://www.doubao.com/*",
 				"https://www.perplexity.ai/*",
-				"https://grok.com/*"
+				"https://grok.com/*",
+				"https://jimeng.jianying.com/*",
+				"https://tongyi.aliyun.com/*"
 			],
 			"js": ["webchat-frames.js"],
 			"run_at": "document_start",

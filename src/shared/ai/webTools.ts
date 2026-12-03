@@ -100,7 +100,8 @@ function paramSchema(p: SiteToolParam) {
 
 function siteAgentTool(tool: SiteTool, host: WebToolHost, driver: BrowserDriver): AgentTool<Record<string, unknown>, Details> {
 	const params = Object.fromEntries(tool.params.map((p) => [p.name, paramSchema(p)]));
-	const follow = tool.mode === "app" || tool.kind === "act" ? " 打开后用 browser_* 工具在页面中操作。" : "";
+	// Builtins return their own result; only page-opening tools leave the agent a tab to work in.
+	const follow = tool.mode === "app" || (tool.kind === "act" && tool.mode !== "builtin") ? " 打开后用 browser_* 工具在页面中操作。" : "";
 	return {
 		name: agentToolName(tool),
 		label: `${tool.site} · ${tool.action}`,

@@ -126,9 +126,9 @@ const SETTLE_MS = 3_000;
 const START_TIMEOUT_MS = 12_000;
 /** clearsOnSend sites: press send again when the prompt is still in the box this long after the last press. */
 const RESEND_MS = 5_000;
-const POLL_MS = 2_500;
+const POLL_MS = 1_500;
 /** Finished = no progress indicator and the same results on this many polls in a row. */
-const STABLE_POLLS = 3;
+const STABLE_POLLS = 2;
 
 type FoundMedia = GenMedia & { key: string };
 
@@ -173,6 +173,9 @@ function probeGenPage(cfg: { site: GenSiteId; kind: GenKind; inputSelectors: str
 	const hex = (s: string) => s.match(/[0-9a-f]{32}/)?.[0];
 	const srcOf = (el: HTMLImageElement | HTMLVideoElement) => el.currentSrc || el.src || "";
 
+	// Background tabs render no frames: run the ones the page queued (webchat-frames.js, main world) before reading, so
+	// an editor that only becomes visible on the next frame (Doubao after load or a skill switch) counts as present.
+	document.dispatchEvent(new Event("tokenytab:frame"));
 	const input = first(cfg.inputSelectors);
 	const body = document.body?.innerText ?? "";
 	const LOGIN = /^(登录|立即登录|登录\/注册|登录[,，]\s*开启创作)$/;
@@ -184,10 +187,13 @@ function probeGenPage(cfg: { site: GenSiteId; kind: GenKind; inputSelectors: str
 		.map((e) => e.innerText)
 		.join("\n");
 	const blocked = /积分不足|灵感值不足|额度不足|余额不足|购买积分|立即充值|开通会员/.exec(dialogs)?.[0] ?? "";
-	// Doubao keeps its stop button in the DOM while idle, only hidden.
+	// Progress reads "生成中...", "生成中...12%", "排队中": the word followed by dots, a digit, a space or the line end. A
+	// conversation title in the sidebar such as "生成中华田园犬图片" continues with other text and must not read as a running
+	// job. Doubao shows no progress text; its stop button (kept in the DOM while idle, only hidden) shows while it works.
 	const busy =
-		/生成中|排队中|智能创意中|造梦中|正在生成/.test(body) ||
-		(cfg.site === "doubao" && visible(document.querySelector("[data-testid='chat_input_local_break_button']")));
+		cfg.site === "doubao"
+			? visible(document.querySelector("[data-testid='chat_input_local_break_button']"))
+			: /(?:^|\s)(?:生成中|排队中|智能创意中|造梦中|正在生成)(?=$|[.。…\s\d%])/m.test(body);
 
 	const media: FoundMedia[] = [];
 	const add = (m: FoundMedia) => {
@@ -274,13 +280,21 @@ async function submitGenPrompt(cfg: {
 	sendSelectors: string[];
 	enterFallback?: boolean;
 }): Promise<{ ok: boolean; reason?: "no-input" | "not-filled" | "send-disabled" }> {
-	// Background tabs run timers at most once a second; message-channel ticks are not throttled.
+	// Background tabs run timers at most once a second and render no frames; message-channel ticks are not throttled,
+	// and each tick runs the frames the page queued (webchat-frames.js) about every 16ms, so the composer re-renders
+	// (Doubao swaps in a new, hidden-until-next-frame editor when a skill is picked).
 	const wait = (ms: number) => {
 		const { promise, resolve } = Promise.withResolvers<void>();
 		const end = performance.now() + ms;
+		let lastFrame = 0;
 		const channel = new MessageChannel();
 		channel.port1.onmessage = () => {
-			if (performance.now() < end) return channel.port2.postMessage(0);
+			const now = performance.now();
+			if (now - lastFrame >= 16) {
+				lastFrame = now;
+				document.dispatchEvent(new Event("tokenytab:frame"));
+			}
+			if (now < end) return channel.port2.postMessage(0);
 			channel.port1.close();
 			resolve();
 		};
