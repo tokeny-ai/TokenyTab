@@ -21,6 +21,7 @@
     <a href="#highlights">Highlights</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#installation">Installation</a> ·
+    <a href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm">Chrome Web Store</a> ·
     <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge Add-ons</a> ·
     <a href="#features">Features</a> ·
     <a href="#architecture">Architecture</a> ·
@@ -101,9 +102,12 @@ TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) 
 
 Compatible with **Chrome 120+**, **Edge**, and other Chromium-based browsers.
 
-### Option 1: Install from Microsoft Edge Add-ons (Recommended for Edge)
+### Option 1: Install from Browser Web Store (Recommended)
 
-Open [TokenyTab on Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) and click **Get**. Developer mode is not required.
+No developer mode required, with automatic updates:
+
+- **Chrome Web Store**: Open [TokenyTab on Chrome Web Store](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm) and click **Add to Chrome**.
+- **Microsoft Edge Add-ons**: Open [TokenyTab on Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) and click **Get**.
 
 ### Option 2: Download a Release (Manual Installation)
 

@@ -21,6 +21,7 @@
     <a href="#核心亮点">核心亮点</a> ·
     <a href="#界面预览">界面预览</a> ·
     <a href="#快速安装">快速安装</a> ·
+    <a href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm">Chrome 商店</a> ·
     <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge 商店</a> ·
     <a href="#完整功能">完整功能</a> ·
     <a href="#架构">技术架构</a> ·
@@ -99,9 +100,12 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 支持 **Chrome 120+**、**Edge** 及其他 Chromium 内核浏览器。
 
-### 方式一：从 Microsoft Edge 加载项安装（Edge 推荐）
+### 方式一：从应用商店安装（推荐）
 
-打开 [Microsoft Edge 加载项中的 TokenyTab](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb)，点击「获取」，无需开启开发者模式。
+无需开启开发者模式，支持自动更新：
+
+- **Chrome 应用商店**：打开 [Chrome 应用商店中的 TokenyTab](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm)，点击「添加至 Chrome」。
+- **Microsoft Edge 加载项**：打开 [Microsoft Edge 加载项中的 TokenyTab](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb)，点击「获取」。
 
 ### 方式二：下载发行版（手动安装）
 
