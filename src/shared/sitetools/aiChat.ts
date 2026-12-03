@@ -47,6 +47,12 @@ export interface AiChatAdapter extends AiChatTargetMeta {
 	loginUrlPatterns: string[];
 	/** Modal/gate selectors indicating sign-in popped up and blocked chatting. */
 	loginDomSelectors: string[];
+	/**
+	 * The composer renders before the page can send: clicks in the first seconds after load do nothing and the prompt
+	 * stays in the box (Qwen). Click send again every this many ms while the prompt is still there and nothing started.
+	 * Only for sites that empty the box as soon as they take a message, so a repeat click cannot send twice.
+	 */
+	resubmitEveryMs?: number;
 }
 
 const COMMON_STRIP = [
@@ -56,6 +62,9 @@ const COMMON_STRIP = [
 	"script",
 	"noscript",
 	"[role='toolbar']",
+	// Screen-reader-only copies of the turn (Claude's "Claude responded: …" heading repeats the whole reply).
+	".sr-only",
+	"time",
 	"[data-testid*='copy']",
 	"[class*='copy-btn']",
 	"[class*='code-header'] button",
@@ -142,9 +151,9 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[data-is-streaming='true']",
 		],
 		assistantSelectors: [
+			"[data-testid='assistant-message']",
 			".font-claude-response",
 			".font-claude-message",
-			"[data-testid='assistant-message']",
 			"div[data-is-streaming] [class*='claude']",
 		],
 		thinkSelectors: ["[data-testid*='thinking']"],
@@ -303,11 +312,10 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			".stop-button",
 		],
 		assistantSelectors: [
+			".qwen-chat-message-assistant .response-message-content.phase-answer",
+			".qwen-chat-message-assistant .response-message-content",
 			"#response-content-container .markdown-prose",
-			".chat-assistant .markdown-prose",
 			".markdown-prose",
-			"[class*='response-content'] [class*='markdown']",
-			"[data-role='assistant'] [class*='markdown']",
 		],
 		thinkSelectors: ["details[type='reasoning']", "details.thinking", "[class*='thinking-container']"],
 		stripSelectors: [
@@ -317,8 +325,12 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"[class*='thinking-container']",
 			"[class*='reasoning-']",
 		],
+		userTurnSelectors: [".qwen-chat-message-user"],
 		loginUrlPatterns: ["/auth"],
-		loginDomSelectors: [".auth-page", "form input[type='password']"],
+		// Signed out, Qwen first asks for the visitor's age in a modal and drops anything sent until it is answered.
+		loginDomSelectors: [".age-confirmation-modal", ".auth-page", "form input[type='password']"],
+		// Measured: a send clicked within ~1s of load is dropped; from ~3s on it goes through and the box empties in ≤1.3s.
+		resubmitEveryMs: 2_000,
 	},
 	doubao: {
 		id: "doubao",
@@ -488,8 +500,14 @@ const STREAM_STALL_TIMEOUT_MS = 10 * 60_000;
 const STREAM_MAX_MS = 30 * 60_000;
 /** After opening a `?q=` entry URL, how long the site gets to send the prompt itself before we submit it. */
 const URL_AUTOSTART_GRACE_MS = 3_000;
-/** After sending, how long the prompt may stay in the input box before the send counts as swallowed. */
-const SUBMIT_CONFIRM_MS = 4_000;
+/**
+ * After sending, how long the prompt may stay in the input box of a background tab before the tab is shown. Background
+ * tabs get no animation frames and Gemini only finishes sending once one runs (observed 10–22s, sometimes never);
+ * the other sites empty the box within a second.
+ */
+const SUBMIT_CONFIRM_MS = 5_000;
+/** Then, with the tab brought to the front, how long before the send counts as swallowed. */
+const SUBMIT_CONFIRM_VISIBLE_MS = 8_000;
 /** Fast ~6fps poll while streaming so tokens appear smoothly in real time inside TokenyTab's chat view. */
 const LIVE_POLL_MS = 160;
 /** Require ~1.6s of non-streaming stability with unchanged reply text before finishing the turn. */
@@ -542,60 +560,148 @@ function probeChatPage(cfg: {
 		return null;
 	};
 
+	/**
+	 * Rebuilds Markdown from the rendered reply: GFM tables (header + `---` row, so they render as tables), numbered and
+	 * nested lists, bold/italic/strike, links, images, code and KaTeX source. Walks the live node (not a clone) so
+	 * `white-space: pre-wrap` text keeps its line breaks.
+	 */
 	const serializeMarkdown = (root: Element, strips: string[]): string => {
-		const clone = root.cloneNode(true) as HTMLElement;
-		for (const sel of strips) {
-			try {
-				for (const n of clone.querySelectorAll(sel)) n.remove();
-			} catch {
-				/* ignore */
+		const stripped = (el: Element) =>
+			strips.some((sel) => {
+				try {
+					return el.matches(sel);
+				} catch {
+					return false;
+				}
+			});
+		const keepsBreaks = new Map<Element, boolean>();
+		const preservesWhitespace = (el: Element | null): boolean => {
+			if (!el) return false;
+			let keep = keepsBreaks.get(el);
+			if (keep === undefined) {
+				const ws = getComputedStyle(el).whiteSpace;
+				keep = ws.startsWith("pre") || ws === "break-spaces";
+				keepsBreaks.set(el, keep);
 			}
-		}
-		for (const pre of clone.querySelectorAll("pre")) {
-			const code = pre.querySelector("code");
-			const lang = code?.className.match(/language-([\w+#-]+)/)?.[1] ?? "";
-			const raw = (code?.textContent ?? pre.textContent ?? "").replace(/\n+$/, "");
-			pre.replaceWith(`\n\`\`\`${lang}\n${raw}\n\`\`\`\n`);
-		}
-		for (const code of clone.querySelectorAll("code")) {
-			if (code.textContent && !code.textContent.includes("\n")) {
-				code.replaceWith(`\`${code.textContent}\``);
+			return keep;
+		};
+		const block = (s: string) => `\n\n${s.trim()}\n\n`;
+		const oneLine = (s: string) => s.replace(/\s*\n+\s*/g, " ").trim();
+
+		const walk = (node: Node): string => {
+			if (node.nodeType === Node.TEXT_NODE) {
+				const text = node.textContent ?? "";
+				return preservesWhitespace(node.parentElement) ? text : text.replace(/\s+/g, " ");
 			}
-		}
-		for (let level = 1; level <= 6; level++) {
-			const hashes = "#".repeat(level);
-			for (const h of clone.querySelectorAll(`h${level}`)) {
-				h.replaceWith(`\n${hashes} ${(h.textContent ?? "").trim()}\n`);
+			if (!(node instanceof Element) || stripped(node)) return "";
+			const kids = () => [...node.childNodes].map(walk).join("");
+			const tag = node.tagName.toLowerCase();
+
+			if (node.classList.contains("katex")) {
+				const tex = node.querySelector("annotation[encoding='application/x-tex']")?.textContent?.trim();
+				if (tex) return node.closest(".katex-display") ? block(`$$\n${tex}\n$$`) : `$${tex}$`;
 			}
-		}
-		for (const br of clone.querySelectorAll("br")) {
-			br.replaceWith("\n");
-		}
-		for (const li of clone.querySelectorAll("li")) {
-			li.prepend("- ");
-			li.append("\n");
-		}
-		for (const tr of clone.querySelectorAll("tr")) {
-			const cells = [...tr.querySelectorAll("th, td")].map((c) => (c.textContent ?? "").trim());
-			if (cells.length > 0) tr.replaceWith(`${cells.join(" | ")}\n`);
-		}
-		for (const a of clone.querySelectorAll("a[href]")) {
-			const href = a.getAttribute("href") ?? "";
-			const label = (a.textContent ?? "").trim();
-			if (label && /^https?:\/\//.test(href) && label !== href) {
-				a.replaceWith(`[${label}](${href})`);
+			switch (tag) {
+				case "pre": {
+					const code = node.querySelector("code");
+					const lang = code?.className.match(/language-([\w+#-]+)/)?.[1] ?? node.getAttribute("data-language") ?? "";
+					const raw = (code ?? node).textContent?.replace(/\n+$/, "") ?? "";
+					return block(`\`\`\`${lang}\n${raw}\n\`\`\``);
+				}
+				case "code": {
+					const text = node.textContent ?? "";
+					if (text.includes("\n")) return block(`\`\`\`\n${text.replace(/\n+$/, "")}\n\`\`\``);
+					const fence = text.includes("`") ? "``" : "`";
+					return text ? `${fence}${text}${fence}` : "";
+				}
+				case "strong":
+				case "b": {
+					const inner = kids().trim();
+					return inner ? `**${inner}**` : "";
+				}
+				case "em":
+				case "i": {
+					const inner = kids().trim();
+					return inner ? `*${inner}*` : "";
+				}
+				case "del":
+				case "s": {
+					const inner = kids().trim();
+					return inner ? `~~${inner}~~` : "";
+				}
+				case "a": {
+					const href = node.getAttribute("href") ?? "";
+					const label = oneLine(kids());
+					return label && /^https?:\/\//.test(href) && label !== href ? `[${label}](${href})` : label;
+				}
+				case "img": {
+					const src = node.getAttribute("src") ?? "";
+					return /^https?:\/\//.test(src) ? `![${node.getAttribute("alt") ?? ""}](${src})` : "";
+				}
+				case "br":
+					return "\n";
+				case "hr":
+					return block("---");
+				case "h1":
+				case "h2":
+				case "h3":
+				case "h4":
+				case "h5":
+				case "h6":
+					return block(`${"#".repeat(Number(tag[1]))} ${oneLine(kids())}`);
+				case "blockquote":
+					return block(
+						kids()
+							.trim()
+							.split("\n")
+							.map((line) => (line ? `> ${line}` : ">"))
+							.join("\n"),
+					);
+				case "ul":
+				case "ol": {
+					let n = Number(node.getAttribute("start") ?? 1) || 1;
+					const items = [...node.children]
+						.filter((li) => li.tagName === "LI" && !stripped(li))
+						.map((li) => {
+							const marker = tag === "ol" ? `${n++}. ` : "- ";
+							const indent = " ".repeat(marker.length);
+							// Paragraphs inside an item stay tight; nested lists are indented under the item's text.
+							const body = [...li.childNodes].map(walk).join("").trim().replace(/\n{2,}/g, "\n");
+							return marker + body.split("\n").map((line, i) => (i && line ? indent + line : line)).join("\n");
+						});
+					return block(items.join("\n"));
+				}
+				case "table": {
+					const rows = [...node.querySelectorAll("tr")]
+						.map((tr) => [...tr.children].filter((c) => c.tagName === "TH" || c.tagName === "TD").map((c) => oneLine(walk(c)).replace(/\|/g, "\\|")))
+						.filter((cells) => cells.length > 0);
+					if (rows.length === 0) return "";
+					const cols = Math.max(...rows.map((r) => r.length));
+					const line = (cells: string[]) => `| ${Array.from({ length: cols }, (_, i) => cells[i] ?? "").join(" | ")} |`;
+					return block([line(rows[0]), line(Array(cols).fill("---")), ...rows.slice(1).map(line)].join("\n"));
+				}
+				case "p":
+				case "div":
+				case "section":
+				case "article":
+				case "figure":
+				case "details":
+					return block(kids());
+				default:
+					return kids();
 			}
-		}
-		for (const block of clone.querySelectorAll("p, div, section, article, blockquote, ul, ol, hr")) {
-			block.append("\n\n");
-		}
-		return (clone.textContent || "")
+		};
+
+		return walk(root)
 			.replace(/\r\n/g, "\n")
 			.replace(/[ \t]+\n/g, "\n")
 			.replace(/\n{3,}/g, "\n\n")
 			.trim();
 	};
 
+	// Hidden tabs get no animation frames: run the ones the page queued (webchat-frames.js, main world) before reading,
+	// so text a site renders on the next frame shows up now. Listeners run synchronously across worlds.
+	document.dispatchEvent(new Event("tokenytab:frame"));
 	const url = location.href;
 	const title = document.title || "";
 	const inputEl = findFirst(cfg.inputSelectors);
@@ -672,7 +778,22 @@ async function fillAndSubmitPrompt(cfg: {
 	inputSelectors: string[];
 	sendSelectors: string[];
 }): Promise<{ submitted: boolean }> {
-	const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+	// Hidden tabs run timers at most once a second; message-channel ticks are not throttled, so short waits stay short.
+	const wait = (ms: number) => {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		const end = performance.now() + ms;
+		const channel = new MessageChannel();
+		channel.port1.onmessage = () => {
+			if (performance.now() < end) {
+				channel.port2.postMessage(0);
+				return;
+			}
+			channel.port1.close();
+			resolve();
+		};
+		channel.port2.postMessage(0);
+		return promise;
+	};
 	const isVisible = (el: Element | null): el is HTMLElement => {
 		if (!el || !(el instanceof HTMLElement)) return false;
 		const rect = el.getBoundingClientRect();
@@ -858,6 +979,12 @@ export interface StreamAiChatOptions {
 	onAuthGate?: (info: { tabId: number; siteName: string; kind: "login" | "challenge"; url: string }) => Promise<boolean>;
 	/** Called after returning from an interactive auth gate to bring TokenyTab back to the front. */
 	onResumeFocus?: () => void;
+	/**
+	 * The prompt sat unsent in a background tab (Gemini only sends once the tab renders). Without this hook the tab is
+	 * brought to the front on its own; with it the user decides: true shows the tab, false gives up this site's reply.
+	 * `dismissed` aborts when the send went through on its own while the user was deciding.
+	 */
+	onBackgroundStall?: (info: { tabId: number; siteName: string }, dismissed: AbortSignal) => Promise<boolean>;
 }
 
 export interface StreamAiChatResult {
@@ -947,8 +1074,8 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 							`Opened ${adapter.name} tab: please complete the verification check on the page and try again.`,
 						)
 					: bi(
-							`已打开 ${adapter.name} 标签页，当前尚未登录账号，请先完成登录后再发送。`,
-							`Opened ${adapter.name} tab: please sign in first and try again.`,
+							`已打开 ${adapter.name} 标签页：请先登录，或处理页面上的弹窗（如年龄确认），然后再发送。`,
+							`Opened ${adapter.name} tab: please sign in or answer the dialog on the page (e.g. age check), then try again.`,
 						),
 			);
 		}
@@ -1037,24 +1164,51 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 				);
 			}
 			// The click or Enter can be swallowed (signed-out guest mode, a popup in the way): every supported site empties
-			// the box right after sending, so a prompt still sitting there with nothing started means it never left.
+			// the box right after sending, so a prompt still sitting there with nothing started means it has not left yet.
 			const notSent = (st: PageProbeState | undefined) =>
 				Boolean(st?.inputText && !st.isStreaming && st.assistantCount <= baselineCount && !st.hasLoginGate && !st.hasChallenge);
-			const confirmDeadline = Date.now() + SUBMIT_CONFIRM_MS;
-			let sent = await probe();
-			while (Date.now() < confirmDeadline && notSent(sent)) {
-				await sleep(300);
-				sent = await probe();
-			}
-			if (notSent(sent)) {
-				keepTabOpen = true;
-				await chrome.tabs.update(tabId, { active: true }).catch(() => {});
-				throw new Error(
-					bi(
-						`${adapter.name} 没有接收这条消息（可能未登录，或页面需要额外操作），已为你打开该标签页。`,
-						`${adapter.name} did not take the message (you may need to sign in, or the page needs attention). Opened the tab for you.`,
-					),
-				);
+			const waitUntilSent = async (ms: number, stop?: AbortSignal): Promise<boolean> => {
+				const deadline = Date.now() + ms;
+				let lastSubmitAt = Date.now();
+				let st = await probe();
+				while (Date.now() < deadline && notSent(st) && !stop?.aborted) {
+					if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+					if (adapter.resubmitEveryMs && Date.now() - lastSubmitAt >= adapter.resubmitEveryMs) {
+						lastSubmitAt = Date.now();
+						await chrome.scripting.executeScript({ target: { tabId }, func: fillAndSubmitPrompt, args: [submitArgs] }).catch(() => {});
+					}
+					await sleep(300);
+					st = await probe();
+				}
+				return !notSent(st);
+			};
+			if (!(await waitUntilSent(SUBMIT_CONFIRM_MS))) {
+				let showTab = true;
+				if (options.onBackgroundStall) {
+					// Ask, and keep watching meanwhile: the send can still go through in the background.
+					const dismissed = new AbortController();
+					const decision = options.onBackgroundStall({ tabId, siteName: adapter.name }, dismissed.signal);
+					const sentInBackground = waitUntilSent(Number.POSITIVE_INFINITY, dismissed.signal);
+					const outcome = await Promise.race([decision.then((ok) => (ok ? "show" : "cancel")), sentInBackground.then(() => "sent")]);
+					dismissed.abort();
+					void sentInBackground.catch(() => {});
+					if (outcome === "cancel") throw new DOMException("Aborted", "AbortError");
+					showTab = outcome === "show";
+				}
+				if (showTab) {
+					// Still in the box: show the tab so it renders and the send goes through.
+					await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+					if (!(await waitUntilSent(SUBMIT_CONFIRM_VISIBLE_MS))) {
+						keepTabOpen = true;
+						throw new Error(
+							bi(
+								`${adapter.name} 没有接收这条消息（可能未登录，或页面需要额外操作），已为你打开该标签页。`,
+								`${adapter.name} did not take the message (you may need to sign in, or the page needs attention). Opened the tab for you.`,
+							),
+						);
+					}
+					options.onResumeFocus?.();
+				}
 			}
 		}
 

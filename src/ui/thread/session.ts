@@ -18,6 +18,7 @@ import { listSkills } from "../../shared/features/skills";
 import { loadSettings } from "../../shared/settings";
 import {
 	AI_CHAT_ADAPTERS,
+	aiChatDisplayName,
 	type AiChatProviderId,
 	closeSessionAiChatTabs,
 	isAiChatProviderId,
@@ -167,6 +168,10 @@ function extractDirectWebChatRefs(references: Reference[]): {
 	return { chatIds, contextRefs };
 }
 
+/**
+ * Recent turns for a web chat opened mid-conversation. Each answer names the AI that wrote it: unlabeled, a site reads
+ * another AI's "I am Claude" as its own words and repeats it.
+ */
 function formatPriorTranscript(messages: AgentMessage[], maxChars = 3200): string | undefined {
 	const lines: string[] = [];
 	for (const m of messages.slice(-8)) {
@@ -175,11 +180,12 @@ function formatPriorTranscript(messages: AgentMessage[], maxChars = 3200): strin
 			if (t) lines.push(`用户：${t.slice(0, 800)}`);
 		} else if (m.role === "assistant") {
 			const t = assistantText(m).trim();
-			if (t) lines.push(`助手：${t.slice(0, 1000)}`);
+			const speaker = m.provider === "webchat" ? m.model.split("+").map((id) => aiChatDisplayName(id)).join("、") : m.model;
+			if (t) lines.push(`${speaker || "助手"}：${t.slice(0, 1000)}`);
 		}
 	}
 	if (lines.length === 0) return undefined;
-	return `[以下为当前对话的前文记录，请结合前文继续回答]\n${lines.join("\n\n").slice(-maxChars)}`;
+	return `[以下为当前对话的前文记录，其中的回答可能来自其他 AI。请结合前文，以你自己的身份继续回答]\n${lines.join("\n\n").slice(-maxChars)}`;
 }
 
 /**
@@ -530,10 +536,19 @@ export class ChatSession {
 				this.confirm(
 					kind === "challenge"
 						? `需要在打开的 ${siteName} 页面完成人机验证\n请在网页中完成验证后，点击此处「确认」继续实时流式取回回复。`
-						: `尚未登录 ${siteName} 网页版\n已在标签页中为你打开 ${siteName}，完成登录后点击此处「确认」，将自动发送并实时流式返回。`,
+						: `${siteName} 网页版需要你先处理一下\n已在标签页中打开 ${siteName}：请登录，或处理页面上的弹窗（如年龄确认）。完成后点击此处「确认」，将自动发送并实时流式返回。`,
 					{ stayOnPage: true },
 				);
 			const onResumeFocus = this.host.surface === "newtab" ? () => this.host.returnTo(this) : undefined;
+			// The side panel sits next to the page the user is reading: ask before switching tabs instead of switching.
+			const onBackgroundStall =
+				this.host.surface === "sidepanel"
+					? ({ siteName }: { tabId: number; siteName: string }, dismissed: AbortSignal) =>
+							this.confirm(
+								`${siteName} 在后台标签页没能发出这条消息\n部分网站（如 Gemini）要显示在前台才会完成发送。点击「确认」切换到 ${siteName} 标签页继续，或取消本次 ${siteName} 回复。`,
+								{ stayOnPage: true, onReady: (answer) => dismissed.addEventListener("abort", () => answer(false), { once: true }) },
+							)
+					: undefined;
 
 			if (chatIds.length === 1) {
 				const chatId = chatIds[0];
@@ -545,6 +560,7 @@ export class ChatSession {
 					signal: controller.signal,
 					onAuthGate,
 					onResumeFocus,
+					onBackgroundStall,
 					onUpdate: ({ thinking, text, isStreaming }) => {
 						this.streaming = makeWebChatAssistantMessage({
 							model: chatId,
@@ -605,6 +621,7 @@ export class ChatSession {
 								signal: controller.signal,
 								onAuthGate,
 								onResumeFocus,
+								onBackgroundStall,
 								onUpdate: ({ thinking, text }) => {
 									states.set(chatId, { thinking, text });
 									const combined = renderCombined();

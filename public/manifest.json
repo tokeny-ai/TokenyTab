@@ -36,6 +36,24 @@
 	],
 	"optional_permissions": ["history", "bookmarks", "topSites"],
 	"host_permissions": ["<all_urls>"],
+	"content_scripts": [
+		{
+			"matches": [
+				"https://chatgpt.com/*",
+				"https://claude.ai/*",
+				"https://gemini.google.com/*",
+				"https://chat.deepseek.com/*",
+				"https://www.kimi.com/*",
+				"https://chat.qwen.ai/*",
+				"https://www.doubao.com/*",
+				"https://www.perplexity.ai/*",
+				"https://grok.com/*"
+			],
+			"js": ["webchat-frames.js"],
+			"run_at": "document_start",
+			"world": "MAIN"
+		}
+	],
 	"commands": {
 		"_execute_action": {
 			"suggested_key": { "default": "Alt+K" },

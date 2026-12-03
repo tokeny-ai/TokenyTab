@@ -27,9 +27,9 @@
 .u .bubble .mention { white-space: nowrap; margin-right: 4px; padding: 0 6px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); font-size: var(--fs-sm); }
 .u-images { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .u-images img { max-width: 220px; max-height: 160px; border-radius: var(--r-md); border: 1px solid var(--border); object-fit: cover; box-shadow: var(--shadow-xs); }
-/* a message waiting for the AI (插话 / 排队): dashed and faded until it is delivered */
-.u.queued .bubble { background: transparent; border: 1.5px dashed color-mix(in srgb, var(--accent) 38%, var(--border)); box-shadow: none; color: var(--fg-2); }
-.queued-meta { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); }
+/* a message waiting for the AI (插话 / 排队): dashed until it is delivered; text stays fully readable */
+.u.queued .bubble { background: color-mix(in srgb, var(--surface) 72%, transparent); border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: none; color: var(--fg); }
+.queued-meta { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 550; color: var(--fg-2); }
 .queued-meta > svg { color: var(--accent); }
 .queued-x { height: 22px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: none; color: var(--fg-2); font: inherit; cursor: pointer; transition: background-color .12s, color .12s; }
 .queued-x:hover { background: var(--surface-2); color: var(--red); }
