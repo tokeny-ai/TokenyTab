@@ -183,7 +183,7 @@ function ToolCard({ tool, on }: { tool: SiteTool; on: boolean }) {
 }
 
 export function ToolsSheet() {
-	const { siteTools, enabledToolIds, go, editTool, ask, toast } = useShell();
+	const { siteTools, enabledToolIds, back, editTool, ask, toast } = useShell();
 	const locale = useLocale();
 	const t = useBi();
 	const en = locale === "en";
@@ -221,7 +221,7 @@ export function ToolsSheet() {
 
 	return (
 		<>
-			<div className="backdrop" onClick={() => go("home")} />
+			<div className="backdrop" onClick={() => back()} />
 			<section className="sheet v-tools">
 				<div className="sheet-head">
 					<div>
@@ -242,7 +242,7 @@ export function ToolsSheet() {
 							<Icon name="plus" size="s" />
 							{t("添加网站工具", "Add Site Tool")}
 						</button>
-						<button type="button" className="ib" title={t("关闭", "Close")} onClick={() => go("home")}>
+						<button type="button" className="ib" title={t("关闭", "Close")} onClick={() => back()}>
 							<Icon name="x" size="l" />
 						</button>
 					</div>

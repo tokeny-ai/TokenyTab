@@ -66,15 +66,15 @@ function Topbar({
 	onToggleHistory: () => void;
 	focusChip?: ReactNode;
 }) {
-	const { view, go, thread } = useShell();
+	const { view, go, back, screen, thread } = useShell();
 	const t = useBi();
 	const tabCount = useTabCount();
 	const updateStatus = useUpdateStatus();
 	const hasUpdate = !!updateStatus?.hasUpdate;
 	const showUpdatePill = hasUpdate && updateStatus.dismissedTag !== updateStatus.latestTag;
-	const toggle = (v: View) => go(view === v ? "home" : v);
+	const toggle = (v: View) => (view === v ? back() : go(v));
 	// Conversations working off screen: all of them on the home page, the others while one is open.
-	const away = thread.running.filter((r) => view !== "chat" || r.id !== thread.conversationId);
+	const away = thread.running.filter((r) => screen !== "chat" || r.id !== thread.conversationId);
 	const waiting = away.some((r) => r.waiting);
 	return (
 		<header className="topbar">
@@ -506,7 +506,7 @@ function HistoryPopover({ anchor, onClose, onPick }: { anchor: RefObject<HTMLBut
 export function NewTab() {
 	const shell = useShell();
 	const t = useBi();
-	const { view, go, appearance } = shell;
+	const { view, go, back, screen, appearance } = shell;
 	const board = useStoreQuery(["board"], listBoard, []);
 	const focus = useFocusState();
 	const boardCanvas = useMemo(() => shell.canvas("board"), [shell.canvas]);
@@ -535,16 +535,16 @@ export function NewTab() {
 			lastFocusStart.current = focus.startedAt;
 			setFocusBypassed(false);
 			setHistoryOpen(false);
-			if (view === "focus") go("home");
+			if (view === "focus") back();
 		}
-	}, [focus?.active, focus?.startedAt, view, go]);
+	}, [focus?.active, focus?.startedAt, view, back]);
 
 	useEffect(() => setHistoryOpen(false), [view]);
 
 	/** Right-click on blank space of the page (not in drawers, sheets or menus): what the page can do from here. */
 	const pageMenu = (target: Element): MenuSection[] => {
 		if (focusScreenOpen || !target.closest(".nt-main") || target.closest(".dropdown, .popover")) return [];
-		if (view === "chat")
+		if (screen === "chat")
 			return [
 				{
 					items: [
@@ -588,7 +588,7 @@ export function NewTab() {
 							) : undefined
 						}
 					/>
-					{view === "chat" ? (
+					{screen === "chat" ? (
 						<ChatView />
 					) : (
 						<main className={`view v-home${minimal ? " minimal" : ""}`}>

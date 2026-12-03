@@ -38,7 +38,7 @@ function useAnchoredStyle(): CSSProperties | undefined {
 
 /** 专注: start a session with a goal and duration, follow the countdown, end early with an AI review. */
 export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => void }) {
-	const { go, toast } = useShell();
+	const { back, toast } = useShell();
 	const t = useBi();
 	const focus = useFocusState();
 	const style = useAnchoredStyle();
@@ -103,7 +103,7 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 							type="button"
 							className="btn sm"
 							onClick={() => {
-								go("home");
+								back();
 								onEnterFullScreen();
 							}}
 						>
@@ -156,7 +156,7 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 
 	return (
 		<>
-			<div className="pop-catch" onClick={() => go("home")} />
+			<div className="pop-catch" onClick={() => back()} />
 			<div className="popover v-focus" style={style}>
 				<div className="pop-head">
 					<span className="pop-ico fp-ico">
@@ -164,7 +164,7 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 					</span>
 					<b>{active ? t("专注中", "Focusing") : t("专注", "Focus")}</b>
 					<span className="grow" />
-					<button type="button" className="ib sm" title={t("关闭", "Close")} onClick={() => go("home")}>
+					<button type="button" className="ib sm" title={t("关闭", "Close")} onClick={() => back()}>
 						<Icon name="x" size="s" />
 					</button>
 				</div>

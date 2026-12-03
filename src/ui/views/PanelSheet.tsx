@@ -18,11 +18,11 @@ const PANELS: Record<PanelView, { title: string; titleEn: string; icon: IconName
 
 /** Centre sheet hosting 设置 / 知识库 / 工作区; a segmented switch in the header moves between them. */
 export function PanelSheet({ view }: { view: PanelView }) {
-	const { go } = useShell();
+	const { go, back } = useShell();
 	const t = useBi();
 	return (
 		<>
-			<div className="backdrop" onClick={() => go("home")} />
+			<div className="backdrop" onClick={() => back()} />
 			<section className={`sheet v-panel is-${view}`} role="dialog" aria-label={t(PANELS[view].title, PANELS[view].titleEn)}>
 				<div className="pn-top">
 					<div className="seg pn-tabs" role="tablist">
@@ -34,7 +34,7 @@ export function PanelSheet({ view }: { view: PanelView }) {
 						))}
 					</div>
 					<span className="grow" />
-					<button type="button" className="ib" title={t("关闭", "Close")} aria-label={t("关闭", "Close")} onClick={() => go("home")}>
+					<button type="button" className="ib" title={t("关闭", "Close")} aria-label={t("关闭", "Close")} onClick={() => back()}>
 						<Icon name="x" size="l" />
 					</button>
 				</div>

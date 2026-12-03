@@ -69,7 +69,7 @@ function useTabStats(): [TabStats, () => void] {
 
 /** 整理标签页: AI grouping suggestion plus quick actions on the real open tabs. */
 export function TabsPopover() {
-	const { go, toast } = useShell();
+	const { go, back, toast } = useShell();
 	const t = useBi();
 	const [stats, refresh] = useTabStats();
 	const workspaces = useStoreQuery(["workspaces"], async () => (await getAll("workspaces")).length, 0);
@@ -144,7 +144,7 @@ export function TabsPopover() {
 
 	return (
 		<>
-			<div className="pop-catch" onClick={() => go("home")} />
+			<div className="pop-catch" onClick={() => back()} />
 			<div className="popover v-tabs">
 				<div className="pop-head">
 					<span className="pop-ico">
@@ -153,7 +153,7 @@ export function TabsPopover() {
 					<b>{t(`${stats.total} 个标签`, `${stats.total} tabs`)}</b>
 					<span className="meta">· {t(`${stats.windows} 个窗口`, `${stats.windows} windows`)}</span>
 					<span className="grow" />
-					<button type="button" className="ib sm" title={t("关闭", "Close")} onClick={() => go("home")}>
+					<button type="button" className="ib sm" title={t("关闭", "Close")} onClick={() => back()}>
 						<Icon name="x" size="s" />
 					</button>
 				</div>

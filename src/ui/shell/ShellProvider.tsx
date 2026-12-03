@@ -22,7 +22,7 @@ import { useLiveSceneId } from "../components/WeatherScene";
 import { useStoreQuery } from "../hooks";
 import type { Reference } from "../thread/session";
 import { useThread } from "../thread/useThread";
-import { type Shell, ShellContext, type Surface, type ToastAction, type View } from "./context";
+import { type Screen, type Shell, ShellContext, type Surface, type ToastAction, type View } from "./context";
 
 /** kv key of the user's uploaded wallpaper (a Blob). */
 export const CUSTOM_WALLPAPER_KEY = "custom-wallpaper";
@@ -149,12 +149,21 @@ const NO_TOOLS = { all: [] as SiteTool[], on: new Set<string>() as ReadonlySet<s
 /** Shared state for the new tab and the side panel: view routing, the conversation, tools, appearance. */
 export function ShellProvider({ surface, initialView = "home", children }: { surface: Surface; initialView?: View; children: ReactNode }) {
 	const [view, setView] = useState<View>(initialView);
+	// The page under the overlays: tools, settings, tabs and focus open on top of it and close back to it.
+	const [screen, setScreen] = useState<Screen>(initialView === "chat" ? "chat" : "home");
 	const [page, setPage] = useState<0 | 1>(0);
 	const [toastState, setToastState] = useState<{ text: string; action?: ToastAction }>();
 	const [references, setReferences] = useState<Reference[]>([]);
 	const [toolDraft, setToolDraft] = useState<SiteTool>();
 	const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const thread = useThread(surface, { onReturn: () => setView("chat") });
+	const go = useCallback((next: View) => {
+		setView(next);
+		if (next === "chat") setScreen("chat");
+		// Customizing and restyling work on the home page itself.
+		else if (next === "home" || next === "customize" || next === "appearance") setScreen("home");
+	}, []);
+	const back = useCallback(() => setView(screen), [screen]);
+	const thread = useThread(surface, { onReturn: () => go("chat") });
 	const appearance = useAppearance(surface);
 	const tools = useStoreQuery(["siteTools", "kv"], async () => ({ all: await listSiteTools(), on: await loadEnabledTools() }), NO_TOOLS);
 	// Cover images in results need these header rules; the worker installs them too, but an extension reload can
@@ -166,16 +175,13 @@ export function ShellProvider({ surface, initialView = "home", children }: { sur
 		clearTimeout(toastTimer.current);
 		toastTimer.current = setTimeout(() => setToastState(undefined), action ? TOAST_ACTION_MS : TOAST_MS);
 	}, []);
-
-	const go = useCallback((next: View) => setView(next), []);
-
 	const { send, postEvent } = thread;
 	const ask = useCallback(
 		(text: string, refs?: Reference[], options?: { fresh?: boolean }) => {
-			setView("chat");
+			go("chat");
 			void send(text, refs, undefined, options);
 		},
-		[send],
+		[send, go],
 	);
 
 	const quote = useCallback((ref: Reference) => setReferences((rs) => (rs.some((r) => r.id === ref.id) ? rs : [...rs, ref])), []);
@@ -210,30 +216,32 @@ export function ShellProvider({ surface, initialView = "home", children }: { sur
 		if (!saved) return setRestored(true);
 		void openConversation(saved.conversationId)
 			.then(() => {
-				if (saved.chat) setView("chat");
+				if (saved.chat) go("chat");
 			})
 			.finally(() => setRestored(true));
-	}, [openConversation]);
+	}, [openConversation, go]);
 	useEffect(() => {
-		if (restored) writeSession({ conversationId, chat: view === "chat" });
-	}, [restored, conversationId, view]);
+		if (restored) writeSession({ conversationId, chat: screen === "chat" });
+	}, [restored, conversationId, screen]);
 
 	// Escape closes the topmost overlay; components that handle Escape themselves call preventDefault. The
 	// conversation is a page, not an overlay, so Escape never leaves it.
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key !== "Escape" || e.defaultPrevented) return;
-			setView((v) => (v === "addtool" ? "tools" : v === "chat" ? "chat" : "home"));
+			setView((v) => (v === "addtool" ? "tools" : v === "chat" ? "chat" : screen));
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, []);
+	}, [screen]);
 
 	const value = useMemo<Shell>(
 		() => ({
 			surface,
 			view,
 			go,
+			screen,
+			back,
 			page,
 			setPage,
 			toast,
@@ -248,7 +256,7 @@ export function ShellProvider({ surface, initialView = "home", children }: { sur
 			toolDraft,
 			editTool,
 		}),
-		[surface, view, go, page, toast, thread, ask, references, canvas, appearance, tools, toolDraft, editTool],
+		[surface, view, go, screen, back, page, toast, thread, ask, references, canvas, appearance, tools, toolDraft, editTool],
 	);
 
 	return (

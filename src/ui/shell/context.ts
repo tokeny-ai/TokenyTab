@@ -9,6 +9,9 @@ import type { Thread } from "../thread/useThread";
  * What the new tab shows. "home" is the two-page home (导航 | 卡片); every other view is an overlay
  * on top of it, except "chat", which replaces it.
  */
+/** The page the overlays sit on: the two-page home, or an open conversation. */
+export type Screen = "home" | "chat";
+
 export type View =
 	| "home"
 	| "chat"
@@ -35,6 +38,10 @@ export interface Shell {
 	surface: Surface;
 	view: View;
 	go: (view: View) => void;
+	/** The page under the overlays: "chat" while a conversation is open, else the home page. */
+	screen: Screen;
+	/** Close the open overlay and return to `screen`. */
+	back: () => void;
 	/** Home page: 0 = 导航 (sites + pinned cards), 1 = 卡片 (all cards). */
 	page: 0 | 1;
 	setPage: (page: 0 | 1) => void;
