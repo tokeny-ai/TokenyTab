@@ -31,7 +31,12 @@ export interface AiChatTargetMeta {
 
 export interface AiChatAdapter extends AiChatTargetMeta {
 	entryUrl: (prompt: string) => string;
-	/** True when entryUrl embeds `?q=` (for prompts <= 1200 chars) so the site may auto-fill or auto-submit on load. */
+	/**
+	 * True when entryUrl embeds `?q=` (for prompts <= 1200 chars) and the site sends that prompt by itself on load
+	 * (measured: Perplexity). Sites that only prefill the box (Claude, ChatGPT: about 1.6s after load, with Chinese
+	 * punctuation turned half-width) or ask the user to confirm (Grok) must not use it: a late prefill lands next to
+	 * the prompt we type, and both go out in one message.
+	 */
 	usesUrlQuery?: boolean;
 	inputSelectors: string[];
 	sendSelectors: string[];
@@ -79,8 +84,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 		color: "#10a37f",
 		icon: "G",
 		region: "global",
-		entryUrl: (prompt) => (prompt.length <= 1200 ? `https://chatgpt.com/?q=${encodeURIComponent(prompt)}` : "https://chatgpt.com/"),
-		usesUrlQuery: true,
+		entryUrl: () => "https://chatgpt.com/",
 		inputSelectors: [
 			"#prompt-textarea",
 			"div[contenteditable='true'][id='prompt-textarea']",
@@ -129,8 +133,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 		color: "#d97757",
 		icon: "C",
 		region: "global",
-		entryUrl: (prompt) => (prompt.length <= 1200 ? `https://claude.ai/new?q=${encodeURIComponent(prompt)}` : "https://claude.ai/new"),
-		usesUrlQuery: true,
+		entryUrl: () => "https://claude.ai/new",
 		inputSelectors: [
 			"div.ProseMirror[contenteditable='true']",
 			"[data-testid='chat-input'][contenteditable='true']",
@@ -223,8 +226,10 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 			"button[aria-label*='发送']:not([disabled])",
 		],
 		stopSelectors: [
-			// While answering, the send button turns into the stop button; idle with an empty box it is disabled.
-			"div[role='button'].ds-button--filled.ds-button--circle:not(.ds-button--disabled)",
+			// While answering, the send button turns into the stop button (square icon) and the box is empty. The same
+			// button is enabled with text in the box before sending, so an enabled button alone does not mean busy.
+			"div:has(> div > textarea:placeholder-shown) div[role='button'].ds-button--circle:not(.ds-button--disabled)",
+			"div[role='button'].ds-button--circle:not(.ds-button--disabled):has(path[d^='M2 4.88'])",
 			"div[role='button'][aria-label*='Stop']",
 			"div[role='button'][aria-label*='停止']",
 			"button[aria-label*='Stop']",
@@ -429,8 +434,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 		color: "#111111",
 		icon: "Gk",
 		region: "global",
-		entryUrl: (prompt) => (prompt.length <= 1200 ? `https://grok.com/?q=${encodeURIComponent(prompt)}` : "https://grok.com/"),
-		usesUrlQuery: true,
+		entryUrl: () => "https://grok.com/",
 		inputSelectors: [
 			"textarea[aria-label*='Ask Grok']",
 			"textarea[placeholder*='Ask']",
