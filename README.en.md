@@ -17,12 +17,12 @@
   </p>
 
   <p>
-    <a href="#demo-video">Demo Video</a> ·
-    <a href="#highlights">Highlights</a> ·
-    <a href="#screenshots">Screenshots</a> ·
     <a href="#installation">Installation</a> ·
     <a href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm">Chrome Web Store</a> ·
     <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge Add-ons</a> ·
+    <a href="#demo-video">Demo Video</a> ·
+    <a href="#highlights">Highlights</a> ·
+    <a href="#screenshots">Screenshots</a> ·
     <a href="#features">Features</a> ·
     <a href="#architecture">Architecture</a> ·
     <a href="#contributing">Contributing</a>
@@ -31,7 +31,56 @@
 
 <br />
 
+TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) with a **local-first, AI-native personal workbench**. It unifies browser context (tabs, history, bookmarks), personal knowledge, tasks, focus sessions, and **136 built-in Website Tools** — with no backend server, no account required, and your own LLM API keys.
+
 > **Note on UI Language:** The extension UI and several built-in site tools are currently written in Simplified Chinese (`zh_CN`). English i18n is on the roadmap — PRs and feedback are very welcome!
+
+## Installation
+
+Compatible with **Chrome 120+**, **Edge**, and other Chromium-based browsers.
+
+### Option 1: Install from Browser Web Store (Recommended)
+
+No developer mode required, with automatic updates:
+
+- **Chrome Web Store**: Open [TokenyTab on Chrome Web Store](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm) and click **Add to Chrome**.
+- **Microsoft Edge Add-ons**: Open [TokenyTab on Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) and click **Get**.
+
+### Option 2: Download a Release (Manual Installation)
+
+1. Download the latest `tokenytab-x.y.z.zip` from the [Releases](https://github.com/tokeny-ai/TokenyTab/releases) page and unzip it.
+2. Open `chrome://extensions` (or `edge://extensions`).
+3. Enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
+4. Open a new tab and follow the first-run guide to configure your LLM provider API key and optional permissions.
+
+### Option 3: Build from Source
+
+Requires Node.js 22+:
+
+```bash
+git clone https://github.com/tokeny-ai/TokenyTab.git
+cd TokenyTab
+npm install
+npm run build    # outputs to dist/
+```
+
+Load the `dist/` directory via **Load unpacked** in `chrome://extensions`.
+
+<details>
+<summary>Other development scripts</summary>
+
+```bash
+npm run dev      # vite build --watch -> dist/
+npm run check    # TypeScript type-check
+npm run package  # build + zip to release/tokenytab-<version>.zip
+npm run places   # rebuild weather locations dataset public/places.json
+```
+
+**Releasing**: the version lives only in `package.json`. Run `npm version 0.7.0 --no-git-tag-version` to sync `package-lock.json` and `public/manifest.json` (`npm run check` verifies all three match), commit, then push a `v*` tag (e.g. `git tag v0.7.0 && git push origin v0.7.0`) or trigger the **Release** workflow manually.
+
+</details>
+
+---
 
 <a id="demo-video"></a>
 
@@ -42,8 +91,6 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
     <sub>Real AI streaming & multi-theme workflows · 136 Website Tools · Resizable interactive widgets · Live themes & weather · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">Download 1080p Original (42 MB)</a></sub>
   </p>
 </div>
-
-TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) with a **local-first, AI-native personal workbench**. It unifies browser context (tabs, history, bookmarks), personal knowledge, tasks, focus sessions, and **136 built-in Website Tools** — with no backend server, no account required, and your own LLM API keys.
 
 ---
 
@@ -95,53 +142,6 @@ TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) 
     <td colspan="2" align="center"><strong>Website Tools Catalog</strong>: 136 built-in tools (including 16 deep web-app engines) plus custom & AI-learned tools</td>
   </tr>
 </table>
-
----
-
-## Installation
-
-Compatible with **Chrome 120+**, **Edge**, and other Chromium-based browsers.
-
-### Option 1: Install from Browser Web Store (Recommended)
-
-No developer mode required, with automatic updates:
-
-- **Chrome Web Store**: Open [TokenyTab on Chrome Web Store](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm) and click **Add to Chrome**.
-- **Microsoft Edge Add-ons**: Open [TokenyTab on Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) and click **Get**.
-
-### Option 2: Download a Release (Manual Installation)
-
-1. Download the latest `tokenytab-x.y.z.zip` from the [Releases](https://github.com/tokeny-ai/TokenyTab/releases) page and unzip it.
-2. Open `chrome://extensions` (or `edge://extensions`).
-3. Enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
-4. Open a new tab and follow the first-run guide to configure your LLM provider API key and optional permissions.
-
-### Option 3: Build from Source
-
-Requires Node.js 22+:
-
-```bash
-git clone https://github.com/tokeny-ai/TokenyTab.git
-cd TokenyTab
-npm install
-npm run build    # outputs to dist/
-```
-
-Load the `dist/` directory via **Load unpacked** in `chrome://extensions`.
-
-<details>
-<summary>Other development scripts</summary>
-
-```bash
-npm run dev      # vite build --watch -> dist/
-npm run check    # TypeScript type-check
-npm run package  # build + zip to release/tokenytab-<version>.zip
-npm run places   # rebuild weather locations dataset public/places.json
-```
-
-**Releasing**: the version lives only in `package.json`. Run `npm version 0.7.0 --no-git-tag-version` to sync `package-lock.json` and `public/manifest.json` (`npm run check` verifies all three match), commit, then push a `v*` tag (e.g. `git tag v0.7.0 && git push origin v0.7.0`) or trigger the **Release** workflow manually.
-
-</details>
 
 ---
 
