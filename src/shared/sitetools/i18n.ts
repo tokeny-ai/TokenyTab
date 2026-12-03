@@ -3,6 +3,7 @@ import type { SiteTool } from "./types";
 
 export const TOOL_CATEGORY_EN: Record<string, string> = {
 	"AI 对话": "AI Chat",
+	"AI 生成": "AI Generate",
 	搜索资讯: "Search & News",
 	创作设计: "Create & Design",
 	文档效率: "Docs & Productivity",
@@ -34,6 +35,7 @@ export const DEFAULT_ON_EN = new Set<string>([
 	"reddit-search",
 	"lobsters-hot",
 	"photopea-edit",
+	"pollinations-image",
 	"mermaid-diagram",
 	"quickchart",
 	"kroki-diagram",
@@ -111,6 +113,12 @@ export const CN_ONLY_TOOLS = new Set<string>([
 	"goofish",
 	"1688-search",
 	"kongfz-search",
+	"doubao-image",
+	"doubao-video",
+	"jimeng-image",
+	"jimeng-video",
+	"wanx-image",
+	"wanx-video",
 ]);
 
 export interface ToolText {

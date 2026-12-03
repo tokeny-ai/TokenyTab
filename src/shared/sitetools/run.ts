@@ -8,6 +8,7 @@ import { getLocale, isEn } from "../i18n";
 import { loadSettings } from "../settings";
 import { type ExtractedPage, extractPage } from "./extract";
 import { runAiChatTool } from "./aiChat";
+import { runAiGenTool } from "./aiGen";
 import { CAPABILITY_BUILTINS } from "./capabilities";
 import { runIloveimg } from "./iloveimg";
 import type { SiteResultItem, SiteTool, SiteToolResult } from "./types";
@@ -277,6 +278,28 @@ type ToolOutput = Omit<SiteToolResult, "toolId" | "durationMs">;
 const BUILTINS: Record<string, (tool: SiteTool, args: Record<string, string>, ctx: SiteToolContext) => Promise<ToolOutput>> = {
 	async "ai-chat"(tool, args, ctx) {
 		return runAiChatTool(tool, args, ctx.signal);
+	},
+
+	async "ai-gen"(tool, args, ctx) {
+		return runAiGenTool(tool, args, ctx);
+	},
+
+	async pollinations(_tool, args, ctx) {
+		const [w, h] = (/^(\d{3,4})x(\d{3,4})$/.exec(args.size ?? "") ?? ["", "1024", "1024"]).slice(1).map(Number);
+		const seed = Math.floor(Math.random() * 1_000_000);
+		const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(args.prompt)}?width=${w}&height=${h}&seed=${seed}&nologo=true`;
+		const res = await fetch(url, { signal: ctx.signal });
+		if (!res.ok || !res.headers.get("content-type")?.startsWith("image/")) throw new Error(`Pollinations 生成失败（${res.status}）：${(await res.text()).slice(0, 200)}`);
+		const blob = await res.blob();
+		const src = await blobToDataUrl(blob);
+		const ext = blob.type === "image/png" ? "png" : "jpg";
+		return {
+			url,
+			title: args.prompt.slice(0, 40),
+			items: [],
+			text: `已用 Pollinations 生成 ${w}×${h} 图片并展示给用户（提示词：${args.prompt}）。`,
+			image: { src, alt: args.prompt, download: `pollinations-${seed}.${ext}` },
+		};
 	},
 
 	async mermaid(_tool, args, ctx) {

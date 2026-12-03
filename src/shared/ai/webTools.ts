@@ -127,7 +127,9 @@ function siteAgentTool(tool: SiteTool, host: WebToolHost, driver: BrowserDriver)
 			// Covers (videos, notes, products…) render as a grid the user sees directly; the model is told so it won't re-list them.
 			const covered = result.items.length > 0 && result.items.filter((i) => i.image).length * 2 >= result.items.length;
 			const layout = tool.display && covered ? tool.display : undefined;
-			const card: CardSpec | undefined = result.image
+			const card: CardSpec | undefined = result.media?.length
+				? { kind: "gen", site: tool.site, prompt: String(args.prompt ?? ""), url: result.url, media: result.media }
+				: result.image
 				? { kind: "image", src: result.image.src, title: result.title, download: result.image.download }
 				: result.items.length || tool.mode !== "app"
 					? { kind: "web", toolId: tool.id, title: result.title, url: result.url, items: result.items, excerpt: result.items.length ? undefined : result.text.slice(0, 400), durationMs: result.durationMs, layout }

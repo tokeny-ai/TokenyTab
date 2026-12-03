@@ -7,7 +7,7 @@ import { addTasks } from "../../shared/features/tasks";
 import { siteColor } from "../../shared/nav";
 import type { SiteToolMode } from "../../shared/sitetools/types";
 import { Markdown } from "../components/Markdown";
-import { useAsyncAction } from "../hooks";
+import { useAsyncAction, useBi } from "../hooks";
 import { ToolIcon } from "../overlays/ToolIcon";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
@@ -115,6 +115,67 @@ export function ImageCard({ card }: { card: Spec<"image"> }) {
 			<a className="img-stage" href={card.src} target="_blank" rel="noreferrer" title="在新标签页查看原图">
 				<img className="card-img" src={card.src} alt={card.title ?? ""} />
 			</a>
+		</CardFrame>
+	);
+}
+
+/** Saves a picture / clip from another site's CDN: `<a download>` is ignored cross-origin, so fetch it first. */
+async function saveRemote(src: string, name: string) {
+	const res = await fetch(src, { referrerPolicy: "no-referrer" });
+	if (!res.ok) throw new Error(`下载失败 ${res.status}`);
+	const blob = await res.blob();
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = `${name}.${blob.type.split("/")[1]?.replace("jpeg", "jpg") || "bin"}`;
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function GenTile({ media, name }: { media: Spec<"gen">["media"][number]; name: string }) {
+	const t = useBi();
+	const save = useAsyncAction();
+	return (
+		<div className="gen-tile">
+			{media.type === "video" ? (
+				<video src={media.src} poster={media.poster} controls playsInline preload="metadata" />
+			) : (
+				<a href={media.src} target="_blank" rel="noreferrer" title={t("在新标签页查看原图", "Open full size")}>
+					<img src={media.src} alt={name} loading="lazy" referrerPolicy="no-referrer" draggable={false} />
+				</a>
+			)}
+			<button type="button" className="gen-save" onClick={() => void save.run(() => saveRemote(media.src, name))} disabled={save.busy} title={save.error ?? t("下载", "Download")}>
+				<Download className="i s" />
+			</button>
+		</div>
+	);
+}
+
+export function GenCard({ card }: { card: Spec<"gen"> }) {
+	const t = useBi();
+	const video = card.media[0]?.type === "video";
+	const what = video ? t("视频", "video") : t("图片", "images");
+	return (
+		<CardFrame
+			icon={video ? "play" : "image"}
+			tone="pink"
+			title={t(`${card.site} 生成的${what}`, `${card.site} · generated ${what}`)}
+			subtitle={card.prompt}
+			className="gen-body"
+			footer={
+				<>
+					<span className="grow" />
+					<a className="btn ghost sm" href={card.url} target="_blank" rel="noreferrer">
+						<ExternalLink className="i s" /> {t(`在${card.site}查看`, `Open in ${card.site}`)}
+					</a>
+				</>
+			}
+		>
+			<div className={`gen-grid${card.media.length === 1 ? " one" : ""}`}>
+				{card.media.map((m, i) => (
+					<GenTile key={m.src} media={m} name={`${card.site}-${i + 1}`} />
+				))}
+			</div>
 		</CardFrame>
 	);
 }

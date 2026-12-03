@@ -13,6 +13,9 @@ const CDNS: [domains: string[], referer: string][] = [
 	[["douyinpic.com"], "https://www.douyin.com/"],
 ];
 
+/** Generated clips (即梦 vlabvod.com, 豆包 doubao.com) answer 403 to a foreign Referer and play without one. */
+const NO_REFERER_MEDIA = ["vlabvod.com", "doubao.com", "wanx.aliyuncs.com"];
+
 /** First id of this block; dynamic rule ids are global to the extension. */
 const BASE_ID = 1000;
 const OAUTH_BASE_ID = 1100;
@@ -100,15 +103,22 @@ export function installOAuthHeaderRules(enterpriseDomain?: string): Promise<void
 export function installImageRefererRules(): Promise<void> {
 	return serializeRuleUpdate(async () => {
 		if (typeof chrome === "undefined" || !chrome.declarativeNetRequest?.updateDynamicRules) return;
+		const { MODIFY_HEADERS } = chrome.declarativeNetRequest.RuleActionType;
+		const { SET, REMOVE } = chrome.declarativeNetRequest.HeaderOperation;
+		const { IMAGE, MEDIA, XMLHTTPREQUEST } = chrome.declarativeNetRequest.ResourceType;
+		const initiatorDomains = [chrome.runtime.id];
 		const rules: chrome.declarativeNetRequest.Rule[] = CDNS.map(([requestDomains, referer], i) => ({
 			id: BASE_ID + i,
 			priority: 1,
-			action: {
-				type: chrome.declarativeNetRequest.RuleActionType.MODIFY_HEADERS,
-				requestHeaders: [{ header: "referer", operation: chrome.declarativeNetRequest.HeaderOperation.SET, value: referer }],
-			},
-			condition: { requestDomains, initiatorDomains: [chrome.runtime.id], resourceTypes: [chrome.declarativeNetRequest.ResourceType.IMAGE] },
+			action: { type: MODIFY_HEADERS, requestHeaders: [{ header: "referer", operation: SET, value: referer }] },
+			condition: { requestDomains, initiatorDomains, resourceTypes: [IMAGE] },
 		}));
+		rules.push({
+			id: BASE_ID + 50,
+			priority: 1,
+			action: { type: MODIFY_HEADERS, requestHeaders: [{ header: "referer", operation: REMOVE }] },
+			condition: { requestDomains: NO_REFERER_MEDIA, initiatorDomains, resourceTypes: [MEDIA, XMLHTTPREQUEST] },
+		});
 		const existing = await chrome.declarativeNetRequest.getDynamicRules();
 		const ours = existing.filter((r) => r.id >= BASE_ID && r.id < BASE_ID + 100);
 		const key = (r: chrome.declarativeNetRequest.Rule) => JSON.stringify([r.id, r.action.requestHeaders?.[0]?.value, r.condition.requestDomains, r.condition.initiatorDomains]);

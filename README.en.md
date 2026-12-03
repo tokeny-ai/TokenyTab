@@ -37,17 +37,17 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 <div align="center">
   <p>
-    <sub>Real AI streaming & multi-theme workflows · 107 Website Tools · Resizable interactive widgets · Live themes & weather · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">Download 1080p Original (42 MB)</a></sub>
+    <sub>Real AI streaming & multi-theme workflows · 136 Website Tools · Resizable interactive widgets · Live themes & weather · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">Download 1080p Original (42 MB)</a></sub>
   </p>
 </div>
 
-TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) with a **local-first, AI-native personal workbench**. It unifies browser context (tabs, history, bookmarks), personal knowledge, tasks, focus sessions, and **107 built-in Website Tools** — with no backend server, no account required, and your own LLM API keys.
+TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) with a **local-first, AI-native personal workbench**. It unifies browser context (tabs, history, bookmarks), personal knowledge, tasks, focus sessions, and **136 built-in Website Tools** — with no backend server, no account required, and your own LLM API keys.
 
 ---
 
 ## Highlights
 
-### ⚡ Website Tools: Turn 107 Websites & Web Apps into AI Capabilities (No Extra API Keys)
+### ⚡ Website Tools: Turn 136 Websites & Web Apps into AI Capabilities (No Extra API Keys)
 - **Reuse your existing browser sessions**: Instead of configuring dozens of MCP servers or third-party API keys, TokenyTab runs tools directly in your browser using 5 execution modes — JSON APIs, HTML fetch, background tabs (with your logged-in session), interactive web apps, and 16 deep built-in engines.
 - **Beyond search — turn web apps into real AI tools**: Drive **Photopea** with scripts, remove backgrounds / blur faces / upscale via **iLoveIMG**, render **QuickChart** data visualizations, **Kroki** architecture diagrams (PlantUML / D2 / Graphviz / C4), **LaTeX** formula PNGs, 2x **Code Cards**, run real code in a cloud sandbox (**Codapi / Wandbox** for Python / JS / TS / Go / Rust / SQLite), or deeply inspect any GitHub repo (meta + release + README) and Bilibili video + top comments. Images generated in one step flow directly into the next tool.
 - **Self-learning site tools**: Whenever the AI figures out how to accomplish a task on a site without an existing tool, it can save the workflow as a reusable **Website Tool** (or click *"Save as Website Tool"* on any browser action card) for one-shot reuse next time.
@@ -90,7 +90,7 @@ TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) 
     <td colspan="2"><img src="docs/screenshots/tools.webp" alt="Website Tools catalog" /></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><strong>Website Tools Catalog</strong>: 107 built-in tools (including 16 deep web-app engines) plus custom & AI-learned tools</td>
+    <td colspan="2" align="center"><strong>Website Tools Catalog</strong>: 136 built-in tools (including 16 deep web-app engines) plus custom & AI-learned tools</td>
   </tr>
 </table>
 
@@ -140,7 +140,7 @@ npm run places   # rebuild weather locations dataset public/places.json
 
 | Module | What it does |
 |---|---|
-| **AI Agent** | Powered by [pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`) with built-in tools, 107 website tools (16 deep engines), and 12 browser automation tools |
+| **AI Agent** | Powered by [pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`) with built-in tools, 136 website tools (16 deep engines, plus image / video generation on your logged-in Doubao, Jimeng and Wanx accounts), and 12 browser automation tools |
 | **Website Tools** | 5 modes (`api`, `page`, `tab`, `app`, `builtin`), image tool chaining (Photopea, iLoveIMG, converter, QR, Mermaid), custom tool builder, and AI auto-learned tools |
 | **Browser Automation** | Accessibility snapshots + `[ref=eN]` targeting in isolated agent tabs (`browser_*` tools) |
 | **Work Context** | Purely local 7-day browsing pattern analyzer (no LLM calls) suggesting what to resume next |

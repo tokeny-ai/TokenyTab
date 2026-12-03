@@ -9,6 +9,7 @@ import {
 	ChecklistCard,
 	ChoicesCard,
 	HistoryCard,
+	GenCard,
 	ImageCard,
 	LinksCard,
 	LocalFilesCard,
@@ -52,6 +53,8 @@ function CardBody({ card }: { card: CardSpec }) {
 			return <WebCard card={card} />;
 		case "image":
 			return <ImageCard card={card} />;
+		case "gen":
+			return <GenCard card={card} />;
 		case "tab-plan":
 			return <TabPlanCard card={card} />;
 		case "history":

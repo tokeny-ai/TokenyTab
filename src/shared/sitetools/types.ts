@@ -104,6 +104,13 @@ export interface SiteResultItem {
 	badge?: string;
 }
 
+/** A picture or clip an AI generation site made for the user (remote URL on the site's CDN). */
+export interface GenMedia {
+	type: "image" | "video";
+	src: string;
+	poster?: string;
+}
+
 export interface SiteToolResult {
 	toolId: string;
 	url: string;
@@ -112,6 +119,8 @@ export interface SiteToolResult {
 	/** Readable text handed to the model (truncated). */
 	text: string;
 	image?: { src: string; alt: string; download?: string };
+	/** AI generation tools: the pictures / clips made on the user's account. */
+	media?: GenMedia[];
 	/** app/act tools: the tab left open for browser_* follow-up. */
 	tabId?: number;
 	snapshot?: string;

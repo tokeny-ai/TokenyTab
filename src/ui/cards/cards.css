@@ -223,6 +223,16 @@ input.mini-input.flush { margin: 0; width: 100%; }
 .img-body { justify-items: stretch; }
 .img-stage { display: grid; place-items: center; padding: 12px; border-radius: var(--r-md); border: 1px solid var(--border); background-color: var(--surface-2); background-image: conic-gradient(color-mix(in srgb, var(--fg) 5%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--fg) 5%, transparent) 0 75%, transparent 0); background-size: 16px 16px; overflow: hidden; }
 .card-img { display: block; max-width: 100%; max-height: 420px; border-radius: var(--r-sm); object-fit: contain; box-shadow: var(--shadow-xs); }
+.gen-body { justify-items: stretch; }
+.gen-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.gen-grid.one { grid-template-columns: 1fr; }
+.gen-tile { position: relative; display: grid; place-items: center; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface-2); overflow: hidden; }
+.gen-tile a { display: block; width: 100%; }
+.gen-tile img, .gen-tile video { display: block; width: 100%; max-height: 420px; object-fit: contain; }
+.gen-grid:not(.one) .gen-tile img { aspect-ratio: 1; object-fit: cover; }
+.gen-save { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+.gen-tile:hover .gen-save, .gen-save:focus-visible { opacity: 1; }
+.gen-save:disabled { opacity: 0.5; cursor: progress; }
 .w-body.img-body { align-content: stretch; }
 .w-body .img-stage { min-height: 0; padding: 8px; }
 .w-body .card-img { max-height: 100%; }

@@ -19,6 +19,7 @@ const KIND_ICONS: Record<CardKind, IconName> = {
 	notes: "bookmark",
 	web: "globe",
 	image: "image",
+	gen: "wand",
 	"tab-plan": "wand",
 	history: "history",
 	pages: "file",
