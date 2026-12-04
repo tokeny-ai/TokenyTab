@@ -17,10 +17,12 @@
   </p>
 
   <p>
+    <a href="#快速安装">快速安装</a> ·
+    <a href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm">Chrome 商店</a> ·
+    <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge 商店</a> ·
     <a href="#演示视频">演示视频</a> ·
     <a href="#核心亮点">核心亮点</a> ·
     <a href="#界面预览">界面预览</a> ·
-    <a href="#快速安装">快速安装</a> ·
     <a href="#完整功能">完整功能</a> ·
     <a href="#架构">技术架构</a> ·
     <a href="#参与贡献">参与贡献</a>
@@ -28,6 +30,55 @@
 </div>
 
 <br />
+
+> TokenyTab 把浏览器上下文（标签页、历史、书签）、个人知识库、任务专注和 144 个开箱即用的网站工具整合成一个由 AI 驱动的新标签页与侧边栏工作台。**没有后端服务器，不上传个人数据，无需折腾 API Key 或 MCP 配置，打开新标签页就能让 AI 替你干活。**
+
+## 快速安装
+
+支持 **Chrome 120+**、**Edge** 及其他 Chromium 内核浏览器。
+
+### 方式一：从应用商店安装（推荐）
+
+无需开启开发者模式，支持自动更新：
+
+- **Chrome 应用商店**：打开 [Chrome 应用商店中的 TokenyTab](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm)，点击「添加至 Chrome」。
+- **Microsoft Edge 加载项**：打开 [Microsoft Edge 加载项中的 TokenyTab](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb)，点击「获取」。
+
+### 方式二：下载发行版（手动安装）
+
+1. 前往 [Releases](https://github.com/tokeny-ai/TokenyTab/releases) 页面下载最新版本的 `tokenytab-x.y.z.zip` 并解压到本地目录。
+2. 打开扩展管理页：Chrome 访问 `chrome://extensions`（Edge 访问 `edge://extensions`）。
+3. 开启右上角「**开发者模式**」→ 点击「**加载已解压的扩展程序**」→ 选择刚才解压的目录。
+4. 新建标签页，跟随首次引导配置模型渠道（填写 API Key 并测试连接）及按需开启可选浏览器权限即可开始使用。
+
+### 方式三：从源码构建
+
+需要 Node.js 22+：
+
+```bash
+git clone https://github.com/tokeny-ai/TokenyTab.git
+cd TokenyTab
+npm install
+npm run build    # 生产构建，输出到 dist/
+```
+
+然后在 `chrome://extensions` 开启「开发者模式」加载 `dist/` 目录即可。
+
+<details>
+<summary>其他开发与打包脚本</summary>
+
+```bash
+npm run dev      # vite build --watch，监听文件变更并输出到 dist/
+npm run check    # TypeScript 类型检查
+npm run package  # 生产构建并打包到 release/tokenytab-<version>.zip
+npm run places   # 重新生成天气地点列表 public/places.json
+```
+
+**发布新版本**：版本号只在 `package.json` 维护。执行 `npm version 0.7.0 --no-git-tag-version`，会自动同步 `package-lock.json` 与 `public/manifest.json`（`npm run check` 会校验三者一致），提交后推送 `v*` 标签（例如 `git tag v0.7.0 && git push origin v0.7.0`），或在 GitHub Actions 手动触发 **Release** 工作流，CI 会自动完成类型检查、构建、打包并创建 GitHub Release。
+
+</details>
+
+---
 
 <a id="演示视频"></a>
 
@@ -38,8 +89,6 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
     <sub>AI 流式输出与多主题对比 · 144 个网站工具全景 · 自由卡片缩放与互动 · 实时外观与天气主题切换 · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">下载 1080p 原画质版 (42 MB)</a></sub>
   </p>
 </div>
-
-> TokenyTab 把浏览器上下文（标签页、历史、书签）、个人知识库、任务专注和 144 个开箱即用的网站工具整合成一个由 AI 驱动的新标签页与侧边栏工作台。**没有后端服务器，不上传个人数据，无需折腾 API Key 或 MCP 配置，打开新标签页就能让 AI 替你干活。**
 
 ---
 
@@ -91,46 +140,6 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
     <td colspan="2" align="center"><strong>网站工具库</strong>：用你的浏览器登录态访问网站，读取结果或调用网页应用，无需额外 API Key</td>
   </tr>
 </table>
-
----
-
-## 快速安装
-
-支持 **Chrome 120+**、**Edge** 及其他 Chromium 内核浏览器。
-
-### 方式一：下载发行版（推荐）
-
-1. 前往 [Releases](https://github.com/tokeny-ai/TokenyTab/releases) 页面下载最新版本的 `tokenytab-x.y.z.zip` 并解压到本地目录。
-2. 打开扩展管理页：Chrome 访问 `chrome://extensions`（Edge 访问 `edge://extensions`）。
-3. 开启右上角「**开发者模式**」→ 点击「**加载已解压的扩展程序**」→ 选择刚才解压的目录。
-4. 新建标签页，跟随首次引导配置模型渠道（填写 API Key 并测试连接）及按需开启可选浏览器权限即可开始使用。
-
-### 方式二：从源码构建
-
-需要 Node.js 22+：
-
-```bash
-git clone https://github.com/tokeny-ai/TokenyTab.git
-cd TokenyTab
-npm install
-npm run build    # 生产构建，输出到 dist/
-```
-
-然后在 `chrome://extensions` 开启「开发者模式」加载 `dist/` 目录即可。
-
-<details>
-<summary>其他开发与打包脚本</summary>
-
-```bash
-npm run dev      # vite build --watch，监听文件变更并输出到 dist/
-npm run check    # TypeScript 类型检查
-npm run package  # 生产构建并打包到 release/tokenytab-<version>.zip
-npm run places   # 重新生成天气地点列表 public/places.json
-```
-
-**发布新版本**：版本号只在 `package.json` 维护。执行 `npm version 0.7.0 --no-git-tag-version`，会自动同步 `package-lock.json` 与 `public/manifest.json`（`npm run check` 会校验三者一致），提交后推送 `v*` 标签（例如 `git tag v0.7.0 && git push origin v0.7.0`），或在 GitHub Actions 手动触发 **Release** 工作流，CI 会自动完成类型检查、构建、打包并创建 GitHub Release。
-
-</details>
 
 ---
 
