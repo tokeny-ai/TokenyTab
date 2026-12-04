@@ -11,6 +11,7 @@ import { runAiChatTool } from "./aiChat";
 import { runAiGenTool } from "./aiGen";
 import { CAPABILITY_BUILTINS } from "./capabilities";
 import { runIloveimg } from "./iloveimg";
+import { STOCK_BUILTINS } from "./stocks";
 import type { SiteResultItem, SiteTool, SiteToolResult } from "./types";
 
 export interface PhotopeaRequest {
@@ -477,8 +478,10 @@ export async function runSiteTool(tool: SiteTool, rawArgs: Record<string, unknow
 		const key = tool.builtin ?? "";
 		const handler = BUILTINS[key];
 		const capability = CAPABILITY_BUILTINS[key];
+		const stock = STOCK_BUILTINS[key];
 		if (handler) partial = await handler(tool, args, ctx);
 		else if (capability) partial = await capability(tool, args, ctx.signal, { blobToDataUrl, kb });
+		else if (stock) partial = await stock(tool, args, ctx.signal);
 		else throw new Error(`未知的内置工具 ${tool.builtin}`);
 	} else {
 		if (!tool.url) throw new Error("工具缺少网址模板");
