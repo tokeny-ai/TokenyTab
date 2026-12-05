@@ -581,6 +581,8 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 					};
 				}}
 				className={`w${isTinted(item.bg) ? " tinted" : ""}${isFrameless(item.bg) ? " frameless" : ""}${resize?.id === item.id ? " resizing" : ""}`}
+				data-cw={span.cw}
+				data-ch={span.ch}
 				style={{ ...tint(item), "--cw": span.cw, "--ch": span.ch, ...cell(item.id), ...(hidden ? { display: "none" } : {}) } as CSSProperties}
 				onPointerDown={(e) => {
 					if (e.button === 0 && grabbable(e)) startDrag(e, item);

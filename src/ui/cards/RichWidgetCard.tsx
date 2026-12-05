@@ -1,7 +1,7 @@
-// Renderer for TokenyTab v2 RichCardSpec widgets: responsive 5-tier sizing, rich backdrops,
-// 14+ standard visual/interactive components, and AI iteration trigger.
-import { Check, Minus, Plus, RotateCw, Trash2, WandSparkles, X } from "lucide-react";
-import { Component, type CSSProperties, type ErrorInfo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+// Renderer for TokenyTab v3 RichCardSpec widgets: responsive 5-tier sizing, rich backdrops,
+// 22 standard visual/interactive components, smooth SVG charts, and AI iteration trigger.
+import { Check, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, Minus, Pause, Play, Plus, RotateCcw, RotateCw, Snowflake, Sun, Trash2, WandSparkles, X } from "lucide-react";
+import { Component, createElement, type CSSProperties, type ErrorInfo, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cardPalette, isDarkColor, luminance, parseColor } from "../../shared/cardColor";
 import {
 	type CardBackdrop,
@@ -15,7 +15,9 @@ import {
 	type CardTone,
 	isNodeVisible,
 	type RichCardSpec,
+	resolveBodyForTier,
 	resolveNumber,
+	resolveSvgMarkup,
 	resolveText,
 	resolveValue,
 	sizeTierFor,
@@ -351,25 +353,28 @@ function CountdownNode({ node, ctx }: { node: Extract<CardNode, { type: "countdo
 	}
 
 	const label = resolveText(node.label, ctx);
+	const showHours = node.unit === "full" || days < 7;
+	const showMins = showHours && ctx.tier !== "xs";
+	const showSecs = showMins && node.unit === "full" && !ctx.isNarrow;
 	return (
 		<div className="rw-cd" style={toneVar(node.tone)}>
 			{label && <span className="rw-eyebrow">{label}</span>}
 			<div className="rw-cd-main">
-				{diff < 0 && <span className="rw-cd-unit">已过</span>}
+				{diff < 0 && <span className="rw-cd-unit">{bi("已过", "Past")}</span>}
 				<span className="rw-cd-num">{days}</span>
-				<span className="rw-cd-unit">天</span>
-				{(node.unit === "full" || days < 7) && (
+				<span className="rw-cd-unit">{bi("天", "d")}</span>
+				{showHours && (
 					<>
 						<span className="rw-cd-num">{String(hours).padStart(2, "0")}</span>
-						<span className="rw-cd-unit">时</span>
-						{ctx.tier !== "xs" && (
+						<span className="rw-cd-unit">{bi("时", "h")}</span>
+						{showMins && (
 							<>
 								<span className="rw-cd-num">{String(mins).padStart(2, "0")}</span>
-								<span className="rw-cd-unit">分</span>
-								{node.unit === "full" && (
+								<span className="rw-cd-unit">{bi("分", "m")}</span>
+								{showSecs && (
 									<>
 										<span className="rw-cd-num">{String(secs).padStart(2, "0")}</span>
-										<span className="rw-cd-unit">秒</span>
+										<span className="rw-cd-unit">{bi("秒", "s")}</span>
 									</>
 								)}
 							</>
@@ -384,18 +389,54 @@ function CountdownNode({ node, ctx }: { node: Extract<CardNode, { type: "countdo
 					</div>
 				</div>
 			)}
-			<div className="rw-cd-sub">{new Date(targetMs).toLocaleDateString("zh-CN", { year: "numeric", month: "numeric", day: "numeric" })}</div>
+			<div className="rw-cd-sub">{new Date(targetMs).toLocaleDateString(bi("zh-CN", "en-US"), { year: "numeric", month: "numeric", day: "numeric" })}</div>
 		</div>
 	);
 }
 
+/** Build a smooth Catmull-Rom cubic Bezier SVG path clamped within [minY, maxY] to prevent overshoot. */
+function buildChartLinePath(pts: { x: number; y: number }[], smooth: boolean, minY: number, maxY: number): string {
+	if (pts.length === 0) return "";
+	if (!smooth || pts.length < 3) {
+		return `M${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`;
+	}
+	const clampY = (v: number) => Math.max(minY, Math.min(maxY, v));
+	let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+	for (let i = 0; i < pts.length - 1; i++) {
+		const p0 = pts[Math.max(0, i - 1)];
+		const p1 = pts[i];
+		const p2 = pts[i + 1];
+		const p3 = pts[Math.min(pts.length - 1, i + 2)];
+		const cp1x = p1.x + (p2.x - p0.x) / 6;
+		const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
+		const cp2x = p2.x - (p3.x - p1.x) / 6;
+		const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
+		d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+	}
+	return d;
+}
+
 function ChartNode({ node, ctx }: { node: Extract<CardNode, { type: "chart" }>; ctx: CardEvalContext }) {
+	const gradId = useId();
 	const resolvedSeries = typeof node.series === "string" ? resolveValue(node.series, ctx) : node.series;
 	const values = Array.isArray(resolvedSeries) ? resolvedSeries.map((v) => Number(v)).filter((n) => Number.isFinite(n)) : [];
 	const W = 240;
-	const H = Math.max(40, Math.min(180, node.height ?? (ctx.tier === "xs" ? 52 : ctx.tier === "lg" || ctx.tier === "zoom" ? 104 : 64)));
+	const defaultH =
+		ctx.tier === "xs"
+			? 48
+			: ctx.tier === "wide"
+				? ctx.compactH
+					? 52
+					: 60
+				: ctx.tier === "tall"
+					? 92
+					: ctx.tier === "lg"
+						? 108
+						: 152;
+	const rawH = node.height ?? defaultH;
+	const H = Math.max(40, Math.min(ctx.isShort ? (ctx.compactH ? 56 : 68) : 180, rawH));
 	const color = node.tone ? TONES[node.tone] : "var(--accent)";
-	if (values.length === 0) return <div className="rw-chart-empty">等待采集数据…</div>;
+	if (values.length === 0) return <div className="rw-chart-empty">{bi("等待采集数据…", "Waiting for data…")}</div>;
 	if (values.length === 1) {
 		const midY = Math.round(H * 0.55);
 		return (
@@ -405,7 +446,7 @@ function ChartNode({ node, ctx }: { node: Extract<CardNode, { type: "chart" }>; 
 					<circle cx={W - 6} cy={midY} r={4} fill={color} />
 				</svg>
 				<div className="rw-chart-labels">
-					<span>已记录首点 · 后续刷新自动绘制曲线</span>
+					<span>{bi("已记录首点 · 后续刷新自动绘制曲线", "First point recorded")}</span>
 					<span>{values[0].toLocaleString("zh-CN", { maximumFractionDigits: 2 })}</span>
 				</div>
 			</div>
@@ -417,14 +458,25 @@ function ChartNode({ node, ctx }: { node: Extract<CardNode, { type: "chart" }>; 
 
 	const min = Math.min(...values);
 	const max = Math.max(...values);
-	const range = max - min || 1;
-	const padY = 6;
-	const y = (v: number) => H - padY - ((v - min) / range) * (H - padY * 2);
+	const mid = (min + max) / 2;
+	const range = Math.max(max - min, Math.max(Math.abs(mid) * 0.14, 4));
+	const floor = mid - range / 2;
+	const padY = 8;
+	const y = (v: number) => H - padY - ((v - floor) / range) * (H - padY * 2);
 	const mode = node.chartType ?? "area";
+	const smooth = node.smooth !== false;
 
 	return (
 		<div className="rw-chart" style={toneVar(node.tone)}>
 			<svg className="rw-chart-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H }}>
+				{mode === "area" && (
+					<defs>
+						<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0%" stopColor={color} stopOpacity={0.3} />
+							<stop offset="100%" stopColor={color} stopOpacity={0.01} />
+						</linearGradient>
+					</defs>
+				)}
 				{mode === "bar" ? (
 					values.map((v, i) => {
 						const step = W / values.length;
@@ -435,15 +487,15 @@ function ChartNode({ node, ctx }: { node: Extract<CardNode, { type: "chart" }>; 
 				) : (
 					<>
 						{(() => {
-							const pts = values.map((v, i) => `${((i * W) / (values.length - 1)).toFixed(1)},${y(v).toFixed(1)}`);
-							const d = `M${pts.join(" L")}`;
-							const lastX = W;
-							const lastY = y(values[values.length - 1]);
+							const pts = values.map((v, i) => ({ x: (i * W) / (values.length - 1), y: y(v) }));
+							const d = buildChartLinePath(pts, smooth, padY - 2, H - 2);
+							const last = pts[pts.length - 1];
 							return (
 								<>
-									{mode === "area" && <path d={`${d} L${W} ${H} L0 ${H} Z`} fill={color} opacity={0.16} />}
-									<path d={d} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-									<circle cx={lastX} cy={lastY} r={3.5} fill={color} />
+									{mode === "area" && <path d={`${d} L${W} ${H} L0 ${H} Z`} fill={`url(#${gradId})`} />}
+									<path d={d} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+									<circle cx={last.x} cy={last.y} r={5.5} fill={color} opacity={0.2} />
+									<circle cx={last.x} cy={last.y} r={3.2} fill={color} />
 								</>
 							);
 						})()}
@@ -459,6 +511,43 @@ function ChartNode({ node, ctx }: { node: Extract<CardNode, { type: "chart" }>; 
 			)}
 		</div>
 	);
+}
+
+/** Crisp colored weather sky icon mapped from WMO weather_code (0..99). */
+function WmoGlyph({ code, size = "sm" }: { code: number; size?: "sm" | "lg" | "xl" }) {
+	const cls = `rw-wmo ${size}`;
+	if (code === 0) return <Sun className={`${cls} clear`} />;
+	if (code === 1 || code === 2) return <CloudSun className={`${cls} partly`} />;
+	if (code === 3) return <Cloud className={`${cls} cloudy`} />;
+	if (code === 45 || code === 48) return <CloudFog className={`${cls} fog`} />;
+	if (code >= 51 && code <= 57) return <CloudDrizzle className={`${cls} drizzle`} />;
+	if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return <CloudRain className={`${cls} rain`} />;
+	if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return <Snowflake className={`${cls} snow`} />;
+	if (code >= 95) return <CloudLightning className={`${cls} storm`} />;
+	return <CloudSun className={`${cls} partly`} />;
+}
+
+/** Auto-humanize bare YYYY-MM-DD strings in list row titles ("2026-12-05" -> "今天 · 周六" / "周一 12/07"). */
+function humanizeIsoDateTitle(text: string): string {
+	const m = text.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+	if (!m) return text;
+	const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+	if (Number.isNaN(d.getTime())) return text;
+	const zhWd = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][d.getDay()];
+	const enWd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
+	const wd = bi(zhWd, enWd);
+	const now = new Date();
+	const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+	const diff = Math.round((d.getTime() - today) / 86_400_000);
+	if (diff === 0) return bi("今天", "Today");
+	if (diff === 1) return bi("明天", "Tmrw");
+	return `${wd} ${m[2]}/${m[3]}`;
+}
+
+function visualWidthUnits(s: string): number {
+	let n = 0;
+	for (const ch of s) n += ch.charCodeAt(0) > 255 ? 1.9 : 1;
+	return n;
 }
 
 /** Miniature day/night analog clock dial (matches built-in 世界时钟 visual craft). */
@@ -588,7 +677,7 @@ function HabitGridNode({ node, runtime }: { node: Extract<CardNode, { type: "hab
 	);
 }
 
-function ChecklistNode({ node, runtime }: { node: Extract<CardNode, { type: "checklist" }>; runtime: RichCardRuntime }) {
+function ChecklistNode({ node, ctx, runtime }: { node: Extract<CardNode, { type: "checklist" }>; ctx: CardEvalContext; runtime: RichCardRuntime }) {
 	const [draft, setDraft] = useState("");
 	const raw = runtime.state[node.stateKey];
 	const items: CardCheckItem[] = Array.isArray(raw)
@@ -604,12 +693,13 @@ function ChecklistNode({ node, runtime }: { node: Extract<CardNode, { type: "che
 		: [];
 	const doneCount = items.filter((i) => i.done).length;
 	const showHead = Boolean(node.title || (node.showProgress && items.length > 0));
+	const visibleItems = ctx.tier === "xs" ? items.slice(0, 3) : ctx.tier === "wide" && ctx.compactH ? items.slice(0, 4) : items;
 
 	return (
-		<div className="rw-check">
+		<div className={`rw-check${ctx.isShort ? " compact" : ""}`}>
 			{showHead && (
 				<div className="rw-check-head">
-					<span className="rw-check-title">{node.title ?? "待办清单"}</span>
+					<span className="rw-check-title">{node.title ?? bi("待办清单", "Checklist")}</span>
 					{node.showProgress && items.length > 0 && (
 						<span className={`rw-check-badge${doneCount === items.length ? " all" : ""}`}>
 							{doneCount} / {items.length}
@@ -618,7 +708,7 @@ function ChecklistNode({ node, runtime }: { node: Extract<CardNode, { type: "che
 				</div>
 			)}
 			<div className="rw-check-items">
-				{items.map((item) => (
+				{visibleItems.map((item) => (
 					<div key={item.id} className={`rw-check-row${item.done ? " done" : ""}`}>
 						<button type="button" className={`rw-check-btn${item.done ? " on" : ""}`} aria-pressed={item.done} onClick={() => runtime.toggleChecklistItem(node.stateKey, item.id)}>
 							<Check className="i s" />
@@ -627,14 +717,14 @@ function ChecklistNode({ node, runtime }: { node: Extract<CardNode, { type: "che
 							{item.text}
 						</span>
 						{node.allowAdd && (
-							<button type="button" className="rw-check-rm" title="移除" onClick={() => runtime.removeChecklistItem(node.stateKey, item.id)}>
+							<button type="button" className="rw-check-rm" title={bi("移除", "Remove")} onClick={() => runtime.removeChecklistItem(node.stateKey, item.id)}>
 								<X className="i s" />
 							</button>
 						)}
 					</div>
 				))}
 			</div>
-			{node.allowAdd && (
+			{node.allowAdd && ctx.tier !== "xs" && (
 				<form
 					className="rw-check-add"
 					onSubmit={(e) => {
@@ -644,7 +734,7 @@ function ChecklistNode({ node, runtime }: { node: Extract<CardNode, { type: "che
 						setDraft("");
 					}}
 				>
-					<input value={draft} placeholder={node.placeholder ?? "+ 添加一项，回车确认"} onChange={(e) => setDraft(e.target.value)} />
+					<input value={draft} placeholder={node.placeholder ?? bi("+ 添加一项，回车确认", "+ Add item, press Enter")} onChange={(e) => setDraft(e.target.value)} />
 				</form>
 			)}
 		</div>
@@ -687,6 +777,184 @@ function TabsNode({ node, ctx, runtime }: { node: Extract<CardNode, { type: "tab
 	);
 }
 
+interface PersistedTimerState {
+	durationSec: number;
+	remainingSec: number;
+	running: boolean;
+	endsAt?: number;
+}
+
+function TimerNode({ node, ctx, runtime }: { node: Extract<CardNode, { type: "timer" }>; ctx: CardEvalContext; runtime: RichCardRuntime }) {
+	const key = node.stateKey || "_timer";
+	const defaultMins = Math.max(1, Math.min(240, Math.round(resolveNumber(node.durationMinutes, ctx, 25))));
+	const defaultSec = defaultMins * 60;
+	const raw = runtime.state[key] as Partial<PersistedTimerState> | undefined;
+	const durationSec = typeof raw?.durationSec === "number" && raw.durationSec > 0 ? raw.durationSec : defaultSec;
+	const running = Boolean(raw?.running && raw?.endsAt);
+
+	const prevDefaultSecRef = useRef(defaultSec);
+	useEffect(() => {
+		if (prevDefaultSecRef.current !== defaultSec) {
+			prevDefaultSecRef.current = defaultSec;
+			runtime.setStateKey(key, () => ({ durationSec: defaultSec, remainingSec: defaultSec, running: false } satisfies PersistedTimerState));
+		}
+	}, [defaultSec, key, runtime]);
+
+	const [, setTick] = useState(0);
+	useEffect(() => {
+		if (!running) return;
+		const id = setInterval(() => setTick((n) => n + 1), 250);
+		return () => clearInterval(id);
+	}, [running]);
+
+	const remainingSec = running && raw?.endsAt ? Math.max(0, Math.ceil((raw.endsAt - Date.now()) / 1000)) : Math.max(0, raw?.remainingSec ?? durationSec);
+
+	useEffect(() => {
+		if (running && remainingSec <= 0) {
+			runtime.setStateKey(key, () => ({ durationSec, remainingSec: 0, running: false } satisfies PersistedTimerState));
+		}
+	}, [running, remainingSec, durationSec, key, runtime]);
+
+	const toggleRun = () => {
+		if (running) {
+			runtime.setStateKey(key, () => ({ durationSec, remainingSec, running: false } satisfies PersistedTimerState));
+		} else {
+			const startFrom = remainingSec > 0 ? remainingSec : durationSec;
+			runtime.setStateKey(key, () => ({
+				durationSec,
+				remainingSec: startFrom,
+				running: true,
+				endsAt: Date.now() + startFrom * 1000,
+			} satisfies PersistedTimerState));
+		}
+	};
+
+	const resetTimer = (mins?: number) => {
+		const nextDur = mins ? mins * 60 : durationSec;
+		runtime.setStateKey(key, () => ({ durationSec: nextDur, remainingSec: nextDur, running: false } satisfies PersistedTimerState));
+	};
+
+	const mm = String(Math.floor(remainingSec / 60)).padStart(2, "0");
+	const ss = String(remainingSec % 60).padStart(2, "0");
+	const progressPct = durationSec > 0 ? Math.max(0, Math.min(100, ((durationSec - remainingSec) / durationSec) * 100)) : 0;
+	const label = resolveText(node.label, ctx) || bi("专注倒计时", "Focus Timer");
+	const statusText = running ? bi("专注中", "Running") : remainingSec === 0 ? bi("已完成", "Done") : bi("就绪", "Ready");
+	const boundToExternalState = typeof node.durationMinutes === "string" && node.durationMinutes.includes("state.");
+	const presets = !boundToExternalState && Array.isArray(node.presets) && node.presets.length > 0 ? node.presets.slice(0, 4) : undefined;
+	const isCompactXs = ctx.tier === "xs";
+	const ringPx = ctx.tier === "wide" ? (ctx.compactH ? 68 : 76) : ctx.tier === "tall" ? 82 : 90;
+	const stroke = ringPx <= 76 ? 6.5 : 7;
+	const r = (ringPx - stroke) / 2;
+	const c = 2 * Math.PI * r;
+	const offset = c * (1 - progressPct / 100);
+
+	if (isCompactXs) {
+		return (
+			<div className="rw-timer xs-bento" style={toneVar(node.tone)}>
+				<div className="rw-timer-xs-top">
+					<div className="rw-timer-xs-left">
+						<span className="rw-timer-digits big">{`${mm}:${ss}`}</span>
+						<span className="rw-eyebrow">{label}</span>
+					</div>
+					<div className="rw-timer-btns">
+						<button type="button" className={`rw-btn ${running ? "soft" : "primary"} sm`} onClick={toggleRun}>
+							{running ? <Pause className="i s" /> : <Play className="i s" />}
+							{running ? bi("暂停", "Pause") : bi("开始", "Start")}
+						</button>
+						<button type="button" className="rw-step-btn" title={bi("重置", "Reset")} aria-label={bi("重置", "Reset")} onClick={() => resetTimer()}>
+							<RotateCcw className="i s" />
+						</button>
+					</div>
+				</div>
+				<div className="rw-prog-track">
+					<div className="rw-prog-fill" style={{ width: `${progressPct}%` }} />
+				</div>
+			</div>
+		);
+	}
+
+	return (
+		<div className="rw-timer bento" style={toneVar(node.tone)}>
+			<div className="rw-ring-wrap" style={{ width: ringPx, height: ringPx }}>
+				<svg className="rw-ring-svg" width={ringPx} height={ringPx} viewBox={`0 0 ${ringPx} ${ringPx}`}>
+					<circle className="rw-ring-track" cx={ringPx / 2} cy={ringPx / 2} r={r} strokeWidth={stroke} />
+					<circle className="rw-ring-bar" cx={ringPx / 2} cy={ringPx / 2} r={r} strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={offset} />
+				</svg>
+				<div className="rw-ring-center">
+					<b className="rw-timer-digits">{`${mm}:${ss}`}</b>
+				</div>
+			</div>
+			<div className="rw-timer-controls">
+				<div className="rw-timer-status-row">
+					<b className="rw-timer-title">{label}</b>
+					<span className={`rw-timer-state${running ? " on" : ""}`}>{statusText}</span>
+				</div>
+				{presets && (
+					<div className="rw-timer-presets">
+						{presets.map((m) => {
+							const active = Math.round(durationSec / 60) === m;
+							return (
+								<button key={m} type="button" className={`rw-timer-pill${active ? " on" : ""}`} onClick={() => resetTimer(m)}>
+									{m}m
+								</button>
+							);
+						})}
+					</div>
+				)}
+				<div className="rw-timer-btns full">
+					<button type="button" className={`rw-btn ${running ? "soft" : "primary"} sm grow`} onClick={toggleRun}>
+						{running ? <Pause className="i s" /> : <Play className="i s" />}
+						{running ? bi("暂停", "Pause") : remainingSec === 0 ? bi("再来一轮", "Restart") : bi("开始专注", "Start")}
+					</button>
+					<button type="button" className="rw-step-btn" title={bi("重置", "Reset")} aria-label={bi("重置", "Reset")} onClick={() => resetTimer()}>
+						<RotateCcw className="i s" />
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function InputNode({ node, ctx, runtime }: { node: Extract<CardNode, { type: "input" }>; ctx: CardEvalContext; runtime: RichCardRuntime }) {
+	const rawVal = runtime.state[node.stateKey];
+	const strVal = rawVal === undefined || rawVal === null ? "" : String(rawVal);
+	const label = resolveText(node.label, ctx);
+	const prefix = resolveText(node.prefix, ctx);
+	const suffix = resolveText(node.suffix, ctx);
+	const placeholder = node.placeholder ? resolveText(node.placeholder, ctx) : "";
+
+	return (
+		<form
+			className="rw-input-wrap"
+			onSubmit={(e) => {
+				e.preventDefault();
+				if (node.submitAction) runtime.runAction(node.submitAction, ctx);
+			}}
+		>
+			{label && <span className="rw-kpi-label">{label}</span>}
+			<div className="rw-input-box">
+				{prefix && <span className="rw-input-affix">{prefix}</span>}
+				<input
+					type={node.inputType === "number" ? "number" : "text"}
+					step="any"
+					value={strVal}
+					placeholder={placeholder}
+					onChange={(e) => {
+						const v = e.target.value;
+						if (node.inputType === "number") {
+							const n = Number(v);
+							runtime.setStateKey(node.stateKey, () => (v.trim() === "" ? 0 : Number.isFinite(n) ? n : v));
+						} else {
+							runtime.setStateKey(node.stateKey, () => v);
+						}
+					}}
+				/>
+				{suffix && <span className="rw-input-affix">{suffix}</span>}
+			</div>
+		</form>
+	);
+}
+
 class CardErrorBoundary extends Component<{ children: ReactNode }, { err?: string }> {
 	state: { err?: string } = {};
 	static getDerivedStateFromError(error: Error) {
@@ -699,6 +967,24 @@ class CardErrorBoundary extends Component<{ children: ReactNode }, { err?: strin
 		if (this.state.err) return <div className="rw-status err">卡片渲染异常：{this.state.err}</div>;
 		return this.props.children;
 	}
+}
+
+/** Accept either row arrays or columnar API objects (e.g. Open-Meteo `daily: { time: [...], temperature_2m_max: [...] }`). */
+function normalizeListItems(raw: unknown): unknown[] {
+	if (Array.isArray(raw)) return raw;
+	if (raw && typeof raw === "object") {
+		const entries = Object.entries(raw as Record<string, unknown>).filter(([, v]) => Array.isArray(v));
+		if (entries.length > 0) {
+			const len = Math.max(...entries.map(([, v]) => (v as unknown[]).length));
+			return Array.from({ length: len }, (_, i) => {
+				const row: Record<string, unknown> = {};
+				for (const [k, arr] of entries) row[k] = (arr as unknown[])[i];
+				if (row.date === undefined && row.time !== undefined) row.date = row.time;
+				return row;
+			});
+		}
+	}
+	return [];
 }
 
 function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: CardEvalContext; runtime: RichCardRuntime }) {
@@ -725,14 +1011,23 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 			);
 		}
 		case "stack": {
-			const resolvedDir = node.dir === "auto" ? (ctx.tier === "wide" || ctx.tier === "lg" || ctx.tier === "zoom" ? "row" : "col") : (node.dir ?? "col");
+			const children = Array.isArray(node.children) ? node.children : [];
+			const visibleChildren = children.filter((child) => child && typeof child === "object" && isNodeVisible(child, ctx));
+			const blockTypes = new Set<CardNode["type"]>(["panel", "stack", "grid", "list", "checklist", "habitGrid", "chart", "tabs", "markdown", "quote", "image", "kv", "timer"]);
+			const tierDir = node.dirByTier?.[ctx.tier];
+			let resolvedDir: "row" | "col" =
+				tierDir ?? (node.dir === "auto" ? (ctx.tier === "wide" || ctx.tier === "lg" || ctx.tier === "zoom" ? "row" : "col") : (node.dir ?? "col"));
+			// Protect 1-column narrow layouts (1×1 xs & 1×2 tall) from side-by-side block panels squishing horizontally.
+			if (!tierDir && resolvedDir === "row" && ctx.isNarrow && visibleChildren.filter((c) => blockTypes.has(c.type)).length >= 2) {
+				resolvedDir = "col";
+			}
 			const rawGap: unknown = node.gap;
 			const gapClass = typeof rawGap === "string" ? `gap-${rawGap}` : typeof rawGap === "number" ? "" : "gap-sm";
 			const normAlign = typeof node.align === "string" ? node.align.replace(/^flex-/, "") : "";
 			const normJustify = typeof node.justify === "string" ? node.justify.replace(/^space-/, "").replace(/^flex-/, "") : "";
 			const cls = [
 				"rw-stack",
-				resolvedDir,
+				`dir-${resolvedDir}`,
 				gapClass,
 				normAlign ? `align-${normAlign}` : "",
 				normJustify ? `justify-${normJustify}` : "",
@@ -740,20 +1035,21 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 			]
 				.filter(Boolean)
 				.join(" ");
-			const children = Array.isArray(node.children) ? node.children : [];
 			return (
 				<div className={cls} style={typeof rawGap === "number" ? { gap: Math.max(2, Math.min(28, rawGap)) } : undefined}>
-					{children.map((child, i) => (
+					{visibleChildren.map((child, i) => (
 						<RenderNode key={i} node={child} ctx={ctx} runtime={runtime} />
 					))}
 				</div>
 			);
 		}
 		case "grid": {
-			const cols =
-				node.cols === "auto" || !node.cols
-					? `repeat(auto-fit, minmax(min(100%, ${node.minColWidth ?? (ctx.tier === "xs" ? 96 : 120)}px), 1fr))`
-					: `repeat(${ctx.tier === "xs" ? Math.min(2, node.cols) : node.cols}, minmax(0, 1fr))`;
+			const tierCols = node.colsByTier?.[ctx.tier];
+			const cols = tierCols
+				? `repeat(${ctx.isNarrow ? Math.min(3, tierCols) : tierCols}, minmax(0, 1fr))`
+				: node.cols === "auto" || !node.cols
+					? `repeat(auto-fit, minmax(min(100%, ${node.minColWidth ?? (ctx.isNarrow ? 84 : 120)}px), 1fr))`
+					: `repeat(${ctx.isNarrow ? Math.min(3, node.cols) : ctx.tier === "wide" ? Math.min(4, node.cols) : node.cols}, minmax(0, 1fr))`;
 			const rawGap: unknown = node.gap;
 			const gapClass = typeof rawGap === "string" ? `gap-${rawGap}` : typeof rawGap === "number" ? "" : "gap-sm";
 			const children = Array.isArray(node.children) ? node.children : [];
@@ -775,16 +1071,53 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 		case "hero": {
 			const rawHero = node as Extract<CardNode, { type: "hero" }> & { eyebrow?: string };
 			const label = resolveText(node.label ?? rawHero.eyebrow, ctx);
-			const value = resolveText(node.value, ctx);
+			const rawVal = resolveText(node.value, ctx);
 			const unit = resolveText(node.unit, ctx);
+			const value = rawVal.endsWith("°") && unit.startsWith("°") ? rawVal.slice(0, -1) : rawVal;
 			const delta = node.delta !== undefined ? resolveText(node.delta, ctx) : "";
 			const sub = resolveText(node.sub, ctx);
+			const rawWmo = node.weatherCode !== undefined ? resolveNumber(node.weatherCode, ctx, Number.NaN) : Number.NaN;
+			const hasWmo = Number.isFinite(rawWmo);
+			const useInline =
+				node.align !== "center" &&
+				node.layout !== "stack" &&
+				Boolean(label || sub) &&
+				visualWidthUnits(value) <= 6.5;
+
+			if (useInline) {
+				return (
+					<div className="rw-hero inline" style={toneVar(node.tone)}>
+						<span className="rw-hero-num">
+							<span className="rw-hero-val">{value}</span>
+							{unit && <span className="rw-hero-unit">{unit}</span>}
+						</span>
+						<div className="rw-hero-meta">
+							{label && <b className="rw-hero-title">{label}</b>}
+							{sub && <span className="rw-hero-sub">{sub}</span>}
+						</div>
+						{(hasWmo || (delta && delta !== "—")) && (
+							<div className="rw-hero-end">
+								{delta && delta !== "—" && <span className={`rw-delta ${deltaTone(delta)}`}>{delta}</span>}
+								{hasWmo && (
+									<span className="rw-hero-sky">
+										<WmoGlyph code={rawWmo} size="xl" />
+									</span>
+								)}
+							</div>
+						)}
+					</div>
+				);
+			}
+
 			return (
 				<div className={`rw-hero${node.align === "center" ? " center" : ""}`} style={toneVar(node.tone)}>
 					{label && <span className="rw-eyebrow">{label}</span>}
 					<div className="rw-hero-row">
-						<span className="rw-hero-val">{value}</span>
-						{unit && <span className="rw-hero-unit">{unit}</span>}
+						{hasWmo && <WmoGlyph code={rawWmo} size="lg" />}
+						<span className="rw-hero-num">
+							<span className="rw-hero-val">{value}</span>
+							{unit && <span className="rw-hero-unit">{unit}</span>}
+						</span>
 						{delta && delta !== "—" && <span className={`rw-delta ${deltaTone(delta)}`}>{delta}</span>}
 					</div>
 					{sub && <span className="rw-hero-sub">{sub}</span>}
@@ -793,16 +1126,19 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 		}
 		case "kpi": {
 			const label = resolveText(node.label, ctx);
-			const value = resolveText(node.value, ctx);
+			const rawVal = resolveText(node.value, ctx);
 			const unit = resolveText(node.unit, ctx);
+			const value = rawVal.endsWith("°") && unit.startsWith("°") ? rawVal.slice(0, -1) : rawVal;
 			const delta = node.delta !== undefined ? resolveText(node.delta, ctx) : "";
 			const sub = resolveText(node.sub, ctx);
-			const isLong = value.length > 16;
+			const vw = visualWidthUnits(value);
+			const isLong = vw > 18;
+			const isMed = !isLong && vw > 7.5;
 			return (
 				<div className={`rw-kpi${isLong ? " prose" : ""}`} style={toneVar(node.tone)}>
 					<span className="rw-kpi-label">{label}</span>
 					<div className="rw-kpi-row">
-						<span className={`rw-kpi-val${isLong ? " long" : ""}`}>{value}</span>
+						<span className={`rw-kpi-val${isLong ? " long" : isMed ? " med" : ""}`}>{value}</span>
 						{unit && <span className="rw-kpi-unit">{unit}</span>}
 						{delta && delta !== "—" && <span className={`rw-delta ${deltaTone(delta)}`}>{delta}</span>}
 					</div>
@@ -817,7 +1153,14 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 			const pct = Math.max(0, Math.min(100, (val / max) * 100));
 			const rawSize: unknown = node.size;
 			const basePx = typeof rawSize === "number" ? Math.max(56, Math.min(132, rawSize)) : rawSize === "sm" ? 72 : rawSize === "lg" ? 112 : 94;
-			const px = ctx.compactH ? Math.min(basePx, 62) : ctx.tier === "xs" ? Math.min(basePx, 74) : basePx;
+			const px =
+				ctx.tier === "xs"
+					? Math.min(basePx, ctx.compactH ? 58 : 68)
+					: ctx.tier === "wide"
+						? Math.min(basePx, ctx.compactH ? 60 : 72)
+						: ctx.tier === "tall"
+							? Math.min(basePx, 88)
+							: basePx;
 			const stroke = px >= 100 ? 9 : px <= 66 ? 6.5 : 8;
 			const r = (px - stroke) / 2;
 			const c = 2 * Math.PI * r;
@@ -829,8 +1172,10 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 			const roundedMax = Math.round(max * 10) / 10;
 			const centerText = rawRing.centerText ? resolveText(rawRing.centerText, ctx) : unit ? `${roundedVal}` : `${Math.round(pct)}%`;
 			const centerSub = unit ? (unit === "%" ? "%" : `/ ${roundedMax} ${unit}`) : undefined;
+			const hasMeta = Boolean(label || sub);
+			const ringCls = `rw-ring${hasMeta ? " horizontal" : " solo"}`;
 			return (
-				<div className={`rw-ring${ctx.tier === "xs" ? " compact" : ""}`} style={toneVar(node.tone)}>
+				<div className={ringCls} style={toneVar(node.tone)}>
 					<div className="rw-ring-wrap" style={{ width: px, height: px }}>
 						<svg className="rw-ring-svg" width={px} height={px} viewBox={`0 0 ${px} ${px}`}>
 							<circle className="rw-ring-track" cx={px / 2} cy={px / 2} r={r} strokeWidth={stroke} />
@@ -841,12 +1186,13 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 							{centerSub && <span>{centerSub}</span>}
 						</div>
 					</div>
-					{(label || sub) && (
+					{hasMeta && (
 						<div className="rw-ring-meta">
 							{label && <b>{label}</b>}
 							{sub && <span>{sub}</span>}
 						</div>
 					)}
+					{hasMeta && unit && unit !== "%" && <span className="rw-ring-pct">{Math.round(pct)}%</span>}
 				</div>
 			);
 		}
@@ -899,18 +1245,33 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 			return <CountdownNode node={node} ctx={ctx} />;
 		case "list": {
 			const rawItems = typeof node.items === "string" ? resolveValue(node.items, ctx) : node.items;
-			const listArr = Array.isArray(rawItems) ? rawItems : [];
-			const defaultLimit = ctx.tier === "xs" ? 3 : ctx.tier === "wide" ? 4 : ctx.tier === "tall" ? 7 : 10;
-			const sliced = listArr.slice(0, node.limit ?? defaultLimit);
-			if (!sliced.length) return <div className="rw-status">{node.emptyText ?? "暂无内容"}</div>;
+			const listArr = normalizeListItems(rawItems);
+			const tierCap = ctx.tier === "xs" ? 2 : ctx.tier === "wide" ? (ctx.compactH ? 3 : 4) : ctx.tier === "tall" ? 5 : ctx.tier === "lg" ? 6 : 14;
+			const tierLimit = node.limitByTier?.[ctx.tier];
+			const effectiveLimit = tierLimit ?? (node.limit !== undefined ? (ctx.isShort || ctx.tier === "tall" ? Math.min(node.limit, tierCap) : node.limit) : tierCap);
+			const sliced = listArr.slice(0, effectiveLimit);
+			if (!sliced.length) return <div className="rw-status">{node.emptyText ?? bi("暂无内容", "No items")}</div>;
+			// Detect if rows carry daily min/max temperatures (e.g. Open-Meteo `temperature_2m_min` / `temperature_2m_max`) for Apple-Weather range bars
+			const tempPairs = sliced.map((raw) => {
+				if (!raw || typeof raw !== "object") return undefined;
+				const o = raw as Record<string, unknown>;
+				const lo = Number(o.temperature_2m_min ?? o.temp_min ?? o.minTemp);
+				const hi = Number(o.temperature_2m_max ?? o.temp_max ?? o.maxTemp);
+				return Number.isFinite(lo) && Number.isFinite(hi) ? { lo: Math.round(lo), hi: Math.round(hi) } : undefined;
+			});
+			const validTemps = tempPairs.filter((p): p is { lo: number; hi: number } => Boolean(p));
+			const weekMin = validTemps.length >= 2 ? Math.min(...validTemps.map((p) => p.lo)) : 0;
+			const weekMax = validTemps.length >= 2 ? Math.max(...validTemps.map((p) => p.hi)) : 0;
+			const hasTempBars = validTemps.length >= 2 && weekMax > weekMin && ctx.tier !== "xs";
+
 			return (
-				<div className={`rw-list${node.compact ? " compact" : ""}`}>
+				<div className={`rw-list${node.compact || ctx.isShort ? " compact" : ""}`}>
 					{sliced.map((rawItem, idx) => {
 						const itemCtx: CardEvalContext = { ...ctx, item: rawItem, $index: idx };
 						let resolved: CardListItem;
 						if (node.template) {
 							resolved = {
-								title: resolveText(node.template.title, itemCtx),
+								title: humanizeIsoDateTitle(resolveText(node.template.title, itemCtx)),
 								sub: node.template.sub ? resolveText(node.template.sub, itemCtx) : undefined,
 								value: node.template.value ? resolveText(node.template.value, itemCtx) : undefined,
 								badge: node.template.badge ? resolveText(node.template.badge, itemCtx) : undefined,
@@ -920,7 +1281,7 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 						} else if (rawItem && typeof rawItem === "object") {
 							const o = rawItem as Record<string, unknown>;
 							resolved = {
-								title: resolveText(String(o.title ?? o.label ?? o.city ?? ""), itemCtx),
+								title: humanizeIsoDateTitle(resolveText(String(o.title ?? o.label ?? o.city ?? o.date ?? ""), itemCtx)),
 								sub: o.sub ? resolveText(String(o.sub), itemCtx) : undefined,
 								value: o.value !== undefined ? resolveText(String(o.value), itemCtx) : o.time !== undefined ? resolveText(String(o.time), itemCtx) : undefined,
 								badge: o.badge ? resolveText(String(o.badge), itemCtx) : undefined,
@@ -928,17 +1289,25 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 								tone: o.tone as CardTone | undefined,
 							};
 						} else {
-							resolved = { title: String(rawItem) };
+							resolved = { title: humanizeIsoDateTitle(String(rawItem)) };
 						}
 						const safeUrl = resolved.url && /^https?:\/\//i.test(resolved.url) ? resolved.url : undefined;
 						const rawObj = rawItem && typeof rawItem === "object" ? (rawItem as Record<string, unknown>) : undefined;
 						const hasClockDial = rawObj && typeof rawObj.time === "string" && typeof rawObj.isDay === "boolean";
+						const rawWmo = rawObj ? Number(rawObj.weather_code ?? rawObj.weatherCode) : Number.NaN;
+						const hasWmoIcon = Number.isFinite(rawWmo);
+						const tp = hasTempBars ? tempPairs[idx] : undefined;
+						const barLeft = tp ? ((tp.lo - weekMin) / (weekMax - weekMin)) * 100 : 0;
+						const barWidth = tp ? Math.max(14, ((tp.hi - tp.lo) / (weekMax - weekMin)) * 100) : 0;
+
 						const inner = (
 							<>
 								{safeUrl ? (
 									<Favicon url={safeUrl} />
 								) : hasClockDial ? (
 									<MiniDial time={String(rawObj.time)} isDay={Boolean(rawObj.isDay)} />
+								) : hasWmoIcon ? (
+									<WmoGlyph code={rawWmo} size="sm" />
 								) : (
 									<span className="rw-list-dot" style={toneVar(resolved.tone)} />
 								)}
@@ -951,7 +1320,17 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 										{resolved.badge}
 									</span>
 								)}
-								{resolved.value && <span className={`rw-list-val${hasClockDial ? " clock" : ""}`}>{resolved.value}</span>}
+								{tp ? (
+									<span className="rw-temp-range">
+										<small>{tp.lo}°</small>
+										<span className="rw-temp-track">
+											<i style={{ left: `${barLeft}%`, width: `${Math.min(100 - barLeft, barWidth)}%` }} />
+										</span>
+										<b>{tp.hi}°</b>
+									</span>
+								) : (
+									resolved.value && <span className={`rw-list-val${hasClockDial ? " clock" : ""}`}>{resolved.value}</span>
+								)}
 							</>
 						);
 						return safeUrl ? (
@@ -968,7 +1347,7 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 			);
 		}
 		case "checklist":
-			return <ChecklistNode node={node} runtime={runtime} />;
+			return <ChecklistNode node={node} ctx={ctx} runtime={runtime} />;
 		case "habitGrid":
 			return <HabitGridNode node={node} runtime={runtime} />;
 		case "tags": {
@@ -1046,35 +1425,741 @@ function RenderNode({ node, ctx, runtime }: { node: CardNode | undefined; ctx: C
 			const step = node.step ?? 1;
 			const atMin = node.min !== undefined && cur <= node.min;
 			const atMax = node.max !== undefined && cur >= node.max;
+			const label = node.label ? resolveText(node.label, ctx) : "";
 			return (
-				<div className="rw-step">
-					{node.label && <span className="rw-step-label">{resolveText(node.label, ctx)}</span>}
-					<button
-						type="button"
-						className="rw-step-btn"
-						disabled={atMin}
-						aria-label="减少"
-						onClick={() => runtime.runAction({ kind: "inc", key: node.stateKey, by: -step, min: node.min, max: node.max }, ctx)}
-					>
-						<Minus className="i s" />
-					</button>
-					<span className="rw-step-val">
-						{cur}
-						{node.unit ? ` ${node.unit}` : ""}
+				<div className={`rw-step${label ? " has-label" : " no-label"}`}>
+					{label && <span className="rw-step-label">{label}</span>}
+					<span className="rw-step-ctrl">
+						<button
+							type="button"
+							className="rw-step-btn"
+							disabled={atMin}
+							aria-label={bi("减少", "Decrease")}
+							onClick={() => runtime.runAction({ kind: "inc", key: node.stateKey, by: -step, min: node.min, max: node.max }, ctx)}
+						>
+							<Minus className="i s" />
+						</button>
+						<span className="rw-step-val">
+							{cur}
+							{node.unit ? ` ${node.unit}` : ""}
+						</span>
+						<button
+							type="button"
+							className="rw-step-btn plus"
+							disabled={atMax}
+							aria-label={bi("增加", "Increase")}
+							onClick={() => runtime.runAction({ kind: "inc", key: node.stateKey, by: step, min: node.min, max: node.max }, ctx)}
+						>
+							<Plus className="i s" />
+						</button>
 					</span>
-					<button
-						type="button"
-						className="rw-step-btn"
-						disabled={atMax}
-						aria-label="增加"
-						onClick={() => runtime.runAction({ kind: "inc", key: node.stateKey, by: step, min: node.min, max: node.max }, ctx)}
-					>
-						<Plus className="i s" />
-					</button>
 				</div>
 			);
 		}
+		case "segmented": {
+			const opts = Array.isArray(node.options) ? node.options : [];
+			if (!opts.length) return null;
+			const cur = runtime.state[node.stateKey] ?? opts[0].value;
+			return (
+				<div className="rw-seg" role="tablist">
+					{opts.map((opt, i) => {
+						const active = String(cur) === String(opt.value);
+						return (
+							<button
+								key={i}
+								type="button"
+								role="tab"
+								aria-selected={active}
+								className={`rw-seg-btn${active ? " on" : ""}`}
+								onClick={() => runtime.setStateKey(node.stateKey, () => opt.value)}
+							>
+								{resolveText(opt.label, ctx)}
+							</button>
+						);
+					})}
+				</div>
+			);
+		}
+		case "input":
+			return <InputNode node={node} ctx={ctx} runtime={runtime} />;
+		case "timer":
+			return <TimerNode node={node} ctx={ctx} runtime={runtime} />;
+		case "kv": {
+			const rows = Array.isArray(node.items) ? node.items : [];
+			if (!rows.length) return null;
+			const resolvedRows = rows.map((it) => ({
+				label: resolveText(it.label, ctx),
+				val: resolveText(it.value, ctx),
+				badge: it.badge ? resolveText(it.badge, ctx) : undefined,
+				tone: it.tone,
+			}));
+			const fitsTwoCols =
+				resolvedRows.length >= 2 &&
+				resolvedRows.length % 2 === 0 &&
+				resolvedRows.every((r) => visualWidthUnits(r.label) + visualWidthUnits(r.val) <= 15);
+			const cols = node.cols === 2 || fitsTwoCols ? 2 : 1;
+			return (
+				<div className={`rw-kv${cols === 2 ? " cols-2" : ""}`}>
+					{resolvedRows.map((it, i) => (
+						<div key={i} className="rw-kv-row" style={toneVar(it.tone)}>
+							<span className="rw-kv-key">{it.label}</span>
+							<span className="rw-kv-right">
+								{it.badge && <span className="rw-list-badge">{it.badge}</span>}
+								<b className="rw-kv-val">{it.val}</b>
+							</span>
+						</div>
+					))}
+				</div>
+			);
+		}
+		case "svg":
+			return <KineticSvgView node={node} ctx={ctx} runtime={runtime} />;
 	}
+}
+
+// ── Kinetic Vector & Physical Animation Engine (`type: "svg"`) ──────
+
+const SAFE_SVG_TAGS: Record<string, string> = {
+	svg: "svg",
+	g: "g",
+	defs: "defs",
+	lineargradient: "linearGradient",
+	radialgradient: "radialGradient",
+	stop: "stop",
+	clippath: "clipPath",
+	mask: "mask",
+	pattern: "pattern",
+	path: "path",
+	rect: "rect",
+	circle: "circle",
+	ellipse: "ellipse",
+	line: "line",
+	polyline: "polyline",
+	polygon: "polygon",
+	text: "text",
+	tspan: "tspan",
+	use: "use",
+};
+
+const SVG_ATTR_MAP: Record<string, string> = {
+	class: "className",
+	viewbox: "viewBox",
+	preserveaspectratio: "preserveAspectRatio",
+	gradientunits: "gradientUnits",
+	gradienttransform: "gradientTransform",
+	spreadmethod: "spreadMethod",
+	clippathunits: "clipPathUnits",
+	maskunits: "maskUnits",
+	maskcontentunits: "maskContentUnits",
+	patternunits: "patternUnits",
+	patterntransform: "patternTransform",
+	"stroke-width": "strokeWidth",
+	strokewidth: "strokeWidth",
+	"stroke-linecap": "strokeLinecap",
+	strokelinecap: "strokeLinecap",
+	"stroke-linejoin": "strokeLinejoin",
+	strokelinejoin: "strokeLinejoin",
+	"stroke-dasharray": "strokeDasharray",
+	strokedasharray: "strokeDasharray",
+	"stroke-dashoffset": "strokeDashoffset",
+	strokedashoffset: "strokeDashoffset",
+	"stroke-miterlimit": "strokeMiterlimit",
+	"stroke-opacity": "strokeOpacity",
+	strokeopacity: "strokeOpacity",
+	"fill-opacity": "fillOpacity",
+	fillopacity: "fillOpacity",
+	"fill-rule": "fillRule",
+	fillrule: "fillRule",
+	"clip-path": "clipPath",
+	clippath: "clipPath",
+	"clip-rule": "clipRule",
+	"stop-color": "stopColor",
+	stopcolor: "stopColor",
+	"stop-opacity": "stopOpacity",
+	stopopacity: "stopOpacity",
+	"text-anchor": "textAnchor",
+	textanchor: "textAnchor",
+	"dominant-baseline": "dominantBaseline",
+	dominantbaseline: "dominantBaseline",
+	"alignment-baseline": "alignmentBaseline",
+	"font-size": "fontSize",
+	fontsize: "fontSize",
+	"font-weight": "fontWeight",
+	fontweight: "fontWeight",
+	"font-family": "fontFamily",
+	"letter-spacing": "letterSpacing",
+	"vector-effect": "vectorEffect",
+	"paint-order": "paintOrder",
+	"xlink:href": "href",
+};
+
+const ALLOWED_PLAIN_SVG_ATTRS = new Set([
+	"id",
+	"d",
+	"x",
+	"y",
+	"x1",
+	"y1",
+	"x2",
+	"y2",
+	"cx",
+	"cy",
+	"r",
+	"rx",
+	"ry",
+	"fx",
+	"fy",
+	"width",
+	"height",
+	"points",
+	"offset",
+	"fill",
+	"stroke",
+	"opacity",
+	"transform",
+	"mask",
+	"dx",
+	"dy",
+	"href",
+]);
+
+function parseInlineSvgStyle(raw: string): CSSProperties | undefined {
+	const out: Record<string, string> = {};
+	let count = 0;
+	for (const decl of raw.split(";")) {
+		const colon = decl.indexOf(":");
+		if (colon <= 0) continue;
+		const propRaw = decl.slice(0, colon).trim().toLowerCase();
+		const val = decl.slice(colon + 1).trim();
+		if (!val || /url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
+		const camel = propRaw.startsWith("--")
+			? propRaw
+			: propRaw.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase());
+		out[camel] = val;
+		count++;
+	}
+	return count > 0 ? (out as CSSProperties) : undefined;
+}
+
+function parseSvgViewBox(vb: string | undefined): [number, number, number, number] {
+	if (!vb) return [0, 0, 160, 140];
+	const parts = vb
+		.trim()
+		.split(/[\s,]+/)
+		.map(Number);
+	if (parts.length === 4 && parts.every((n) => Number.isFinite(n)) && parts[2] > 0 && parts[3] > 0) {
+		return [parts[0], parts[1], parts[2], parts[3]];
+	}
+	return [0, 0, 160, 140];
+}
+
+function KineticSvgView({
+	node,
+	ctx,
+	runtime,
+}: {
+	node: Extract<CardNode, { type: "svg" }>;
+	ctx: CardEvalContext;
+	runtime: RichCardRuntime;
+}) {
+	const rawUid = useId().replace(/[^A-Za-z0-9_-]/g, "");
+	const scopePrefix = `rwsvg-${rawUid}`;
+	const resolvedMarkup = resolveSvgMarkup(node.svg, ctx).trim();
+	if (!resolvedMarkup || typeof DOMParser === "undefined") return null;
+
+	const wrapped = /^<svg[\s>]/i.test(resolvedMarkup)
+		? resolvedMarkup
+		: `<svg xmlns="http://www.w3.org/2000/svg">${resolvedMarkup}</svg>`;
+	const doc = new DOMParser().parseFromString(wrapped, "text/html");
+	const svgRoot = doc.querySelector("svg");
+	if (!svgRoot) return null;
+
+	const extractedVb = node.viewBox || svgRoot.getAttribute("viewBox") || svgRoot.getAttribute("viewbox") || "0 0 160 140";
+	const [vbX, vbY, vbW, vbH] = parseSvgViewBox(extractedVb);
+	const effectiveVb = `${vbX} ${vbY} ${vbW} ${vbH}`;
+
+	// Scope internal IDs so 4 size tiers or multiple cards on the board never collide on #cupClip / #grad!
+	const idMap = new Map<string, string>();
+	for (const el of Array.from(svgRoot.querySelectorAll("[id]"))) {
+		const orig = el.getAttribute("id")?.trim();
+		if (orig) idMap.set(orig, `${scopePrefix}-${orig}`);
+	}
+
+	const scopeUrlValue = (val: string): string => {
+		if (!val.includes("url(")) return val;
+		return val.replace(/url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/gi, (_m, refId: string) => {
+			const mapped = idMap.get(refId) ?? `${scopePrefix}-${refId}`;
+			return `url(#${mapped})`;
+		});
+	};
+
+	const hasBurnTag = Boolean(svgRoot.querySelector("burn"));
+	let helperCounter = 0;
+
+	const convertElement = (el: Element, key: string): ReactNode => {
+		const lowerTag = el.tagName.toLowerCase();
+
+		// 1) Physics-driven sloshing liquid fill (`<liquid ... />`)
+		if (lowerTag === "liquid") {
+			const idx = helperCounter++;
+			const clipRaw = el.getAttribute("clip") || el.getAttribute("clip-path") || "";
+			const clipPath = clipRaw ? scopeUrlValue(clipRaw.startsWith("#") ? `url(${clipRaw})` : clipRaw) : undefined;
+			const valAttr = el.getAttribute("value");
+			const maxAttr = el.getAttribute("max");
+			const levelAttr = el.getAttribute("level");
+			let ratio = 0.5;
+			if (valAttr !== null && maxAttr !== null) {
+				const mx = Number(maxAttr) || 1;
+				ratio = Math.min(1, Math.max(0, (Number(valAttr) || 0) / mx));
+			} else if (levelAttr !== null) {
+				const lv = Number(levelAttr) || 0;
+				ratio = lv > 1.02 ? Math.min(1, Math.max(0, lv / 100)) : Math.min(1, Math.max(0, lv));
+			}
+			const top = el.hasAttribute("top") ? Number(el.getAttribute("top")) : vbY + vbH * 0.14;
+			const bottom = el.hasAttribute("bottom") ? Number(el.getAttribute("bottom")) : vbY + vbH * 0.88;
+			const lx = el.hasAttribute("x") ? Number(el.getAttribute("x")) : vbX;
+			const lw = el.hasAttribute("width") ? Number(el.getAttribute("width")) : vbW;
+			const color = el.getAttribute("color") || (node.tone ? TONES[node.tone] : undefined) || "#3b82f6";
+			const showBubbles = el.getAttribute("bubbles") !== "false";
+
+			const spanH = Math.max(8, bottom - top);
+			const fillY = ratio <= 0.004 ? bottom + 10 : bottom - ratio * spanH;
+			const wl = Math.max(48, Math.round(lw * 0.95));
+			const amp = Math.max(2.3, Math.min(5.2, spanH * 0.042));
+			const startX = lx - wl;
+			const depthY = spanH + 44;
+			const gradId = `${scopePrefix}-liq-${idx}`;
+
+			const makeWave = (a: number, closeFill: boolean) => {
+				let d = `M ${startX} 0`;
+				for (let p = 0; p < 3; p++) {
+					const px = startX + p * wl;
+					d += ` Q ${px + wl * 0.25} ${-a} ${px + wl * 0.5} 0 Q ${px + wl * 0.75} ${a} ${px + wl} 0`;
+				}
+				if (closeFill) d += ` L ${startX + 3 * wl} ${depthY} L ${startX} ${depthY} Z`;
+				return d;
+			};
+
+			const bubbleRise = Math.max(12, Math.round(ratio * spanH * 0.82));
+			const bubbleXs = [0.24, 0.39, 0.53, 0.67, 0.79].map((f) => Math.round((lx + lw * f) * 10) / 10);
+
+			return (
+				<g key={key} clipPath={clipPath}>
+					<defs>
+						<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0%" stopColor={color} stopOpacity={0.78} />
+							<stop offset="100%" stopColor={color} stopOpacity={0.98} />
+						</linearGradient>
+					</defs>
+					<g
+						className="rw-svg-liquid-level"
+						style={
+							{
+								transform: `translateY(${Math.round(fillY * 100) / 100}px)`,
+								opacity: ratio <= 0.004 ? 0 : 1,
+								"--rw-wl": `${-wl}px`,
+							} as CSSProperties
+						}
+					>
+						<g className="rw-svg-wave-splash">
+							<path className="rw-svg-wave-back" d={makeWave(amp * 0.88, true)} fill={color} fillOpacity={0.38} />
+							<path className="rw-svg-wave-front" d={makeWave(amp, true)} fill={`url(#${gradId})`} />
+							<path
+								className="rw-svg-wave-front"
+								d={makeWave(amp, false)}
+								fill="none"
+								stroke="rgba(255,255,255,0.58)"
+								strokeWidth={1.35}
+							/>
+						</g>
+					</g>
+					{showBubbles && ratio > 0.08 && (
+						<g style={{ "--rw-rise": `${-bubbleRise}px` } as CSSProperties}>
+							{bubbleXs.map((bx, biIdx) => (
+								<circle
+									key={biIdx}
+									className={`rw-svg-bubble b${biIdx + 1}`}
+									cx={bx}
+									cy={bottom - 5}
+									r={biIdx % 2 === 0 ? 2.1 : 1.5}
+									fill="rgba(255,255,255,0.68)"
+								/>
+							))}
+						</g>
+					)}
+				</g>
+			);
+		}
+
+		// 2) Organic drifting smoke / steam plumes (`<wisps ... />`, `<smoke ... />`, `<steam ... />`)
+		if (lowerTag === "wisps" || lowerTag === "smoke" || lowerTag === "steam") {
+			const wx = Number(el.getAttribute("x") ?? vbX + vbW * 0.5) || 0;
+			const wy = Number(el.getAttribute("y") ?? vbY + vbH * 0.5) || 0;
+			const rawInt = el.hasAttribute("intensity") ? Number(el.getAttribute("intensity")) : 0.78;
+			const intensity = Math.min(1, Math.max(0, Number.isFinite(rawInt) ? rawInt : 0.78));
+			const active = el.getAttribute("active") !== "false" && el.getAttribute("active") !== "0" && intensity > 0.02;
+			const wColor = el.getAttribute("color") || "#94a3b8";
+			const riseH = Math.max(16, Number(el.getAttribute("height") ?? 40) || 40);
+			const count = Math.max(1, Math.min(3, Math.round(Number(el.getAttribute("count") ?? 3) || 3)));
+			const strokeW = Math.max(1.4, Math.min(2.8, 1.4 + intensity * 1.1));
+			const paths = [
+				`M 0 0 C -5 ${-riseH * 0.32}, 6 ${-riseH * 0.66}, -2 ${-riseH}`,
+				`M 3 -2 C 8 ${-riseH * 0.35}, -5 ${-riseH * 0.7}, 3 ${-riseH * 1.05}`,
+				`M -3 -1 C -8 ${-riseH * 0.28}, 4 ${-riseH * 0.6}, -4 ${-riseH * 0.92}`,
+			].slice(0, count);
+			return (
+				<g
+					key={key}
+					className="rw-svg-wisps rw-anim-transition"
+					style={{
+						transform: `translate(${Math.round(wx * 100) / 100}px, ${Math.round(wy * 100) / 100}px)`,
+						opacity: active ? Math.max(0.32, intensity) : 0,
+					}}
+				>
+					{paths.map((d, wi) => (
+						<path
+							key={wi}
+							className={`rw-svg-wisp w${wi + 1}`}
+							d={d}
+							fill="none"
+							stroke={wColor}
+							strokeWidth={strokeW}
+							strokeLinecap="round"
+						/>
+					))}
+				</g>
+			);
+		}
+
+		// 3) Consumptive burning rod / candle physics (`<burn ... />` — cigarettes, candles, incense)
+		if (lowerTag === "burn") {
+			const idx = helperCounter++;
+			const variant = (el.getAttribute("variant") || "cigarette").toLowerCase();
+			const valAttr = el.getAttribute("value");
+			const maxAttr = el.getAttribute("max");
+			const levelAttr = el.getAttribute("level");
+			const rawVal = valAttr !== null ? Number(valAttr) || 0 : levelAttr !== null ? Number(levelAttr) || 0 : 0;
+			const mx = maxAttr !== null ? Math.max(1, Number(maxAttr) || 1) : 1;
+			const ratio = valAttr !== null && maxAttr !== null
+				? Math.min(1, Math.max(0, rawVal / mx))
+				: rawVal > 1.02
+					? Math.min(1, Math.max(0, rawVal / 100))
+					: Math.min(1, Math.max(0, rawVal));
+			const isLit = el.hasAttribute("lit")
+				? el.getAttribute("lit") !== "false" && el.getAttribute("lit") !== "0"
+				: rawVal > 0;
+			const showSmoke = el.getAttribute("smoke") !== "false";
+
+			if (variant === "candle") {
+				const cx = el.hasAttribute("x") ? Number(el.getAttribute("x")) : vbX + vbW * 0.5;
+				const bottomY = el.hasAttribute("bottom") ? Number(el.getAttribute("bottom")) : vbY + vbH * 0.88;
+				const fullH = el.hasAttribute("length") ? Number(el.getAttribute("length")) : vbH * 0.52;
+				const w = el.hasAttribute("thickness") ? Number(el.getAttribute("thickness")) : 34;
+				const curH = Math.max(14, Math.round(fullH * (1 - ratio * 0.72) * 10) / 10);
+				const topY = Math.round((bottomY - curH) * 10) / 10;
+				const waxColor = el.getAttribute("color") || "#fde68a";
+				const waxGrad = `${scopePrefix}-wax-${idx}`;
+				return (
+					<g key={key}>
+						<defs>
+							<linearGradient id={waxGrad} x1="0" y1="0" x2="1" y2="0">
+								<stop offset="0%" stopColor="#ffffff" stopOpacity={0.9} />
+								<stop offset="45%" stopColor={waxColor} stopOpacity={0.95} />
+								<stop offset="100%" stopColor="#f59e0b" stopOpacity={0.45} />
+							</linearGradient>
+						</defs>
+						<line x1={cx} y1={topY - 7} x2={cx} y2={topY + 1} stroke="#334155" strokeWidth={1.8} strokeLinecap="round" className="rw-anim-transition" />
+						<rect x={cx - w / 2} y={topY} width={w} height={curH} rx={5} fill={`url(#${waxGrad})`} stroke="rgba(148,163,184,0.35)" strokeWidth={1} />
+						{isLit && (
+							<g className="rw-anim-transition" style={{ transform: `translate(${cx}px, ${topY - 8}px)` }}>
+								<path className="rw-anim-sway" d="M 0 -14 C 5 -7, 6 -1, 0 3 C -6 -1, -5 -7, 0 -14 Z" fill="#f97316" />
+								<path className="rw-anim-sway" d="M 0 -9 C 2.5 -5, 3 -1, 0 2 C -3 -1, -2.5 -5, 0 -9 Z" fill="#fef08a" />
+							</g>
+						)}
+						{isLit && showSmoke && (
+							<g className="rw-svg-wisps rw-anim-transition" style={{ transform: `translate(${cx}px, ${topY - 22}px)`, opacity: 0.55 }}>
+								<path className="rw-svg-wisp w1" d="M 0 0 C -4 -10, 5 -20, -2 -30" fill="none" stroke="#94a3b8" strokeWidth={1.6} strokeLinecap="round" />
+								<path className="rw-svg-wisp w2" d="M 2 -2 C 6 -12, -4 -22, 2 -32" fill="none" stroke="#94a3b8" strokeWidth={1.4} strokeLinecap="round" />
+							</g>
+						)}
+					</g>
+				);
+			}
+
+			// Default: realistic stylized horizontal cigarette that burns shorter into ash with glowing cherry & drifting smoke!
+			const totalLen = el.hasAttribute("length") ? Number(el.getAttribute("length")) : vbW * 0.76;
+			const thick = el.hasAttribute("thickness") ? Number(el.getAttribute("thickness")) : Math.max(13, Math.min(20, vbH * 0.16));
+			const startX = el.hasAttribute("x") ? Number(el.getAttribute("x")) : vbX + (vbW - totalLen) * 0.5;
+			const centerY = el.hasAttribute("y") ? Number(el.getAttribute("y")) : vbY + vbH * 0.64;
+			const topY = Math.round((centerY - thick / 2) * 10) / 10;
+			const filterW = el.hasAttribute("filter")
+				? Number(el.getAttribute("filter"))
+				: Math.round(Math.min(totalLen * 0.32, Math.max(20, totalLen * 0.25)));
+			const maxBodyW = Math.max(20, totalLen - filterW);
+			const burnedFrac = isLit ? Math.min(0.82, Math.max(0.06, ratio * 0.82)) : 0;
+			const curBodyW = Math.round(maxBodyW * (1 - burnedFrac) * 10) / 10;
+			const tipX = Math.round((startX + filterW + curBodyW) * 10) / 10;
+			const ashW = isLit ? Math.round(Math.min(9, Math.max(5, thick * 0.44)) * 10) / 10 : 0;
+			const riseH = Math.max(24, Math.min(48, topY - vbY - 6));
+			const smokeIntensity = Math.min(1, 0.42 + ratio * 0.58);
+
+			const filterGrad = `${scopePrefix}-flt-${idx}`;
+			const paperGrad = `${scopePrefix}-ppr-${idx}`;
+
+			return (
+				<g key={key}>
+					<defs>
+						<linearGradient id={filterGrad} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0%" stopColor="#fbbf24" />
+							<stop offset="48%" stopColor="#f59e0b" />
+							<stop offset="100%" stopColor="#d97706" />
+						</linearGradient>
+						<linearGradient id={paperGrad} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0%" stopColor="#ffffff" />
+							<stop offset="58%" stopColor="#f8fafc" />
+							<stop offset="100%" stopColor="#cbd5e1" />
+						</linearGradient>
+					</defs>
+					{/* Soft ambient ground shadow */}
+					<ellipse
+						cx={startX + (filterW + curBodyW) * 0.52}
+						cy={topY + thick + 6}
+						rx={Math.max(16, (filterW + curBodyW) * 0.48)}
+						ry={2.8}
+						fill="rgba(15,23,42,0.10)"
+					/>
+					{/* Ghost outline showing how much of today's cigarette has already burned away */}
+					{isLit && burnedFrac > 0.08 && (
+						<rect
+							x={startX + filterW}
+							y={topY + 0.5}
+							width={maxBodyW}
+							height={thick - 1}
+							rx={2.5}
+							fill="none"
+							stroke="rgba(148,163,184,0.42)"
+							strokeWidth={1.15}
+							strokeDasharray="3 3"
+						/>
+					)}
+					{/* Unburned white rolling paper body (smoothly shrinks on +1 click) */}
+					<rect
+						x={startX + filterW - 1.5}
+						y={topY}
+						width={curBodyW + 1.5}
+						height={thick}
+						rx={2}
+						fill={`url(#${paperGrad})`}
+						stroke="rgba(148,163,184,0.45)"
+						strokeWidth={0.9}
+					/>
+					<rect
+						x={startX + filterW}
+						y={topY + 2}
+						width={Math.max(0, curBodyW - 2)}
+						height={Math.max(1.5, thick * 0.18)}
+						rx={1}
+						fill="rgba(255,255,255,0.85)"
+					/>
+					{/* Cork filter + gold ring band */}
+					<rect x={startX} y={topY} width={filterW} height={thick} rx={2.8} fill={`url(#${filterGrad})`} />
+					<rect x={startX + filterW - 2.4} y={topY} width={2.2} height={thick} fill="#fcd34d" opacity={0.85} />
+					<circle cx={startX + filterW * 0.32} cy={centerY - thick * 0.16} r={0.9} fill="#b45309" opacity={0.45} />
+					<circle cx={startX + filterW * 0.62} cy={centerY + thick * 0.18} r={0.8} fill="#b45309" opacity={0.4} />
+					<circle cx={startX + filterW * 0.48} cy={centerY + thick * 0.02} r={0.75} fill="#92400e" opacity={0.35} />
+					{/* Live burning frontier: charcoal ash + glowing cherry ember + 3 drifting smoke curls */}
+					<g
+						className="rw-anim-transition"
+						style={{
+							transform: `translate(${tipX}px, ${centerY}px)`,
+							opacity: isLit ? 1 : 0,
+						}}
+					>
+						<rect x={-1} y={-thick / 2 + 0.5} width={ashW} height={thick - 1} rx={2} fill="#64748b" />
+						<rect x={ashW * 0.45} y={-thick / 2 + 1.2} width={ashW * 0.5} height={thick - 2.4} rx={1.5} fill="#475569" />
+						<g className="rw-svg-ember">
+							<circle cx={1.5} cy={0} r={thick * 0.72} fill="#f97316" fillOpacity={0.28} />
+							<circle cx={1} cy={0} r={thick * 0.34} fill="#ef4444" />
+							<circle cx={0.8} cy={0} r={thick * 0.17} fill="#fde047" />
+						</g>
+						{showSmoke && (
+							<g style={{ opacity: smokeIntensity }}>
+								<path
+									className="rw-svg-wisp w1"
+									d={`M ${ashW * 0.4} ${-thick * 0.55} C ${ashW * 0.4 - 6} ${-thick * 0.55 - riseH * 0.33}, ${ashW * 0.4 + 7} ${-thick * 0.55 - riseH * 0.68}, ${ashW * 0.4 - 2} ${-thick * 0.55 - riseH}`}
+									fill="none"
+									stroke="#94a3b8"
+									strokeWidth={1.85}
+									strokeLinecap="round"
+								/>
+								<path
+									className="rw-svg-wisp w2"
+									d={`M ${ashW * 0.4 + 3.5} ${-thick * 0.6} C ${ashW * 0.4 + 9} ${-thick * 0.6 - riseH * 0.36}, ${ashW * 0.4 - 4} ${-thick * 0.6 - riseH * 0.72}, ${ashW * 0.4 + 3} ${-thick * 0.6 - riseH * 1.05}`}
+									fill="none"
+									stroke="#cbd5e1"
+									strokeWidth={1.55}
+									strokeLinecap="round"
+								/>
+								<path
+									className="rw-svg-wisp w3"
+									d={`M ${ashW * 0.4 - 2.5} ${-thick * 0.52} C ${ashW * 0.4 - 8} ${-thick * 0.52 - riseH * 0.3}, ${ashW * 0.4 + 4} ${-thick * 0.52 - riseH * 0.62}, ${ashW * 0.4 - 3} ${-thick * 0.52 - riseH * 0.92}`}
+									fill="none"
+									stroke="#94a3b8"
+									strokeWidth={1.35}
+									strokeLinecap="round"
+								/>
+							</g>
+						)}
+					</g>
+				</g>
+			);
+		}
+
+		// 4) Pulsing burning cherry / flame core (`<ember ... />`)
+		if (lowerTag === "ember") {
+			// `<burn>` already renders a position-tracked ember at the live burning frontier; skip redundant static `<ember>` siblings.
+			if (hasBurnTag && el.getAttribute("keep") !== "true") return null;
+			const ex = Number(el.getAttribute("x") ?? vbX + vbW * 0.5) || 0;
+			const ey = Number(el.getAttribute("y") ?? vbY + vbH * 0.5) || 0;
+			const er = Math.max(2, Number(el.getAttribute("r") ?? 4.8) || 4.8);
+			const eColor = el.getAttribute("color") || "#f97316";
+			const active = el.getAttribute("active") !== "false" && el.getAttribute("active") !== "0";
+			return (
+				<g
+					key={key}
+					className="rw-anim-transition"
+					style={{
+						transform: `translate(${Math.round(ex * 100) / 100}px, ${Math.round(ey * 100) / 100}px)`,
+						opacity: active ? 1 : 0,
+					}}
+				>
+					<g className="rw-svg-ember">
+						<circle cx={0} cy={0} r={er * 2.4} fill={eColor} fillOpacity={0.26} />
+						<circle cx={0} cy={0} r={er} fill="#ef4444" />
+						<circle cx={0} cy={0} r={er * 0.5} fill="#fde047" />
+					</g>
+				</g>
+			);
+		}
+
+		// 4) Twinkling celebration stars (`<sparkles ... />`)
+		if (lowerTag === "sparkles") {
+			const sx = Number(el.getAttribute("x") ?? vbX + vbW * 0.5) || 0;
+			const sy = Number(el.getAttribute("y") ?? vbY + vbH * 0.35) || 0;
+			const spread = Number(el.getAttribute("spread") ?? 30) || 30;
+			const sColor = el.getAttribute("color") || "#fbbf24";
+			const active = el.getAttribute("active") !== "false" && el.getAttribute("active") !== "0";
+			const stars = [
+				{ dx: -spread * 0.65, dy: -4, s: 0.9, cls: "s1" },
+				{ dx: spread * 0.65, dy: -8, s: 0.75, cls: "s2" },
+				{ dx: 0, dy: -spread * 0.5, s: 1.05, cls: "s3" },
+			];
+			return (
+				<g
+					key={key}
+					className="rw-anim-transition"
+					style={{ transform: `translate(${sx}px, ${sy}px)`, opacity: active ? 1 : 0 }}
+				>
+					{stars.map((st, si) => (
+						<g key={si} transform={`translate(${st.dx} ${st.dy}) scale(${st.s})`}>
+							<path
+								className={`rw-svg-sparkle ${st.cls}`}
+								d="M 0 -6 L 1.6 -1.6 L 6 0 L 1.6 1.6 L 0 6 L -1.6 1.6 L -6 0 L -1.6 -1.6 Z"
+								fill={sColor}
+							/>
+						</g>
+					))}
+				</g>
+			);
+		}
+
+		const reactTag = SAFE_SVG_TAGS[lowerTag];
+		if (!reactTag || reactTag === "svg") return null;
+
+		const props: Record<string, unknown> = { key };
+		for (const attr of Array.from(el.attributes)) {
+			const nameLower = attr.name.toLowerCase();
+			if (nameLower.startsWith("on")) continue;
+			if (nameLower === "style") {
+				const st = parseInlineSvgStyle(attr.value);
+				if (st) props.style = st;
+				continue;
+			}
+			const mappedName = SVG_ATTR_MAP[nameLower] ?? (ALLOWED_PLAIN_SVG_ATTRS.has(nameLower) ? nameLower : undefined);
+			if (!mappedName) continue;
+			let val = attr.value;
+			if (mappedName === "id") {
+				val = idMap.get(val.trim()) ?? `${scopePrefix}-${val.trim()}`;
+			} else if (mappedName === "href") {
+				if (!val.trim().startsWith("#")) continue;
+				const ref = val.trim().slice(1);
+				val = `#${idMap.get(ref) ?? `${scopePrefix}-${ref}`}`;
+			} else if (mappedName === "fill" || mappedName === "stroke" || mappedName === "clipPath" || mappedName === "mask") {
+				val = scopeUrlValue(val);
+			}
+			props[mappedName] = val;
+		}
+
+		const children: ReactNode[] = [];
+		el.childNodes.forEach((child, ci) => {
+			if (child.nodeType === 1) {
+				const converted = convertElement(child as Element, `${key}-${ci}`);
+				if (converted !== null) children.push(converted);
+			} else if (child.nodeType === 3 && (reactTag === "text" || reactTag === "tspan")) {
+				children.push(child.textContent);
+			}
+		});
+		return createElement(reactTag, props, ...children);
+	};
+
+	const svgChildren: ReactNode[] = [];
+	svgRoot.childNodes.forEach((child, ci) => {
+		if (child.nodeType === 1) {
+			const converted = convertElement(child as Element, `n-${ci}`);
+			if (converted !== null) svgChildren.push(converted);
+		}
+	});
+
+	const defaultH = ctx.tier === "xs" || ctx.tier === "wide" ? 96 : ctx.tier === "tall" ? 132 : 162;
+	const targetH = node.heightByTier?.[ctx.tier] ?? node.height ?? defaultH;
+	const stage = node.stage ?? "none";
+	const caption = node.caption ? resolveText(node.caption, ctx) : "";
+	const hint = node.actionHint ? resolveText(node.actionHint, ctx) : "";
+	const wrapStyle: CSSProperties = {
+		...(toneVar(node.tone) ?? {}),
+		...(node.width ? { "--rw-svg-w": `${node.width}px` } : {}),
+		"--rw-svg-h": `${targetH}px`,
+	} as CSSProperties;
+
+	const svgCanvas = (
+		<svg className="rw-svg" viewBox={effectiveVb} preserveAspectRatio="xMidYMid meet" aria-hidden={!caption && !hint}>
+			{svgChildren}
+		</svg>
+	);
+
+	if (node.action) {
+		const action = node.action;
+		return (
+			<button
+				type="button"
+				className={`rw-svg-wrap clickable stage-${stage}`}
+				style={wrapStyle}
+				title={hint || caption || undefined}
+				aria-label={hint || caption || bi("点击交互", "Interact")}
+				onClick={() => runtime.runAction(action, ctx)}
+			>
+				{svgCanvas}
+				{caption && <span className="rw-svg-cap">{caption}</span>}
+			</button>
+		);
+	}
+
+	return (
+		<div className={`rw-svg-wrap stage-${stage}`} style={wrapStyle}>
+			{svgCanvas}
+			{caption && <span className="rw-svg-cap">{caption}</span>}
+		</div>
+	);
 }
 
 // ── Main RichWidgetCard shell ───────────────────────────────────────
@@ -1083,10 +2168,10 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 	const canvas = useCanvas();
 	const runtime = useRichCardRuntime(widget.id, spec);
 	const rootRef = useRef<HTMLDivElement>(null);
-	const [layout, setLayout] = useState<{ tier: CardSizeTier; compactH: boolean }>(() => {
+	const [layout, setLayout] = useState<{ tier: CardSizeTier; compactH: boolean; cw: number; ch: number }>(() => {
 		const [cw = 1, ch = 1] = spec.size?.default ?? [1, 1];
 		const initTier: CardSizeTier = cw >= 2 && ch >= 2 ? "lg" : cw >= 2 ? "wide" : ch >= 2 ? "tall" : "xs";
-		return { tier: initTier, compactH: ch <= 1 && !spec.bare };
+		return { tier: initTier, compactH: ch <= 1 && !spec.bare, cw, ch };
 	});
 
 	useLayoutEffect(() => {
@@ -1105,6 +2190,8 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 			if (!bodyW) return;
 
 			let bodyH: number;
+			let spanCw = 0;
+			let spanCh = 0;
 			if (isFixedTile && tile) {
 				// Exact usable vertical height inside the tile after subtracting .w-head (if visible) and .w-foot!
 				const head = tile.querySelector<HTMLElement>(":scope > .w-head:not(.bare)");
@@ -1112,14 +2199,25 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 				const headH = head?.offsetHeight ?? 0;
 				const footH = foot?.offsetHeight ?? 0;
 				bodyH = Math.max(0, tile.clientHeight - headH - footH - padY);
+				const rawCw = Number(tile.dataset.cw || tile.style.getPropertyValue("--cw"));
+				const rawCh = Number(tile.dataset.ch || tile.style.getPropertyValue("--ch"));
+				if (Number.isFinite(rawCw) && rawCw >= 1) spanCw = Math.round(rawCw);
+				if (Number.isFinite(rawCh) && rawCh >= 1) spanCh = Math.round(rawCh);
 			} else {
 				// Conversation `.card` or `.w-zoom` grows naturally; don't artificially constrain height.
 				bodyH = zoomed ? Math.max(body.clientHeight - padY, 420) : Math.max(body.clientHeight - padY, 320);
 			}
 
-			const nextTier = sizeTierFor(bodyW, bodyH, zoomed);
+			const span = spanCw && spanCh ? { cw: spanCw, ch: spanCh } : undefined;
+			const nextTier = sizeTierFor(bodyW, bodyH, zoomed, span);
 			const nextCompactH = isFixedTile && bodyH > 0 && bodyH < 185;
-			setLayout((prev) => (prev.tier === nextTier && prev.compactH === nextCompactH ? prev : { tier: nextTier, compactH: nextCompactH }));
+			const nextCw = spanCw || (nextTier === "wide" || nextTier === "lg" || nextTier === "zoom" ? 2 : 1);
+			const nextCh = spanCh || (nextTier === "tall" || nextTier === "lg" || nextTier === "zoom" ? 2 : 1);
+			setLayout((prev) =>
+				prev.tier === nextTier && prev.compactH === nextCompactH && prev.cw === nextCw && prev.ch === nextCh
+					? prev
+					: { tier: nextTier, compactH: nextCompactH, cw: nextCw, ch: nextCh },
+			);
 		};
 		measure();
 		const obs = new ResizeObserver(measure);
@@ -1128,25 +2226,64 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 		if (tile) obs.observe(tile);
 		if (body && body !== tile) obs.observe(body);
 		if (!tile && !body) obs.observe(el);
-		return () => obs.disconnect();
+		const mut = tile ? new MutationObserver(measure) : undefined;
+		if (tile && mut) mut.observe(tile, { attributes: true, attributeFilter: ["data-cw", "data-ch", "style", "class"] });
+		return () => {
+			obs.disconnect();
+			mut?.disconnect();
+		};
 	}, [spec.bare, spec.footer]);
 
 	const appearance = useHostAppearance();
+	const [justActed, setJustActed] = useState(false);
+	const prevStateSigRef = useRef<string | null>(null);
+	useEffect(() => {
+		const sig = JSON.stringify(runtime.state);
+		if (prevStateSigRef.current === null) {
+			prevStateSigRef.current = sig;
+			return;
+		}
+		if (prevStateSigRef.current !== sig) {
+			prevStateSigRef.current = sig;
+			setJustActed(true);
+			const t = setTimeout(() => setJustActed(false), 720);
+			return () => clearTimeout(t);
+		}
+	}, [runtime.state]);
+	const isNarrow = layout.tier === "xs" || layout.tier === "tall";
+	const isShort = layout.tier === "xs" || layout.tier === "wide";
 	const ctx: CardEvalContext = {
 		state: runtime.state,
 		data: runtime.data,
 		series: runtime.series,
 		tier: layout.tier,
+		cw: layout.cw,
+		ch: layout.ch,
+		isNarrow,
+		isShort,
 		compactH: layout.compactH,
 		theme: appearance.theme,
 		cardStyle: appearance.cardStyle,
 	};
+	const activeBody = resolveBodyForTier(spec, layout.tier);
+	// Auto-tuck unscoped footer on short 1-row tiles (1×1 xs & compact 2×1 wide) because the hover action bar already provides one-click Refresh!
+	const footerExplicitlyAllowsShort = Boolean(spec.footer?.showOn?.includes(layout.tier));
+	const autoTuckShortFooter = (layout.tier === "xs" || (layout.tier === "wide" && layout.compactH)) && !footerExplicitlyAllowsShort;
+	const showFooter = Boolean(spec.footer && !autoTuckShortFooter && isNodeVisible(spec.footer, ctx));
 
-	const hasRefreshable = (spec.sources ?? []).some((s) => s.kind === "json" || s.kind === "feed" || s.kind === "ai" || s.kind === "local");
+	const hasRefreshable = (spec.sources ?? []).some(
+		(s) => s.kind === "weather" || s.kind === "siteTool" || s.kind === "json" || s.kind === "feed" || s.kind === "ai" || s.kind === "local",
+	);
+	const isInitialHydrating =
+		runtime.loading &&
+		(spec.sources ?? []).some((s) => s.kind !== "clock") &&
+		(spec.sources ?? []).filter((s) => s.kind !== "clock").every((s) => runtime.data[s.id] === undefined);
 	const icon = (spec.icon as IconName | undefined) ?? "sparkles";
 	const tone: Tone = spec.tone ?? "indigo";
 	const backdrop = resolveBackdrop(spec.backdrop, appearance);
 	const effectiveDark = backdrop ? backdrop.dark : appearance.theme === "dark";
+	// Only hide the card header when a scenic backdrop is present so plain-surface cards always retain their title & balanced height.
+	const effectiveBare = Boolean(spec.bare && backdrop);
 
 	const editWithAi = () => {
 		canvas.quote({
@@ -1166,7 +2303,7 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 			tone={tone}
 			title={widget.title}
 			subtitle={spec.subtitle ? resolveText(spec.subtitle, ctx) : undefined}
-			bare={spec.bare}
+			bare={effectiveBare}
 			backdrop={backdrop}
 			actions={
 				<>
@@ -1179,21 +2316,29 @@ export function RichWidgetCard({ widget, spec }: { widget: Widget; spec: RichCar
 					/>
 				</>
 			}
-			footer={spec.footer ? <CardErrorBoundary><RenderNode node={spec.footer} ctx={ctx} runtime={runtime} /></CardErrorBoundary> : undefined}
+			footer={showFooter && spec.footer ? <CardErrorBoundary><RenderNode node={spec.footer} ctx={ctx} runtime={runtime} /></CardErrorBoundary> : undefined}
 		>
 			<div
 				ref={rootRef}
 				className="rw-root"
+				style={TONES[tone] ? ({ "--rw-card-tone": TONES[tone] } as CSSProperties) : undefined}
 				data-tier={layout.tier}
+				data-cw={layout.cw}
+				data-ch={layout.ch}
+				data-narrow={isNarrow ? "true" : "false"}
+				data-short={isShort ? "true" : "false"}
 				data-compact-h={layout.compactH ? "true" : "false"}
 				data-dark={effectiveDark ? "true" : "false"}
 				data-theme={appearance.theme}
 				data-card-style={appearance.cardStyle}
 				data-backdrop={backdrop ? "on" : "off"}
+				data-hydrating={isInitialHydrating ? "true" : "false"}
+				data-just-acted={justActed ? "true" : "false"}
 			>
+				{isInitialHydrating && <div className="rw-loading-bar" aria-hidden="true" />}
 				{runtime.error && <div className="rw-status err">{runtime.error}</div>}
 				<CardErrorBoundary>
-					<RenderNode node={spec.body} ctx={ctx} runtime={runtime} />
+					<RenderNode node={activeBody} ctx={ctx} runtime={runtime} />
 				</CardErrorBoundary>
 			</div>
 		</CardFrame>

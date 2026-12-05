@@ -80,9 +80,10 @@ export async function listSkills(): Promise<Skill[]> {
 		await seedOnce("skills-seeded", "skills", (existing) =>
 			existing.length === 0 ? builtins.map((s) => ({ ...s, id: newId() })) : [],
 		);
-		await seedOnce("skills-seeded-v4", "skills", (existing) => {
-			if (isEn()) return [];
-			const cardSkill = BUILTIN_SKILLS_ZH.find((s) => s.name === "桌面卡片");
+		await seedOnce("skills-seeded-v14", "skills", (existing) => {
+			const cardSkill = isEn()
+				? BUILTIN_SKILLS_EN.find((s) => s.name === "Card")
+				: BUILTIN_SKILLS_ZH.find((s) => s.name === "桌面卡片");
 			if (!cardSkill) return [];
 			const cur = existing.find((s) => s.name === cardSkill.name);
 			if (!cur) return [{ ...cardSkill, id: newId() }];

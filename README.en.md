@@ -108,7 +108,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 ### 🧩 Customizable Workbench & Generative Widgets
 - **Two-screen layout & adaptive aesthetics**: Switch between **Navigation** and **Cards** boards with freeform drag-and-drop, resizable widgets (`1×1` to `3×2`), per-card color theming with automatic WCAG contrast calculation, and live weather backgrounds that animate sun, clouds, rain, snow, lightning, and night skies.
-- **Prompt-to-Widget**: Describe what you want in plain language and pin a generated card — Markdown, links, countdowns, world clocks, RSS feeds, public JSON API charts, or scheduled AI-generated content.
+- **Prompt-to-Widget (Generative Card Engine)**: Describe what you want in plain language to create interactive Bento desktop cards that adapt seamlessly across `1×1`, `2×1`, `1×2`, and `2×2` grid spans — powered by 7 native data sources (offline city weather, `siteTool` live feeds, local workbench, context-aware AI, JSON APIs, RSS, world clocks), 23 interactive/chart primitives, and kinetic SVG physics (`<liquid>` sloshing waves & bubbles, `<burn>` burning embers & curling smoke).
 - **Daily productivity built in**: Tab clustering & cleanup, local knowledge base with spaced-repetition daily reviews, RSS daily briefings, task inbox, distraction-aware focus mode, and local folder mounting (e.g. Obsidian vaults via File System Access API).
 
 ### 🔒 100% Local-First & BYOK
@@ -158,7 +158,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 | **Local Folder & Files** | Mount local directories (e.g., Obsidian vault) via File System Access API; AI creates previewable Markdown/CSV/HTML/JSON files via `create_file` |
 | **Tasks, Briefing & Focus** | Quick capture to AI-scheduled tasks, scheduled RSS/Atom daily briefings, and distraction-aware focus sessions with AI recaps |
 | **Weather & Appearance** | Open-Meteo forecasts with animated weather cards & live weather wallpapers, custom card colors (WCAG-checked), and reduced-motion support |
-| **Generative Widgets & Skills** | Create widgets from prompts and define custom `/commands` in Settings |
+| **Generative Widgets & Skills** | Multi-size (`1×1`–`2×2`) generative Bento card engine with 7 data sources, 23 interactive/chart components, and kinetic SVG liquid/smoke animations; custom `/commands` in Settings |
 | **Backup & Restore** | One-click `.zip` export of all settings, chats, notes, tasks, layouts, custom tools, and wallpapers with preview before restore |
 
 ---

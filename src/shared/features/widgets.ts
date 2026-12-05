@@ -64,7 +64,7 @@ export async function generateWidget(request: string, signal?: AbortSignal): Pro
 	const r = await completeJSON<{ title: string; spec: WidgetSpec }>({
 		signal,
 		system: `${CARD_DESIGNER_SKILL_INSTRUCTION}\n\n请严格输出 JSON：{"title":"简洁卡片标题","spec":{"type":"card",...}}，不要输出任何额外说明。`,
-		prompt: `用户需求：${request}\n当前时间：${new Date().toLocaleString("zh-CN")}\n请生成美观、可交互、多尺寸自适应的桌面卡片 spec。`,
+		prompt: `用户需求：${request}\n当前时间：${new Date().toLocaleString("zh-CN")}\n请生成美观、可交互、能无缝自适应 1×1(xs) / 横向 2×1(wide) / 纵向 1×2(tall) / 4 格 2×2(lg) 四种布局的桌面卡片 spec（优先用 layouts 或完善的 showOn/hideOn + colsByTier/limitByTier 保证每种尺寸都干净均衡无裁切）。`,
 	});
 	return addWidget(r.title, r.spec);
 }

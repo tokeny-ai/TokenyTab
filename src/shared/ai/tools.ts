@@ -16,6 +16,7 @@ import {
 	toSavedTab,
 } from "../browser";
 import { addToBoard, type CardSpec, listBoard, parseShowCard, saveBoard, SHOW_CARD_DOC } from "../cards";
+import { auditRichCardSpec } from "../cardDsl";
 import { getAll } from "../db";
 import { type AutomationSchedule, describeSchedule, listAutomations, saveAutomation } from "../features/automations";
 import { buildBrief } from "../features/brief";
@@ -495,8 +496,10 @@ export function createCoreTools(host: ToolHost): AgentTool<any, ToolCardDetails>
 				const span = widgetDefaultSpan(widget);
 				const pinned = p.pin !== false;
 				await addToBoard({ kind: "widget", id: widget.id }, { pinned, ...span });
+				const audit = widget.spec.type === "card" ? auditRichCardSpec(widget.spec) : [];
+				const auditNote = audit.length ? `\n\n[多尺寸布局审计提示]：\n- ${audit.join("\n- ")}\n如需优化小尺寸观感，可立即调用 update_widget(id="${widget.id}") 调整。` : "";
 				return ok(
-					`已创建桌面卡片「${widget.title}」（ID: ${widget.id}，推荐尺寸 ${span.cw}×${span.ch}，已${pinned ? "固定到首页" : "添加到卡片页"}，支持自由调整大小与拖拽）。`,
+					`已创建桌面卡片「${widget.title}」（ID: ${widget.id}，推荐尺寸 ${span.cw}×${span.ch}，已${pinned ? "固定到首页" : "添加到卡片页"}，支持自由调整大小与拖拽）。${auditNote}`,
 					{ kind: "widget", id: widget.id },
 				);
 			},
@@ -525,7 +528,9 @@ export function createCoreTools(host: ToolHost): AgentTool<any, ToolCardDetails>
 					});
 					if (changed) await saveBoard(next);
 				}
-				return ok(`已更新桌面卡片「${widget.title}」（ID: ${widget.id}）`, { kind: "widget", id: widget.id });
+				const audit = widget.spec.type === "card" ? auditRichCardSpec(widget.spec) : [];
+				const auditNote = audit.length ? `\n\n[多尺寸布局审计提示]：\n- ${audit.join("\n- ")}` : "";
+				return ok(`已更新桌面卡片「${widget.title}」（ID: ${widget.id}）${auditNote}`, { kind: "widget", id: widget.id });
 			},
 		}),
 	];
