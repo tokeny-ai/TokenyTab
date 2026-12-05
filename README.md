@@ -96,7 +96,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 ### ⚡ 网站工具：复用你的登录态，把 144 个网站和网页应用变成 AI 工具
 - **免 API Key、直接用登录态**：内置 **144 个** 网站工具（覆盖 AI 对话、AI 生成、搜索资讯、股票财经、创作设计、文档效率、开发、游戏娱乐、学习研究、生活出行、购物比价），支持 JSON 接口、页面抓取、后台标签页读取、网页应用操作和深度内置引擎 5 种执行模式。
-- **不只是搜索，而是把专业网站变成 AI 生产力能力**：直接让 AI 驱动 **Photopea** 脚本修图、**iLoveIMG** 去背景 / 人脸打码 / 图像放大、**QuickChart** 画 2x 高清统计图表、**Kroki** 渲染 PlantUML / D2 / Graphviz / C4 架构图、**LaTeX** 数学公式出图、**代码美图**直接导出高清 PNG、**云端代码沙箱**真跑 Python / JS / Go / Rust / SQLite 验证结果，还能一键深读 B 站视频+热评与 GitHub 仓库完整 README。搜到的图片和上一步生成的图，下一句就能继续处理。
+- **不只是搜索，而是把专业网站变成 AI 生产力能力**：直接让 AI 驱动 **Photopea** 脚本修图、**iLoveIMG / iLovePDF** 去背景 / 人脸打码 / 图像放大 / PDF 互转压缩、**Excalidraw** 生成手绘白板图、**Carbon / 代码美图**导出高清代码 PNG、**regex101** 解析正则匹配与语法、**WolframAlpha** 符号计算与定积分、**QuickChart** 画 2x 高清统计图表、**Kroki** 渲染 PlantUML / D2 / Graphviz / C4 架构图、**LaTeX** 数学公式出图、**云端代码沙箱**真跑 Python / JS / Go / Rust / SQLite 验证结果，还能一键深读 B 站视频+热评与 GitHub 仓库完整 README。搜到的图片和上一步生成的图，下一句就能继续处理。
 - **越用越会干活（AI 自动沉淀工具）**：AI 在没有现成工具的网站上替你办成一件事后，可以把做法自动存成新的「网站工具」（或点浏览器操作卡上的「存为网站工具」），下次一句话直接复用。
 
 ### 🧭 无侵入浏览器操作 & 后台并行对话
@@ -148,7 +148,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 | 模块 | 说明 |
 |---|---|
 | **AI 智能体** | 基于 [pi](https://github.com/earendil-works/pi)（`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`）+ 内置工具 + 网站工具 + 12 个浏览器操作工具；新标签页与侧边栏共用本地对话 |
-| **网站工具** | 内置 144 个常用工具（含 16 个深度内置引擎：Photopea、iLoveIMG、QuickChart、Kroki、LaTeX、代码美图、代码沙箱运行、B站视频+热评、GitHub 仓库深读等）；用已登录的豆包、即梦、通义万相账号生图 / 生视频；同花顺、东方财富、雪球查行情、看股吧讨论、读自选股；支持自建工具与 AI 自动总结沉淀 |
+| **网站工具** | 内置 144 个常用工具（含 77 个深度内置解析与渲染引擎：Photopea、iLoveIMG、iLovePDF、Excalidraw、Carbon、regex101、WolframAlpha、QuickChart、Kroki、LaTeX、代码美图、代码沙箱运行、B站视频+热评、GitHub 仓库深读等）；用已登录的豆包、即梦、通义万相账号生图 / 生视频；同花顺、东方财富、雪球查行情、看股吧讨论、读自选股；支持自建工具与 AI 自动总结沉淀 |
 | **浏览器操作** | 可访问性快照 + `[ref=eN]` 引用：打开、点击、输入、按键、滚动、选择、提取文字、截图、后退、关闭，在独立标签页中运行 |
 | **工作现场** | 纯本地分析近 7 天浏览习惯（不调用 AI），按时段与跨天规律推荐接着打开的网站，自动过滤已开页面与搜索/登录页 |
 | **标签整理** | AI 按任务将标签聚类为 Chrome 标签组，建议可关闭的标签，一键关闭重复标签或休眠闲置标签 |

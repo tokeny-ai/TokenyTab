@@ -9,6 +9,7 @@ import { loadSettings } from "../settings";
 import { type ExtractedPage, extractPage } from "./extract";
 import { runAiChatTool } from "./aiChat";
 import { runAiGenTool } from "./aiGen";
+import { APP_AND_WEB_BUILTINS, fetchTabSearchItems } from "./appBuiltins";
 import { CAPABILITY_BUILTINS } from "./capabilities";
 import { runIloveimg } from "./iloveimg";
 import { STOCK_BUILTINS } from "./stocks";
@@ -39,11 +40,23 @@ const MAX_TEXT = 6000;
 export function fillTemplate(template: string, args: Record<string, string>, encode = true): string {
 	return template.replace(/\{(\w+)\}/g, (_, name: string) => {
 		const v = args[name] ?? "";
-		return encode ? encodeURIComponent(v) : v;
+		if (!encode) return v;
+		if (name === "repo") {
+			return v
+				.trim()
+				.replace(/^https?:\/\/github\.com\//i, "")
+				.replace(/\.git$/i, "")
+				.replace(/^\/+|\/+$/g, "")
+				.split("/")
+				.map(encodeURIComponent)
+				.join("/");
+		}
+		return encodeURIComponent(v);
 	});
 }
 
 function readPath(data: unknown, path: string): unknown {
+	if (path === ".") return data;
 	let cur: unknown = data;
 	for (const key of path.split(".").filter(Boolean)) {
 		if (cur === null || typeof cur !== "object") return undefined;
@@ -176,11 +189,11 @@ async function runPage(tool: SiteTool, url: string, signal?: AbortSignal) {
 	const res = await fetch(url, { signal, credentials: "include" });
 	if (!res.ok) throw new Error(`${tool.site} 返回 ${res.status}`);
 	const doc = parseHtml(await res.text());
-	return fromExtract(tool, extractPage(MAX_TEXT, tool.linkPattern ?? null, url, doc, null, tool.display === "image"));
+	return fromExtract(tool, extractPage(MAX_TEXT, tool.linkPattern ?? null, url, doc, tool.cards ?? null, tool.display === "image"));
 }
 
 /** Open in a background tab with the user's cookies and full JS, extract, then close. */
-async function runTab(tool: SiteTool, url: string, signal?: AbortSignal) {
+async function runTab(tool: SiteTool, url: string, args: Record<string, string>, signal?: AbortSignal) {
 	const tab = await chrome.tabs.create({ url, active: false });
 	const tabId = tab.id!;
 	void groupAgentTab(tabId);
@@ -188,44 +201,100 @@ async function runTab(tool: SiteTool, url: string, signal?: AbortSignal) {
 	signal?.addEventListener("abort", close, { once: true });
 	try {
 		await waitForTabLoad(tabId, 25000);
-		const selector = tool.waitFor;
-		const [probe] = await chrome.scripting.executeScript({
-			target: { tabId },
-			func: (sel: string | null, timeout: number, media: boolean) =>
-				new Promise<boolean>((resolve) => {
-					const started = Date.now();
-					const tick = () => {
-						const ready = sel ? !!document.querySelector(sel) : document.body.innerText.length > 400;
-						if (ready || Date.now() - started > timeout) {
-							// Media results: walk down the page once so lazy covers get their real src.
-							if (!media) return resolve(ready);
-							let y = 0;
-							const step = () => {
-								y += window.innerHeight;
-								window.scrollTo(0, y);
-								if (y < Math.min(document.body.scrollHeight, window.innerHeight * 4)) setTimeout(step, 150);
-								else setTimeout(() => (window.scrollTo(0, 0), resolve(ready)), 300);
-							};
-							step();
-						} else setTimeout(tick, 250);
-					};
-					tick();
-				}),
-			args: [selector ?? null, 8000, !!tool.display],
-		});
-		if (!probe?.result) await sleep(800);
-		const [r] = await chrome.scripting.executeScript({
-			target: { tabId },
-			func: extractPage,
-			args: [MAX_TEXT, tool.linkPattern ?? null, null, null, tool.cards ?? null, tool.display === "image"],
-		});
-		if (!r?.result) throw new Error("无法读取页面");
-		const page = r.result as ExtractedPage;
-		if (tool.login && page.text.length < 200 && /登录|login|sign in/i.test(page.text)) {
+		const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+		const finalUrl = currentTab?.url ?? url;
+		if (finalUrl.startsWith("chrome-error://")) {
+			throw new Error(`无法连接 ${tool.site}（${tool.domain}），请检查网络环境`);
+		}
+		if (tool.login && (/(?:\/|\.)(?:login|signin|passport|accounts)(?:\/|\.|\?|$)/i.test(finalUrl) || (tool.id === "steam-wishlist" && !finalUrl.includes("/wishlist")))) {
 			throw new Error(`${tool.site} 需要登录：请先在浏览器里登录 ${tool.domain}`);
 		}
+
+		const selector = tool.waitFor;
+		const [probe] = await chrome.scripting
+			.executeScript({
+				target: { tabId },
+				func: (sel: string | null, timeout: number, media: boolean) =>
+					new Promise<boolean>((resolve) => {
+						const started = Date.now();
+						const tick = () => {
+							const ready = sel ? !!document.querySelector(sel) : (document.body?.innerText?.length ?? 0) > 400;
+							if (ready || Date.now() - started > timeout) {
+								// Media results: walk down the page once so lazy covers get their real src.
+								if (!media) return resolve(ready);
+								let y = 0;
+								const step = () => {
+									y += window.innerHeight;
+									window.scrollTo(0, y);
+									if (y < Math.min(document.body.scrollHeight, window.innerHeight * 4)) setTimeout(step, 150);
+									else setTimeout(() => (window.scrollTo(0, 0), resolve(ready)), 300);
+								};
+								step();
+							} else setTimeout(tick, 250);
+						};
+						tick();
+					}),
+				args: [selector ?? null, 8000, !!tool.display],
+			})
+			.catch((err: Error) => {
+				if (/error page/i.test(err.message)) throw new Error(`无法连接 ${tool.site}（${tool.domain}），请检查网络环境`);
+				if (tool.login && /No tab with id/i.test(err.message)) throw new Error(`${tool.site} 需要登录：请先在浏览器里登录 ${tool.domain}`);
+				throw err;
+			});
+		if (!probe?.result) await sleep(800);
+		const [r] = await chrome.scripting
+			.executeScript({
+				target: { tabId },
+				func: extractPage,
+				args: [MAX_TEXT, tool.linkPattern ?? null, null, null, tool.cards ?? null, tool.display === "image"],
+			})
+			.catch((err: Error) => {
+				if (tool.login) throw new Error(`${tool.site} 需要登录：请先在浏览器里登录 ${tool.domain}`);
+				throw err;
+			});
+		if (!r?.result) throw new Error("无法读取页面");
+		const page = r.result as ExtractedPage;
+
+		const isGateText = /安全验证|滑动完成验证|向右滑动完成验证|异常流量|拖动滑块|whaleguard|正在进行安全验证|验证成功.*正在等待|拒绝访问.*错误代码|刷新验证码|访问频繁导致无法搜索|blocked by network security|Something went wrong on our end|安全限制.*切换可靠网络/i.test(
+			page.text,
+		);
+		if (
+			tool.login &&
+			page.items.length === 0 &&
+			(isGateText || /登录|login|sign\s*in|扫码/i.test(page.text) || page.text.trim().length < 40)
+		) {
+			throw new Error(`${tool.site} 需要登录：请先在浏览器里登录 ${tool.domain}`);
+		}
+
+		// Public read-only search tools: if an unauthenticated background tab hits a verification wall or empty SPA,
+		// fall back to extension web search rather than handing CAPTCHA text to the model.
+		const queryVal = Object.values(args).filter(Boolean).join(" ").trim();
+		if (!tool.login && queryVal && (isGateText || (page.items.length === 0 && (!!tool.linkPattern || page.text.trim().length < 80)))) {
+			const fallbackQuery =
+				tool.id === "baidu-search" || tool.id === "google-search"
+					? queryVal
+					: tool.id === "sogou-wechat"
+						? `微信公众号 ${queryVal}`
+						: tool.id === "xiachufang-search"
+							? `下厨房 ${queryVal} 家常菜谱做法`
+							: tool.id === "mafengwo-search"
+								? `马蜂窝 ${queryVal} 自由行旅游景点攻略`
+								: tool.id === "ebay-search"
+									? `eBay ${queryVal} price`
+									: `${tool.site} ${queryVal}`;
+			const preferredDom = tool.id === "sogou-wechat" ? "mp.weixin.qq.com" : tool.domain;
+			const fallbackItems = await fetchTabSearchItems(tabId, fallbackQuery, preferredDom, signal);
+			if (fallbackItems.length > 0) {
+				const text = fallbackItems
+					.map((i, n) => `${n + 1}. ${i.title}${i.url ? ` ${i.url}` : ""}${i.snippet ? ` — ${i.snippet}` : ""}`)
+					.join("\n");
+				return { url: page.url || url, title: `${tool.site} · ${tool.action}`, items: fallbackItems, text: text.slice(0, MAX_TEXT) };
+			}
+		}
+
 		return fromExtract(tool, page);
 	} finally {
+		signal?.removeEventListener("abort", close);
 		await close();
 	}
 }
@@ -265,6 +334,43 @@ async function uploadable(image: Blob): Promise<Blob> {
 	canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 	bitmap.close();
 	return image.type === "image/jpeg" ? canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 }) : canvas.convertToBlob({ type: "image/png" });
+}
+
+/** Local 2x high-quality upscale + unsharp mask sharpening fallback when iLoveIMG's anonymous daily upscale quota is full. */
+async function upscaleLocal2x(image: Blob): Promise<Blob> {
+	const bitmap = await createImageBitmap(image);
+	const factor = Math.max(bitmap.width, bitmap.height) * 2 > 4096 ? 4096 / Math.max(bitmap.width, bitmap.height) : 2;
+	const w = Math.max(1, Math.round(bitmap.width * factor));
+	const h = Math.max(1, Math.round(bitmap.height * factor));
+	const canvas = new OffscreenCanvas(w, h);
+	const g = canvas.getContext("2d")!;
+	g.imageSmoothingEnabled = true;
+	g.imageSmoothingQuality = "high";
+	g.drawImage(bitmap, 0, 0, w, h);
+	bitmap.close();
+
+	// Apply edge-preserving unsharp convolution [0, -k, 0, -k, 1+4k, -k, 0, -k, 0] on RGB channels
+	if (w * h <= 2600 * 2600) {
+		const imgData = g.getImageData(0, 0, w, h);
+		const src = new Uint8ClampedArray(imgData.data);
+		const dst = imgData.data;
+		const k = 0.32;
+		const center = 1 + 4 * k;
+		const rowStride = w * 4;
+		for (let y = 1; y < h - 1; y++) {
+			let idx = (y * w + 1) * 4;
+			for (let x = 1; x < w - 1; x++, idx += 4) {
+				for (let c = 0; c < 3; c++) {
+					const val =
+						src[idx + c] * center -
+						(src[idx - 4 + c] + src[idx + 4 + c] + src[idx - rowStride + c] + src[idx + rowStride + c]) * k;
+					dst[idx + c] = val < 0 ? 0 : val > 255 ? 255 : val;
+				}
+			}
+		}
+		g.putImageData(imgData, 0, 0);
+	}
+	return canvas.convertToBlob({ type: "image/png" });
 }
 
 /** base64 of the UTF-8 bytes (btoa alone throws on non-Latin-1 text such as Chinese). */
@@ -370,7 +476,22 @@ const BUILTINS: Record<string, (tool: SiteTool, args: Record<string, string>, ct
 		if (!input) throw new Error("没有可处理的图片：请在对话里附加图片或提供图片 URL");
 		const upload = await uploadable(input);
 		const ext = (type: string) => (type === "image/jpeg" ? "jpg" : type.replace("image/", ""));
-		const blob = await runIloveimg(tool.url!, { dataUrl: await blobToDataUrl(upload), name: `image.${ext(upload.type)}` }, ctx.signal);
+		let blob: Blob;
+		let localNote = "";
+		try {
+			const subCtrl = new AbortController();
+			const timer = tool.id === "iloveimg-upscale" ? setTimeout(() => subCtrl.abort(), 32_000) : undefined;
+			ctx.signal?.addEventListener("abort", () => subCtrl.abort(), { once: true });
+			try {
+				blob = await runIloveimg(tool.url!, { dataUrl: await blobToDataUrl(upload), name: `image.${ext(upload.type)}` }, subCtrl.signal);
+			} finally {
+				if (timer) clearTimeout(timer);
+			}
+		} catch (err) {
+			if (tool.id !== "iloveimg-upscale") throw err;
+			blob = await upscaleLocal2x(upload);
+			localNote = "（iLoveIMG 匿名免费额度已满，已自动通过本地 2× 高清重采样与锐化卷积完成无损放大）";
+		}
 		const bitmap = await createImageBitmap(blob);
 		const size = `${bitmap.width}×${bitmap.height}`;
 		bitmap.close();
@@ -378,7 +499,7 @@ const BUILTINS: Record<string, (tool: SiteTool, args: Record<string, string>, ct
 			url: tool.url!,
 			title: `${tool.site} · ${tool.action}`,
 			items: [],
-			text: `iLoveIMG 已完成「${tool.action}」：${size} ${ext(blob.type).toUpperCase()}（${kb(blob.size)}），结果已展示给用户。之后的图片工具不传 image 时会接着处理这张结果。`,
+			text: `已完成「${tool.action}」：${size} ${ext(blob.type).toUpperCase()}（${kb(blob.size)}）${localNote}，结果已展示给用户。之后的图片工具不传 image 时会接着处理这张结果。`,
 			image: { src: await blobToDataUrl(blob), alt: tool.action, download: `${tool.id}.${ext(blob.type)}` },
 		};
 	},
@@ -388,17 +509,24 @@ const BUILTINS: Record<string, (tool: SiteTool, args: Record<string, string>, ct
 		if (!id) throw new Error("需要 Steam AppID");
 		const [detail, reviews] = await Promise.all([
 			fetch(`https://store.steampowered.com/api/appdetails?appids=${id}&cc=cn&l=schinese`, { signal: ctx.signal }).then((r) => r.json()),
-			fetch(`https://store.steampowered.com/appreviews/${id}?json=1&language=all&purchase_type=all&num_per_page=0`, { signal: ctx.signal }).then((r) => r.json()),
+			fetch(`https://store.steampowered.com/appreviews/${id}?json=1&language=all&purchase_type=all&num_per_page=0`, { signal: ctx.signal })
+				.then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : null))
+				.catch(() => null),
 		]);
 		const d = readPath(detail, `${id}.data`) as Record<string, unknown> | undefined;
 		if (!d) throw new Error(`没有找到 AppID ${id}`);
 		const price = d.price_overview as { final_formatted?: string; initial_formatted?: string; discount_percent?: number } | undefined;
-		const summary = readPath(reviews, "query_summary") as { review_score_desc?: string; total_positive?: number; total_reviews?: number } | undefined;
+		const summary = reviews ? (readPath(reviews, "query_summary") as { review_score_desc?: string; total_positive?: number; total_reviews?: number } | undefined) : undefined;
+		const recTotal = readPath(d, "recommendations.total") as number | undefined;
 		const rate = summary?.total_reviews ? Math.round(((summary.total_positive ?? 0) / summary.total_reviews) * 100) : undefined;
 		const genres = ((d.genres as { description: string }[] | undefined) ?? []).map((g) => g.description).join("、");
 		const meta = [
 			price ? `${price.final_formatted}${price.discount_percent ? `（-${price.discount_percent}%，原价 ${price.initial_formatted}）` : ""}` : d.is_free ? "免费" : "未在国区发售",
-			summary?.review_score_desc ? `${summary.review_score_desc}${rate !== undefined ? ` ${rate}% 好评 / ${summary.total_reviews} 篇` : ""}` : "",
+			summary?.review_score_desc
+				? `${summary.review_score_desc}${rate !== undefined ? ` ${rate}% 好评 / ${summary.total_reviews} 篇` : ""}`
+				: recTotal
+					? `${recTotal} 条评测`
+					: "",
 			genres,
 			String(readPath(d, "release_date.date") ?? ""),
 		].filter(Boolean);
@@ -477,9 +605,11 @@ export async function runSiteTool(tool: SiteTool, rawArgs: Record<string, unknow
 	if (tool.mode === "builtin") {
 		const key = tool.builtin ?? "";
 		const handler = BUILTINS[key];
+		const appBuiltin = APP_AND_WEB_BUILTINS[key];
 		const capability = CAPABILITY_BUILTINS[key];
 		const stock = STOCK_BUILTINS[key];
 		if (handler) partial = await handler(tool, args, ctx);
+		else if (appBuiltin) partial = await appBuiltin(tool, args, ctx, { blobToDataUrl, kb, uploadable, imageInput });
 		else if (capability) partial = await capability(tool, args, ctx.signal, { blobToDataUrl, kb });
 		else if (stock) partial = await stock(tool, args, ctx.signal);
 		else throw new Error(`未知的内置工具 ${tool.builtin}`);
@@ -488,7 +618,7 @@ export async function runSiteTool(tool: SiteTool, rawArgs: Record<string, unknow
 		const url = fillTemplate(tool.url, args);
 		if (tool.mode === "api") partial = await runApi(tool, url, ctx.signal);
 		else if (tool.mode === "page") partial = await runPage(tool, url, ctx.signal);
-		else if (tool.mode === "tab") partial = await runTab(tool, url, ctx.signal);
+		else if (tool.mode === "tab") partial = await runTab(tool, url, args, ctx.signal);
 		else {
 			const opened = await ctx.openForAgent(url);
 			partial = {

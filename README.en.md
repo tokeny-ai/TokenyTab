@@ -97,8 +97,8 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 ## Highlights
 
 ### ⚡ Website Tools: Turn 144 Websites & Web Apps into AI Capabilities (No Extra API Keys)
-- **Reuse your existing browser sessions**: Instead of configuring dozens of MCP servers or third-party API keys, TokenyTab runs tools directly in your browser using 5 execution modes — JSON APIs, HTML fetch, background tabs (with your logged-in session), interactive web apps, and 16 deep built-in engines.
-- **Beyond search — turn web apps into real AI tools**: Drive **Photopea** with scripts, remove backgrounds / blur faces / upscale via **iLoveIMG**, render **QuickChart** data visualizations, **Kroki** architecture diagrams (PlantUML / D2 / Graphviz / C4), **LaTeX** formula PNGs, 2x **Code Cards**, run real code in a cloud sandbox (**Codapi / Wandbox** for Python / JS / TS / Go / Rust / SQLite), or deeply inspect any GitHub repo (meta + release + README) and Bilibili video + top comments. Images generated in one step flow directly into the next tool.
+- **Reuse your existing browser sessions**: Instead of configuring dozens of MCP servers or third-party API keys, TokenyTab runs tools directly in your browser across JSON APIs, HTML fetch, background tabs (with your logged-in session), and 77 deep built-in parsing & rendering engines.
+- **Beyond search — turn web apps into real AI tools**: Drive **Photopea** with scripts, remove backgrounds / blur faces / upscale / convert PDFs via **iLoveIMG & iLovePDF**, generate **Excalidraw** hand-drawn diagrams, export **Carbon** & 2x **Code Cards**, debug & explain patterns with **regex101**, compute integrals & math via **WolframAlpha**, render **QuickChart** data visualizations, **Kroki** architecture diagrams (PlantUML / D2 / Graphviz / C4), and **LaTeX** formula PNGs, run real code in a cloud sandbox (**Codapi / Wandbox** for Python / JS / TS / Go / Rust / SQLite), or deeply inspect any GitHub repo (meta + release + README) and Bilibili video + top comments. Images generated in one step flow directly into the next tool.
 - **Self-learning site tools**: Whenever the AI figures out how to accomplish a task on a site without an existing tool, it can save the workflow as a reusable **Website Tool** (or click *"Save as Website Tool"* on any browser action card) for one-shot reuse next time.
 
 ### 🧭 Non-Intrusive Browser Automation & Background Conversations
@@ -139,7 +139,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
     <td colspan="2"><img src="docs/screenshots/tools.webp" alt="Website Tools catalog" /></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><strong>Website Tools Catalog</strong>: 144 built-in tools (including 16 deep web-app engines) plus custom & AI-learned tools</td>
+    <td colspan="2" align="center"><strong>Website Tools Catalog</strong>: 144 built-in tools (including 77 deep parsing & web-app engines) plus custom & AI-learned tools</td>
   </tr>
 </table>
 
@@ -149,7 +149,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 | Module | What it does |
 |---|---|
-| **AI Agent** | Powered by [pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`) with built-in tools, 144 website tools (16 deep engines, plus image / video generation on your logged-in Doubao, Jimeng and Wanx accounts, stock quotes, forum posts and watchlists from 10jqka, East Money and Xueqiu), and 12 browser automation tools |
+| **AI Agent** | Powered by [pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`) with built-in tools, 144 website tools (77 deep engines, plus image / video generation on your logged-in Doubao, Jimeng and Wanx accounts, stock quotes, forum posts and watchlists from 10jqka, East Money and Xueqiu), and 12 browser automation tools |
 | **Website Tools** | 5 modes (`api`, `page`, `tab`, `app`, `builtin`), image tool chaining (Photopea, iLoveIMG, converter, QR, Mermaid), custom tool builder, and AI auto-learned tools |
 | **Browser Automation** | Accessibility snapshots + `[ref=eN]` targeting in isolated agent tabs (`browser_*` tools) |
 | **Work Context** | Purely local 7-day browsing pattern analyzer (no LLM calls) suggesting what to resume next |
