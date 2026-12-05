@@ -34,8 +34,29 @@ export function extractPage(
 	const abs = (href: string | null | undefined): string | undefined => {
 		if (!href || href.startsWith("data:") || href.startsWith("blob:")) return undefined;
 		try {
-			const u = new URL(href, base).toString();
-			return /^https?:/.test(u) ? u : undefined;
+			const u = new URL(href, base);
+			if (!/^https?:/.test(u.protocol)) return undefined;
+			// Unwrap DuckDuckGo redirect links (//duckduckgo.com/l/?uddg=...)
+			if (u.hostname.endsWith("duckduckgo.com") && u.pathname.startsWith("/l/")) {
+				const uddg = u.searchParams.get("uddg");
+				if (uddg && /^https?:/.test(uddg)) return uddg;
+			}
+			// Unwrap Bing click-tracking links (https://www.bing.com/ck/a?...&u=a1<base64url>)
+			if (u.hostname.endsWith("bing.com") && u.pathname.startsWith("/ck/")) {
+				const enc = u.searchParams.get("u");
+				if (enc?.startsWith("a1")) {
+					try {
+						const b64 = enc.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+						const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+						const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+						const decoded = new TextDecoder().decode(bytes);
+						if (/^https?:/.test(decoded)) return decoded;
+					} catch {
+						/* keep original URL on malformed base64 */
+					}
+				}
+			}
+			return u.toString();
 		} catch {
 			return undefined;
 		}
@@ -87,13 +108,24 @@ export function extractPage(
 	} catch {
 		pattern = null;
 	}
-	const root = (doc.querySelector("main, [role=main], #content, #main") as HTMLElement | null) ?? doc.body;
+	const candidates = Array.from(doc.querySelectorAll("main, [role=main], #content, #main")) as HTMLElement[];
+	const nonEmptyMain = candidates.find(
+		(el) => (el.textContent ?? "").replace(/\s+/g, " ").trim().length >= 120 || el.querySelectorAll("a[href]").length >= 3,
+	);
+	const root = nonEmptyMain ?? doc.body;
 	if (!root) return { title: doc.title, url: base, text: "", items: [] };
 
-	const skip = "script, style, noscript, svg, nav, footer, header, aside, form, iframe, [role=navigation], [aria-hidden=true]";
+	const skip = "script, style, template, noscript, svg, nav, footer, header, aside, form, iframe, [role=navigation], [aria-hidden=true]";
 	const copy = root.cloneNode(true) as HTMLElement;
 	for (const el of copy.querySelectorAll(skip)) el.remove();
-	const rawText = (copy as HTMLElement).innerText ?? copy.textContent ?? "";
+	// Preserve meaningful alt text on content images (e.g. WolframAlpha math pods, badges) before reading text.
+	for (const img of Array.from(copy.querySelectorAll("img[alt]"))) {
+		const alt = clean(img.getAttribute("alt"));
+		if (alt.length >= 2 && !/^(logo|icon|avatar|cover|image|photo)$/i.test(alt)) {
+			img.replaceWith(doc.createTextNode(` ${alt} `));
+		}
+	}
+	const rawText = (copy as HTMLElement).innerText || copy.textContent || "";
 	const text = rawText
 		.replace(/[ \t]+/g, " ")
 		.replace(/\n\s*\n+/g, "\n")

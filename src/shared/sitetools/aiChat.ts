@@ -163,7 +163,7 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 		userTurnSelectors: ["[data-testid='user-message']"],
 		stripSelectors: [...COMMON_STRIP, "[data-testid*='thinking']"],
 		loginUrlPatterns: ["/login", "accounts.google.com"],
-		loginDomSelectors: ["input[type='email'][name='email']", "form[action*='login']"],
+		loginDomSelectors: ["input[type='email'][name='email']", "input[type='email']", "form[action*='login']", "[data-testid*='login']"],
 	},
 	gemini: {
 		id: "gemini",
@@ -202,7 +202,12 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 		thinkSelectors: ["model-response model-thoughts", "model-thoughts"],
 		stripSelectors: [...COMMON_STRIP, "model-thoughts", "[class*=' model-thoughts']"],
 		loginUrlPatterns: ["accounts.google.com", "ServiceLogin"],
-		loginDomSelectors: ["a[href*='accounts.google.com/ServiceLogin'][class*='sign-in']"],
+		loginDomSelectors: [
+			"a[href*='accounts.google.com/ServiceLogin']",
+			"a[href*='ServiceLogin']",
+			"a[aria-label*='Sign in']",
+			"a[aria-label*='登录']",
+		],
 	},
 	deepseek: {
 		id: "deepseek",
@@ -467,7 +472,12 @@ export const AI_CHAT_ADAPTERS: Record<AiChatProviderId, AiChatAdapter> = {
 		thinkSelectors: ["[class*='thinking-container']", "details"],
 		stripSelectors: [...COMMON_STRIP, "[class*='thinking-container']", "details"],
 		loginUrlPatterns: ["accounts.x.ai", "/sign-in", "x.com/i/flow/login"],
-		loginDomSelectors: ["a[href*='accounts.x.ai/sign-in'][data-modal='true']"],
+		loginDomSelectors: [
+			"a[href*='accounts.x.ai/sign-in']",
+			"a[href*='/sign-in']",
+			"button[aria-label*='Sign in']",
+			"button[aria-label*='登录']",
+		],
 	},
 };
 
@@ -524,6 +534,7 @@ interface PageProbeState {
 	hasUserTurn: boolean;
 	hasChallenge: boolean;
 	hasLoginGate: boolean;
+	hasSignInLink: boolean;
 	isStreaming: boolean;
 	assistantCount: number;
 	thinkCount: number;
@@ -718,7 +729,8 @@ function probeChatPage(cfg: {
 		!!document.querySelector("iframe[src*='challenges.cloudflare.com'], #challenge-running, #cf-challenge-running");
 
 	const urlNeedsLogin = cfg.loginUrlPatterns.some((pat) => url.toLowerCase().includes(pat.toLowerCase()));
-	const domNeedsLogin = !inputEl && cfg.loginDomSelectors.some((sel) => !!findFirst([sel]));
+	const hasSignInLink = cfg.loginDomSelectors.some((sel) => !!findFirst([sel]));
+	const domNeedsLogin = !inputEl && hasSignInLink;
 	const modalBlocking = cfg.loginDomSelectors.some((sel) => {
 		const el = findFirst([sel]);
 		return !!el && (el.closest("[role='dialog'], [class*='modal']") !== null || !inputEl);
@@ -764,6 +776,7 @@ function probeChatPage(cfg: {
 		hasUserTurn,
 		hasChallenge,
 		hasLoginGate: urlNeedsLogin || domNeedsLogin || modalBlocking,
+		hasSignInLink,
 		isStreaming,
 		assistantCount: assistantNodes.length,
 		thinkCount: thinkNodes.length,
@@ -1046,22 +1059,29 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 	options.signal?.addEventListener("abort", onAbort, { once: true });
 
 	const probe = async (): Promise<PageProbeState | undefined> => {
-		const [res] = await chrome.scripting.executeScript({
-			target: { tabId },
-			func: probeChatPage,
-			args: [
-				{
-					inputSelectors: adapter.inputSelectors,
-					stopSelectors: adapter.stopSelectors,
-					assistantSelectors: adapter.assistantSelectors,
-					thinkSelectors: adapter.thinkSelectors,
-					userTurnSelectors: adapter.userTurnSelectors ?? [],
-					stripSelectors: adapter.stripSelectors,
-					loginUrlPatterns: adapter.loginUrlPatterns,
-					loginDomSelectors: adapter.loginDomSelectors,
-				},
-			],
-		});
+		const [res] = await chrome.scripting
+			.executeScript({
+				target: { tabId },
+				func: probeChatPage,
+				args: [
+					{
+						inputSelectors: adapter.inputSelectors,
+						stopSelectors: adapter.stopSelectors,
+						assistantSelectors: adapter.assistantSelectors,
+						thinkSelectors: adapter.thinkSelectors,
+						userTurnSelectors: adapter.userTurnSelectors ?? [],
+						stripSelectors: adapter.stripSelectors,
+						loginUrlPatterns: adapter.loginUrlPatterns,
+						loginDomSelectors: adapter.loginDomSelectors,
+					},
+				],
+			})
+			.catch((err: Error) => {
+				if (/error page/i.test(err.message)) {
+					throw new Error(`无法连接 ${adapter.name}（${adapter.domain}），请检查网络环境`);
+				}
+				return [];
+			});
 		return res?.result as PageProbeState | undefined;
 	};
 
@@ -1114,7 +1134,12 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 
 	try {
 		if (!isReusedTab) {
-			await waitForTabLoad(tabId, 25_000);
+			await waitForTabLoad(tabId, 16_000);
+		}
+		if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+		const loadedTab = await chrome.tabs.get(tabId).catch(() => null);
+		if ((loadedTab?.url ?? "").startsWith("chrome-error://")) {
+			throw new Error(`无法连接 ${adapter.name}（${adapter.domain}），请检查网络环境`);
 		}
 
 		// 1. Wait until input mounts, URL query starts streaming, or login/challenge gate appears.
@@ -1245,8 +1270,14 @@ export async function streamAiChatTurn(options: StreamAiChatOptions): Promise<St
 			finalUrl = cur.url || finalUrl;
 			siteGenerating = cur.isStreaming;
 
-			if (cur.hasChallenge || cur.hasLoginGate) {
-				const resumed = await handleGateIfNeeded(cur);
+			// Guest-mode fallback: if a signed-out page accepted the submit into a guest composer (e.g. Grok) but produced
+			// zero streaming and zero reply after 10s while a sign-in button is visible, surface the login gate immediately
+			// rather than idling for STREAM_IDLE_TIMEOUT_MS (120s).
+			const guestSilentGate =
+				!lastReply && !lastThinking && !siteGenerating && cur.hasSignInLink && now - loopStartedAt > 10_000;
+
+			if (cur.hasChallenge || cur.hasLoginGate || guestSilentGate) {
+				const resumed = await handleGateIfNeeded({ ...cur, hasLoginGate: cur.hasLoginGate || guestSilentGate });
 				lastActivityAt = Date.now();
 				// Resubmit only when the prompt did not get through before the gate appeared.
 				const alreadySent = Boolean(resumed?.isStreaming || (resumed?.assistantCount ?? 0) > baselineCount);
@@ -1367,6 +1398,19 @@ export async function runAiChatTool(
 		closeOnFinish: !keepOpen,
 		signal,
 	});
+
+	if (res.aborted && !res.text.trim()) {
+		const reason = signal?.reason;
+		throw reason instanceof Error ? reason : new Error(bi(`${adapter.name} 对话已取消或等待超时。`, `${adapter.name} chat was cancelled or timed out.`));
+	}
+	if (!res.text.trim()) {
+		throw new Error(
+			bi(
+				`未能从 ${adapter.name} 读取到有效回复（可能需要先在浏览器中登录 ${adapter.domain}）。`,
+				`Received an empty reply from ${adapter.name} (please check if you are signed in to ${adapter.domain}).`,
+			),
+		);
+	}
 
 	return {
 		url: res.url,
