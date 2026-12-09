@@ -2,7 +2,7 @@ import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useR
 import { createPortal } from "react-dom";
 import { findBrandIcon } from "../../shared/brandIcons";
 import { hostname, type NavSite, normalizeUrl, siteColor, siteLetter } from "../../shared/nav";
-import { type DiscoveredIcon, discoverSiteIcons, inlineIconAsDataUrl, readUploadedIcon } from "../../shared/siteIconFetch";
+import { type DiscoveredIcon, discoverSiteMeta, inlineIconAsDataUrl, readUploadedIcon } from "../../shared/siteIconFetch";
 import { PRESET_CATEGORIES, presetCategoryLabel, presetSitesForLocale, type PresetSite } from "../../shared/sitePresets";
 import { useBi, useLocale } from "../hooks";
 import { Icon } from "../shell/Icon";
@@ -51,8 +51,14 @@ export function AddSiteModal({
 	const locale = useLocale();
 	const t = useBi();
 	const presetSites = useMemo(() => presetSitesForLocale(locale), [locale]);
+	const presetByKey = useMemo(() => {
+		const map = new Map<string, PresetSite>();
+		for (const p of presetSites) map.set(urlKey(p.url), p);
+		return map;
+	}, [presetSites]);
 	const editing = !!draft.id;
 	const [title, setTitle] = useState(draft.title);
+	const [titleTouched, setTitleTouched] = useState(() => Boolean(draft.id && draft.title.trim()));
 	const [url, setUrl] = useState(draft.url);
 	const [icon, setIcon] = useState<string | undefined>(draft.icon);
 	const [iconTouched, setIconTouched] = useState(!!draft.icon);
@@ -62,6 +68,13 @@ export function AddSiteModal({
 	const [candidates, setCandidates] = useState<DiscoveredIcon[]>([]);
 	const [query, setQuery] = useState("");
 	const [cat, setCat] = useState<string>(ALL);
+
+	const titleRef = useRef(title);
+	titleRef.current = title;
+	const titleTouchedRef = useRef(titleTouched);
+	titleTouchedRef.current = titleTouched;
+	const iconTouchedRef = useRef(iconTouched);
+	iconTouchedRef.current = iconTouched;
 
 	const fileRef = useRef<HTMLInputElement>(null);
 	const scrapeCtrl = useRef<AbortController | null>(null);
@@ -92,19 +105,42 @@ export function AddSiteModal({
 		}
 	}, [normalizedUrl]);
 
+	const applyAutoTitle = useCallback((candidate: string | undefined, mode: "auto" | "manual") => {
+		if (!candidate) return false;
+		const canFill = mode === "manual" ? !titleTouchedRef.current || !titleRef.current.trim() : !titleTouchedRef.current;
+		if (!canFill) return false;
+		setTitle(candidate);
+		titleRef.current = candidate;
+		return true;
+	}, []);
+
 	const runScrape = useCallback(
 		async (targetUrl: string, mode: "auto" | "manual") => {
 			scrapeCtrl.current?.abort();
 			const ctrl = new AbortController();
 			scrapeCtrl.current = ctrl;
 			setScraping(true);
-			if (mode === "manual") setIconHint(t("正在从网站采集高清图标…", "Fetching high-res icons from site…"));
+			if (mode === "manual") setIconHint(t("正在从网站获取标题与高清图标…", "Fetching title & high-res icons from site…"));
+
+			const presetTitle = presetByKey.get(urlKey(targetUrl))?.title;
+			if (presetTitle) applyAutoTitle(presetTitle, mode);
+
 			try {
-				const found = await discoverSiteIcons(targetUrl, ctrl.signal);
+				const meta = await discoverSiteMeta(targetUrl, ctrl.signal, (earlyTitle) => {
+					// Prefer curated short preset name for exact root matches; otherwise fill live page title immediately.
+					if (!presetTitle) applyAutoTitle(earlyTitle, mode);
+				});
 				if (ctrl.signal.aborted) return;
+				const resolvedTitle = presetTitle ?? meta.title;
+				const filledTitle = applyAutoTitle(resolvedTitle, mode);
+				const found = meta.icons;
 				setCandidates(found);
 				if (found.length === 0) {
-					setIconHint(mode === "manual" ? t("未采集到可用图标，你可以上传本地图片", "No icons found — you can upload a local image") : undefined);
+					if (filledTitle && resolvedTitle) {
+						setIconHint(t(`已自动获取标题「${resolvedTitle}」`, `Auto-fetched title "${resolvedTitle}"`));
+					} else {
+						setIconHint(mode === "manual" ? t("未获取到可用图标，你可以上传本地图片", "No icons found — you can upload a local image") : undefined);
+					}
 					return;
 				}
 				const best = found[0];
@@ -113,32 +149,50 @@ export function AddSiteModal({
 				if (mode === "manual") {
 					setIcon(best.url);
 					setIconTouched(true);
-					setIconHint(t(`已采集到 ${found.length} 个图标，可点击下方缩略图切换`, `Found ${found.length} icons — click a thumbnail below to switch`));
-				} else if (!iconTouched && !hasBrand && bestSize >= 64) {
+					setIconHint(
+						filledTitle && resolvedTitle
+							? t(`已获取标题「${resolvedTitle}」与 ${found.length} 个图标，可点击缩略图切换`, `Fetched title "${resolvedTitle}" & ${found.length} icons`)
+							: t(`已采集到 ${found.length} 个图标，可点击下方缩略图切换`, `Found ${found.length} icons — click a thumbnail below to switch`),
+					);
+				} else if (!iconTouchedRef.current && !hasBrand && bestSize >= 64) {
 					setIcon(best.url);
-					setIconHint(t(`已自动采集 ${found.length} 个候选图标`, `Auto-fetched ${found.length} icon candidates`));
+					setIconHint(
+						filledTitle && resolvedTitle
+							? t(`已自动获取标题「${resolvedTitle}」与 ${found.length} 个候选图标`, `Auto-fetched "${resolvedTitle}" & ${found.length} icons`)
+							: t(`已自动采集 ${found.length} 个候选图标`, `Auto-fetched ${found.length} icon candidates`),
+					);
 				} else {
-					setIconHint(t(`已自动采集 ${found.length} 个候选图标，点击即可选用`, `Found ${found.length} icon candidates — click any to use`));
+					setIconHint(
+						filledTitle && resolvedTitle
+							? t(`已自动获取标题「${resolvedTitle}」与 ${found.length} 个候选图标，点击即可选用`, `Auto-fetched "${resolvedTitle}" & ${found.length} icon candidates`)
+							: t(`已自动采集 ${found.length} 个候选图标，点击即可选用`, `Found ${found.length} icon candidates — click any to use`),
+					);
 				}
 			} catch {
-				if (!ctrl.signal.aborted && mode === "manual") setIconHint(t("采集失败，请检查网址或改用本地上传", "Fetch failed — check the URL or upload an icon"));
+				if (!ctrl.signal.aborted && mode === "manual") setIconHint(t("获取失败，请检查网址或手动填写", "Fetch failed — check the URL or fill in manually"));
 			} finally {
 				if (!ctrl.signal.aborted) setScraping(false);
 			}
 		},
-		[iconTouched, t],
+		[applyAutoTitle, presetByKey, t],
 	);
 
 	// Automatic debounced scraping whenever the user enters or changes to a valid domain URL.
 	useEffect(() => {
 		if (!validDomain || !normalizedUrl) return;
+		if (normalizedUrl !== lastAutoUrl.current && !titleTouchedRef.current) {
+			const preset = presetByKey.get(urlKey(normalizedUrl));
+			const nextTitle = preset?.title ?? "";
+			setTitle(nextTitle);
+			titleRef.current = nextTitle;
+		}
 		if (normalizedUrl === lastAutoUrl.current) return;
 		const timer = setTimeout(() => {
 			lastAutoUrl.current = normalizedUrl;
 			void runScrape(normalizedUrl, "auto");
-		}, 650);
+		}, 380);
 		return () => clearTimeout(timer);
-	}, [validDomain, normalizedUrl, runScrape]);
+	}, [validDomain, normalizedUrl, presetByKey, runScrape]);
 
 	const onPickFile = async (e: ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
@@ -182,13 +236,36 @@ export function AddSiteModal({
 			onSaveCustom({ id: draft.id, title, url, icon });
 			return;
 		}
+		scrapeCtrl.current?.abort();
+		setScraping(false);
 		setSaving(true);
 		try {
+			let resolvedTitle = title.trim() || presetByKey.get(urlKey(normalized))?.title || "";
+			let pickedIcon = icon;
+			const hasBrand = !!findBrandIcon(hostname(normalized));
+			// If the user pasted a URL and pressed Enter immediately before auto-fetch finished, fetch title & icon on the spot!
+			if (!resolvedTitle || (!pickedIcon && !iconTouched && !hasBrand)) {
+				const quickCtrl = new AbortController();
+				const quickTimer = setTimeout(() => quickCtrl.abort(), 2600);
+				try {
+					const meta = await discoverSiteMeta(normalized, quickCtrl.signal);
+					if (!resolvedTitle && meta.title) resolvedTitle = meta.title;
+					if (!pickedIcon && !iconTouched && !hasBrand && meta.icons.length > 0) {
+						const best = meta.icons[0];
+						const bestSize = best.isSvg ? 256 : Math.max(best.width, best.height);
+						if (bestSize >= 64) pickedIcon = best.url;
+					}
+				} catch {
+					/* fall back to hostname */
+				} finally {
+					clearTimeout(quickTimer);
+				}
+			}
 			// Cache scraped remote icons into compact local data URLs so they stay fast & available offline.
-			const finalIcon = icon ? await inlineIconAsDataUrl(icon) : undefined;
+			const finalIcon = pickedIcon ? await inlineIconAsDataUrl(pickedIcon) : undefined;
 			const ok = onSaveCustom({
 				id: draft.id,
-				title: title.trim() || hostname(normalized),
+				title: resolvedTitle || hostname(normalized),
 				url: normalized,
 				icon: finalIcon,
 			});
@@ -196,6 +273,7 @@ export function AddSiteModal({
 			if (editing) onClose();
 			else {
 				setTitle("");
+				setTitleTouched(false);
 				setUrl("");
 				setIcon(undefined);
 				setIconTouched(false);
@@ -254,19 +332,35 @@ export function AddSiteModal({
 					<input
 						className="inp asm-name"
 						autoFocus={editing}
-						placeholder={t("网站名称（可留空）", "Site name (optional)")}
+						placeholder={
+							scraping && !title.trim()
+								? t("正在获取标题…", "Fetching title…")
+								: t("网站名称（自动获取）", "Site name (auto-fetched)")
+						}
 						value={title}
-						onChange={(e) => setTitle(e.target.value)}
+						onChange={(e) => {
+							const v = e.target.value;
+							setTitle(v);
+							setTitleTouched(v.trim().length > 0);
+						}}
 					/>
 					<input
 						className="inp grow"
 						placeholder={t("输入网址，如 zhihu.com 或 https://…", "Enter URL, e.g. github.com or https://…")}
 						value={url}
-						onChange={(e) => setUrl(e.target.value)}
+						onChange={(e) => {
+							const v = e.target.value;
+							setUrl(v);
+							// If the user clears the URL input and hadn't manually typed a custom title, clear the auto-filled title too.
+							if (!v.trim() && !titleTouchedRef.current) {
+								setTitle("");
+								lastAutoUrl.current = "";
+							}
+						}}
 					/>
 					<button type="submit" className="btn primary" disabled={!url.trim() || saving}>
 						<Icon name={editing ? "check" : "plus"} size="s" />
-						{saving ? t("保存中…", "Saving…") : editing ? t("保存修改", "Save") : t("添加网址", "Add URL")}
+						{saving ? t("获取并保存…", "Saving…") : editing ? t("保存修改", "Save") : t("添加网址", "Add URL")}
 					</button>
 				</form>
 
@@ -293,11 +387,11 @@ export function AddSiteModal({
 										type="button"
 										className="btn sm"
 										disabled={!validDomain || scraping}
-										title={t("从该网站页面 HTML / Manifest / 高清源采集可用图标", "Fetch high-res icons from the website")}
+										title={t("从该网站自动获取标题与高清图标", "Fetch title and high-res icons from the website")}
 										onClick={() => normalizedUrl && void runScrape(normalizedUrl, "manual")}
 									>
 										<Icon name="refresh" size="s" />
-										{scraping ? t("采集中…", "Fetching…") : t("从网站采集", "Fetch from site")}
+										{scraping ? t("获取中…", "Fetching…") : t("从网站获取", "Fetch from site")}
 									</button>
 									{icon && (
 										<button
@@ -314,7 +408,7 @@ export function AddSiteModal({
 									)}
 								</div>
 								<div className="meta asm-icon-hint">
-									{iconHint ?? t("支持上传本地图片（PNG/SVG/JPG/WebP），输入网址也会自动采集网站图标", "Upload PNG/SVG/JPG/WebP or auto-fetch icons from the site URL")}
+									{iconHint ?? t("输入网址会自动获取网站标题与图标，也支持手动修改或上传本地图片", "Auto-fetches site title & icon from URL, or edit manually / upload an image")}
 								</div>
 							</div>
 						</div>

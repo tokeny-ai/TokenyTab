@@ -1,5 +1,5 @@
-// Custom site icon upload (resized to crisp <=192px local data URL) and live website icon scraper
-// (parses page HTML <link> icons, web app manifest icons, root paths, and HD favicon services).
+// Custom site icon upload (resized to crisp <=192px local data URL) and live website metadata scraper
+// (extracts clean site/page title + parses HTML <link> icons, web app manifest, root paths, and HD favicon services).
 import { hostname, normalizeUrl } from "./nav";
 
 export interface DiscoveredIcon {
@@ -9,6 +9,11 @@ export interface DiscoveredIcon {
 	isSvg: boolean;
 	source: "page" | "manifest" | "root" | "service";
 	label: string;
+}
+
+export interface DiscoveredSiteMeta {
+	title?: string;
+	icons: DiscoveredIcon[];
 }
 
 const MAX_ICON_PX = 192;
@@ -121,6 +126,25 @@ function parseMaxSize(sizesAttr: string | null | undefined): number {
 	return best;
 }
 
+function detectHtmlCharset(contentType: string | null, headBytes: Uint8Array): string {
+	const headerMatch = contentType?.match(/charset\s*=\s*["']?([A-Za-z0-9_-]+)/i);
+	if (headerMatch?.[1]) return headerMatch[1].toLowerCase();
+	const asciiHead = new TextDecoder("latin1").decode(headBytes);
+	const metaMatch =
+		asciiHead.match(/<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9_-]+)/i) ??
+		asciiHead.match(/<meta[^>]+content\s*=\s*["'][^"']*charset=([A-Za-z0-9_-]+)/i);
+	return metaMatch?.[1]?.toLowerCase() || "utf-8";
+}
+
+function decodeHtmlBytes(bytes: Uint8Array, contentType: string | null): string {
+	const charset = detectHtmlCharset(contentType, bytes.subarray(0, 4096));
+	try {
+		return new TextDecoder(charset).decode(bytes);
+	} catch {
+		return new TextDecoder("utf-8").decode(bytes);
+	}
+}
+
 async function fetchTextWithTimeout(url: string, signal?: AbortSignal): Promise<{ text: string; finalUrl: string } | undefined> {
 	const ctrl = new AbortController();
 	const onAbort = () => ctrl.abort();
@@ -129,14 +153,178 @@ async function fetchTextWithTimeout(url: string, signal?: AbortSignal): Promise<
 	try {
 		const res = await fetch(url, { signal: ctrl.signal, redirect: "follow" });
 		if (!res.ok) return undefined;
-		const text = await res.text();
-		return { text: text.slice(0, 300_000), finalUrl: res.url || url };
+		const buf = await res.arrayBuffer();
+		const slice = new Uint8Array(buf, 0, Math.min(buf.byteLength, 300_000));
+		const text = decodeHtmlBytes(slice, res.headers.get("content-type"));
+		return { text, finalUrl: res.url || url };
 	} catch {
 		return undefined;
 	} finally {
 		clearTimeout(timer);
 		signal?.removeEventListener("abort", onAbort);
 	}
+}
+
+const JUNK_TITLE_RE =
+	/^(just a moment|attention required|access denied|permission denied|security check|verify you are human|one moment|redirecting|loading|untitled|index of \/|welcome to nginx|400\b|401\b|403\b|404\b|500\b|502\b|503\b|error\b|cloudflare|安全验证|人机验证|访问验证|滑动验证|验证码|页面不存在|找不到页面|正在跳转|加载中|请稍候)/i;
+
+const GENERIC_SUBPAGE_HEAD_RE = /^(docs|documentation|overview|home|index|dashboard|console|login|sign in|portal|文档|首页|概览|控制台|管理后台|工作台|登录)$/i;
+
+function stripNotificationBadge(raw: string): string {
+	return raw
+		.replace(/^\s*(?:\(\d+\+?\)|（\d+\+?[^）]{0,6}）|\[\d+\+?\])\s*/, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function isUsableTitle(s: string | undefined | null): s is string {
+	if (!s) return false;
+	const cleaned = stripNotificationBadge(s);
+	if (!cleaned || cleaned.length > 120) return false;
+	if (cleaned.includes("\uFFFD")) return false;
+	if (/^https?:\/\//i.test(cleaned)) return false;
+	if (JUNK_TITLE_RE.test(cleaned)) return false;
+	return true;
+}
+
+function domainStem(host: string): string {
+	const parts = host.toLowerCase().split(".").filter(Boolean);
+	if (parts.length <= 1) return parts[0] ?? "";
+	const multiTld = parts.length >= 3 && /^(com|net|org|gov|edu|ac|co)$/.test(parts[parts.length - 2]);
+	const stem = parts[parts.length - (multiTld ? 3 : 2)] ?? parts[0];
+	return stem.replace(/[^a-z0-9\u4e00-\u9fa5]/g, "");
+}
+
+/** Turn a raw HTML `<title>` or meta name into a concise, human-friendly navigation tile label. */
+export function cleanSiteTitle(raw: string, targetUrl: string): string {
+	let s = stripNotificationBadge(raw);
+	if (!s) return "";
+	let isRoot = true;
+	try {
+		const u = new URL(targetUrl);
+		isRoot = (u.pathname === "/" || u.pathname === "") && !u.search;
+	} catch {
+		/* ignore */
+	}
+	const host = hostname(targetUrl);
+	const stem = domainStem(host);
+
+	// Split on standard title separators: " - ", " | ", " — ", " – ", " · ", " _ ", " :: "
+	const parts = s
+		.split(/\s+(?:[-–—|_·•]|::)\s+|\s*[:：]\s+(?=.{4,})/)
+		.map((p) => p.trim())
+		.filter((p) => p.length >= 2 && !JUNK_TITLE_RE.test(p));
+
+	if (parts.length >= 2) {
+		if (isRoot) {
+			// On a root homepage, prefer the segment matching the brand/domain stem (e.g. "Where the world builds software · GitHub" -> "GitHub"),
+			// otherwise the concise primary brand segment (e.g. "知乎 - 有问题，就会有答案" -> "知乎").
+			const brandMatch = stem.length >= 2
+				? parts.find((p) => p.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, "") === stem)
+				: undefined;
+			if (brandMatch && brandMatch.length <= 24) {
+				s = brandMatch;
+			} else if (parts[0].length <= 20) {
+				s = parts[0];
+			} else {
+				const shortest = [...parts].sort((a, b) => a.length - b.length)[0];
+				s = shortest.length <= 20 ? shortest : parts[0];
+			}
+		} else {
+			// On a specific subpage (e.g. "tokeny-ai/TokenyTab · GitHub" or "useState – React"), keep the page subject unless it is too generic.
+			s = GENERIC_SUBPAGE_HEAD_RE.test(parts[0]) && parts.length >= 2 ? `${parts[1]} ${parts[0]}` : parts[0];
+		}
+	}
+
+	// Trim trailing kaomoji/slogan clutter on homepages like "哔哩哔哩 (゜-゜)つロ 干杯~-bilibili"
+	if (isRoot) {
+		const cjkLead = s.match(/^([\u4e00-\u9fa5A-Za-z0-9]{2,12})\s*[(（【]/);
+		if (cjkLead?.[1] && s.length > 14) s = cjkLead[1];
+	}
+
+	return s.length > 32 ? `${s.slice(0, 31).trimEnd()}…` : s;
+}
+
+function samePageKey(url: string): string {
+	try {
+		const u = new URL(url);
+		return `${u.hostname.replace(/^www\./, "").toLowerCase()}${u.pathname.replace(/\/+$/, "")}${u.search}`;
+	} catch {
+		return url.trim().toLowerCase();
+	}
+}
+
+async function findOpenTabTitle(normalizedUrl: string): Promise<string | undefined> {
+	try {
+		if (typeof chrome === "undefined" || !chrome.tabs?.query) return undefined;
+		const key = samePageKey(normalizedUrl);
+		const tabs = await chrome.tabs.query({});
+		for (const tab of tabs) {
+			if (!tab.url || !tab.title) continue;
+			if (samePageKey(tab.url) === key && isUsableTitle(tab.title)) {
+				const cleaned = cleanSiteTitle(tab.title, normalizedUrl);
+				if (cleaned) return cleaned;
+			}
+		}
+	} catch {
+		/* ignore tabs query errors */
+	}
+	return undefined;
+}
+
+function extractTitleFromDoc(
+	doc: Document,
+	targetUrl: string,
+	manifestMeta?: { name?: string; short_name?: string },
+): string | undefined {
+	let isRoot = true;
+	try {
+		const u = new URL(targetUrl);
+		isRoot = (u.pathname === "/" || u.pathname === "") && !u.search;
+	} catch {
+		/* ignore */
+	}
+
+	const metaContent = (selector: string) => doc.querySelector(selector)?.getAttribute("content")?.trim();
+	const appTitle = metaContent('meta[name="apple-mobile-web-app-title"]') || metaContent('meta[name="application-name"]');
+	const ogSiteName = metaContent('meta[property="og:site_name"]');
+	const ogTitle = metaContent('meta[property="og:title"]') || metaContent('meta[name="twitter:title"]');
+	const docTitle = doc.querySelector("title")?.textContent?.trim();
+	const h1Title = doc.querySelector("h1")?.textContent?.trim();
+
+	const orderedCandidates = isRoot
+		? [
+				manifestMeta?.short_name,
+				appTitle,
+				ogSiteName,
+				manifestMeta?.name,
+				docTitle,
+				ogTitle,
+				h1Title && h1Title.length <= 24 ? h1Title : undefined,
+			]
+		: [
+				ogTitle,
+				docTitle,
+				h1Title && h1Title.length <= 32 ? h1Title : undefined,
+				appTitle,
+				ogSiteName,
+				manifestMeta?.short_name,
+			];
+
+	const hostNoTld = hostname(targetUrl).toLowerCase();
+	for (const raw of orderedCandidates) {
+		if (!isUsableTitle(raw)) continue;
+		const cleaned = cleanSiteTitle(raw, targetUrl);
+		if (!cleaned || cleaned.toLowerCase() === hostNoTld) continue;
+		return cleaned;
+	}
+	// Accept a title matching hostname if nothing more descriptive was found
+	for (const raw of orderedCandidates) {
+		if (!isUsableTitle(raw)) continue;
+		const cleaned = cleanSiteTitle(raw, targetUrl);
+		if (cleaned) return cleaned;
+	}
+	return undefined;
 }
 
 function probeCandidate(
@@ -172,19 +360,33 @@ function probeCandidate(
 }
 
 /**
- * Scrape candidate high-res icons from a target website:
- * 1. Parses the page's HTML <link rel="apple-touch-icon" | "icon" | "mask-icon" | "manifest"> & tile meta.
- * 2. Follows Web App Manifest icons when declared.
- * 3. Includes standard root paths (/apple-touch-icon.png, /favicon.svg, /favicon.ico) and HD icon services.
- * Probes all candidates concurrently and returns verified square-ish icons sorted sharpest-first.
+ * Scrape site title and candidate high-res icons from a target website:
+ * 1. Checks open browser tabs for an instant JS-rendered title match (handles SPAs & logged-in pages).
+ * 2. Parses the page's HTML `<title>`, OpenGraph/application meta tags, and `<link>` icons (charset-aware).
+ * 3. Follows Web App Manifest `short_name` / `name` and icons when declared.
+ * 4. Includes standard root paths (`/apple-touch-icon.png`, `/favicon.svg`, `/favicon.ico`) and HD icon services.
+ * Fires `onTitle` as soon as a clean title is resolved (before image probing finishes) for snappy UI auto-fill.
  */
-export async function discoverSiteIcons(rawUrl: string, signal?: AbortSignal): Promise<DiscoveredIcon[]> {
+export async function discoverSiteMeta(
+	rawUrl: string,
+	signal?: AbortSignal,
+	onTitle?: (title: string) => void,
+): Promise<DiscoveredSiteMeta> {
 	const normalized = normalizeUrl(rawUrl);
-	if (!normalized) return [];
+	if (!normalized) return { icons: [] };
 
 	const u = new URL(normalized);
 	const origin = u.origin;
 	const host = hostname(normalized);
+
+	let discoveredTitle: string | undefined;
+	const emitTitle = (candidate: string | undefined) => {
+		if (!candidate || signal?.aborted) return;
+		discoveredTitle = candidate;
+		onTitle?.(candidate);
+	};
+
+	const tabTitlePromise = findOpenTabTitle(normalized);
 
 	interface RawCandidate {
 		url: string;
@@ -201,12 +403,21 @@ export async function discoverSiteIcons(rawUrl: string, signal?: AbortSignal): P
 		raw.push({ url, source, label, hintSize, hintSvg: hintSvg || /\.svg(\?|$)/i.test(url) });
 	};
 
+	const tabTitle = await tabTitlePromise;
+	if (tabTitle) emitTitle(tabTitle);
+
 	// 1. Fetch & parse the website's own HTML
 	const page = await fetchTextWithTimeout(normalized, signal);
 	if (page && !signal?.aborted) {
 		const doc = new DOMParser().parseFromString(page.text, "text/html");
 		const baseHref = doc.querySelector("base[href]")?.getAttribute("href");
 		const baseUrl = resolveRelative(baseHref, page.finalUrl) ?? page.finalUrl;
+
+		// Emit preliminary HTML title right away if no open-tab title matched yet
+		if (!discoveredTitle) {
+			const htmlTitle = extractTitleFromDoc(doc, page.finalUrl);
+			if (htmlTitle) emitTitle(htmlTitle);
+		}
 
 		// <link> icons
 		for (const link of doc.querySelectorAll("link[rel][href]")) {
@@ -227,14 +438,22 @@ export async function discoverSiteIcons(rawUrl: string, signal?: AbortSignal): P
 		const msTile = doc.querySelector('meta[name="msapplication-TileImage"]')?.getAttribute("content");
 		add(resolveRelative(msTile, baseUrl), "page", "磁贴图标", 144, false);
 
-		// Web App Manifest icons (often 192px / 512px PNGs)
+		// Web App Manifest name + icons (often 192px / 512px PNGs)
 		const manifestHref = doc.querySelector('link[rel="manifest"]')?.getAttribute("href");
 		const manifestUrl = resolveRelative(manifestHref, baseUrl);
 		if (manifestUrl && !signal?.aborted) {
 			const mf = await fetchTextWithTimeout(manifestUrl, signal);
 			if (mf) {
 				try {
-					const parsed = JSON.parse(mf.text) as { icons?: { src?: string; sizes?: string; type?: string }[] };
+					const parsed = JSON.parse(mf.text) as {
+						name?: string;
+						short_name?: string;
+						icons?: { src?: string; sizes?: string; type?: string }[];
+					};
+					if (!tabTitle) {
+						const refinedTitle = extractTitleFromDoc(doc, page.finalUrl, parsed);
+						if (refinedTitle && refinedTitle !== discoveredTitle) emitTitle(refinedTitle);
+					}
 					for (const ic of (parsed.icons ?? []).slice(0, 8)) {
 						add(
 							resolveRelative(ic.src, mf.finalUrl),
@@ -267,15 +486,15 @@ export async function discoverSiteIcons(rawUrl: string, signal?: AbortSignal): P
 		);
 	}
 
-	if (signal?.aborted) return [];
+	if (signal?.aborted) return { title: discoveredTitle, icons: [] };
 
 	// Probe up to 14 best candidates concurrently
 	const sortedRaw = raw.sort((a, b) => (b.hintSvg ? 1000 : b.hintSize) - (a.hintSvg ? 1000 : a.hintSize)).slice(0, 14);
 	const probed = await Promise.all(sortedRaw.map((c) => probeCandidate(c.url, c.source, c.label, c.hintSvg)));
-	if (signal?.aborted) return [];
+	if (signal?.aborted) return { title: discoveredTitle, icons: [] };
 
 	const sourceRank: Record<DiscoveredIcon["source"], number> = { page: 4, manifest: 3, root: 2, service: 1 };
-	return probed
+	const icons = probed
 		.filter((x): x is DiscoveredIcon => !!x)
 		.sort((a, b) => {
 			const sa = a.isSvg ? 512 : Math.max(a.width, a.height);
@@ -284,4 +503,10 @@ export async function discoverSiteIcons(rawUrl: string, signal?: AbortSignal): P
 			return sourceRank[b.source] - sourceRank[a.source];
 		})
 		.slice(0, 8);
+	return { title: discoveredTitle, icons };
+}
+
+export async function discoverSiteIcons(rawUrl: string, signal?: AbortSignal): Promise<DiscoveredIcon[]> {
+	const res = await discoverSiteMeta(rawUrl, signal);
+	return res.icons;
 }
