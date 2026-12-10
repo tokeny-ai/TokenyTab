@@ -35,7 +35,7 @@ import { type FolderStatus, getFolderStatus, grantFolderAccess, pickFolder } fro
 import { clearMemories, deleteMemoryById, listMemories, MEMORY_CATEGORY_LABELS, type MemoryCategory, type MemoryItem, saveMemory } from "../../shared/features/memory";
 import { listSkills } from "../../shared/features/skills";
 import { defaultCityForLocale, type LanguagePref, resolveLocale } from "../../shared/i18n";
-import { resetNavToLocale } from "../../shared/nav";
+import { applyLocaleNavDefaults } from "../../shared/nav";
 import { isSearchTemplate, SEARCH_ENGINES, searchEngineLabel, type SearchEngineId } from "../../shared/search";
 import {
 	type CustomApiProtocol,
@@ -1062,14 +1062,14 @@ function General({ draft, set }: { draft: Settings; set: Patch }) {
 		setApplying(true);
 		try {
 			await Promise.all([
-				resetNavToLocale(target),
+				applyLocaleNavDefaults(target),
 				resetToolsToLocale(target),
 				saveSettings({
 					city: defaultCityForLocale(target),
 					searchEngine: target === "en" ? "google" : "bing",
 				}),
 			]);
-			toast(t("已切换到当前语言的常用网站、搜索引擎与默认网站工具", "Switched default sites, search engine, and site tools to your language"));
+			toast(t("已切换到当前语言的常用网站、搜索引擎与默认网站工具（已保留自定义网站与分组）", "Switched regional sites, search engine & tools (custom sites and groups preserved)"));
 		} finally {
 			setApplying(false);
 		}
@@ -1100,7 +1100,7 @@ function General({ draft, set }: { draft: Settings; set: Patch }) {
 				</Row>
 				<Row
 					label={t("地区默认配置", "Regional Defaults")}
-					hint={t("一键切换导航常用网站、搜索引擎、默认城市和推荐网站工具（不影响已保存的自定义工具）", "Reset navigation sites, search engine, city & recommended site tools for the selected language")}
+					hint={t("一键切换导航常用网站、搜索引擎、默认城市和推荐网站工具（自动保留已添加的自定义网站、分组与工具）", "Switch regional preset sites, search engine, city & recommended site tools (preserves your custom sites, groups, and tools)")}
 				>
 					<button type="button" className="btn sm" disabled={applying} onClick={() => void applyLocaleDefaults()}>
 						<Icon name="globe" size="s" />
@@ -1760,8 +1760,22 @@ function About() {
 	const { toast } = useShell();
 	const status = useUpdateStatus();
 	const check = useAsyncAction();
+	const quickBackup = useAsyncAction();
 	const currentTag = formatTag(currentAppVersion());
 	const dateFmt = locale === "en" ? "en-US" : "zh-CN";
+
+	const runQuickBackup = () =>
+		quickBackup.run(async () => {
+			const { zip, manifest } = await exportBackup(true);
+			const name = backupFileName(new Date(manifest.exportedAt));
+			const url = URL.createObjectURL(zip);
+			const a = document.createElement("a");
+			a.href = url;
+			a.download = name;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 60_000);
+			toast(t(`已导出升级备份 ${name}`, `Exported backup ${name}`));
+		});
 
 	const runCheck = () =>
 		check.run(async (signal) => {
@@ -1833,7 +1847,11 @@ function About() {
 							: status.releaseName
 					}
 					actions={
-						<div className="row" style={{ gap: 8 }}>
+						<div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+							<button type="button" className="btn sm" disabled={quickBackup.busy} onClick={() => void runQuickBackup()}>
+								<Icon name="shield" size="s" />
+								{quickBackup.busy ? t("备份中…", "Backing up…") : t("升级前导出备份", "Export Backup")}
+							</button>
 							{status.zipAsset && (
 								<a className="btn primary sm st-ext-btn" href={status.zipAsset.downloadUrl} target="_blank" rel="noopener noreferrer">
 									<Icon name="download" size="s" />
@@ -1854,8 +1872,8 @@ function About() {
 						<Icon name="sparkles" size="s" />
 						<div>
 							{t(
-								"升级提示：下载最新 .zip 压缩包解压覆盖原扩展目录，并在 chrome://extensions 点击「重新加载」即可完成升级；所有本地对话、配置与知识库数据均会完整保留。",
-								"How to upgrade: extract the latest .zip over your existing extension folder and click Reload on chrome://extensions. All local chats, settings, and knowledge data stay intact.",
+								"升级提示：若通过应用商店安装会自动无感更新；若通过本地压缩包手动安装，请直接解压覆盖原扩展文件夹后在 chrome://extensions 点击「重新加载」——切勿先点「移除」旧扩展或从新文件夹路径加载，否则浏览器会分配全新扩展 ID 导致读不到旧数据（也可先点右上角「升级前导出备份」双保险）。",
+								"How to upgrade: store installs update automatically. For unpacked .zip installs, extract directly over your existing extension folder and click Reload on chrome://extensions — do NOT remove the old extension or load from a new folder path, as browsers assign a new extension ID per path.",
 							)}
 						</div>
 					</div>

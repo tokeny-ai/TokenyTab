@@ -10,7 +10,7 @@ import { isOAuthProvider, oauthProviderInfo } from "../../shared/ai/oauth";
 import { providerDisplayName, providerMeta, providerOrderFor } from "../../shared/ai/providerMeta";
 import { type Appearance, saveAppearance, WALLPAPERS, wallpaperLook } from "../../shared/appearance";
 import type { Locale } from "../../shared/i18n";
-import { resetNavToLocale } from "../../shared/nav";
+import { switchNavLocaleIfDefault } from "../../shared/nav";
 import { createCustomChannel, type CustomChannel, finishOnboarding, type Settings, saveSettings, watchOnboarding } from "../../shared/settings";
 import { resetToolsToLocale } from "../../shared/sitetools/store";
 import { Status } from "../cards/CardFrame";
@@ -578,8 +578,9 @@ export function Onboarding() {
 
 	const steps = locale === "en" ? STEPS_EN : STEPS_ZH;
 	const switchLang = async (next: Locale) => {
+		if (next === locale) return;
 		await saveSettings({ language: next });
-		await Promise.all([resetNavToLocale(next), resetToolsToLocale(next)]);
+		await Promise.all([switchNavLocaleIfDefault(next), resetToolsToLocale(next)]);
 	};
 	const pickStyle = (preset: StylePreset) => {
 		setPickedStyle(preset.id);

@@ -7,17 +7,18 @@ import {
 	type NavGroup,
 	type NavSite,
 	normalizeUrl,
+	onNavChange,
 	requestTopSitesAccess,
-	saveNav,
 	siteColor,
 	siteLetter,
 	TOP_SITES_GROUP,
 	topSites,
 	topSitesName,
+	updateNav,
 } from "../../shared/nav";
 import { toolDisplay } from "../../shared/sitetools/i18n";
 import { toolsForUrl } from "../../shared/sitetools/store";
-import { useBi, useLocale, useStoreQuery } from "../hooks";
+import { useBi, useLocale } from "../hooks";
 import { addMenuSection } from "../shell/ContextMenu";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
@@ -46,7 +47,17 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	const t = useBi();
 	const topLabel = topSitesName(locale);
 	const customize = view === "customize";
-	const groups = useStoreQuery<NavGroup[] | undefined>(["kv"], loadNav, undefined);
+	const [groups, setGroups] = useState<NavGroup[]>();
+	useEffect(() => {
+		let alive = true;
+		const refresh = () => void loadNav().then((v) => alive && setGroups(v));
+		refresh();
+		const off = onNavChange(refresh);
+		return () => {
+			alive = false;
+			off();
+		};
+	}, []);
 	const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_GROUP_KEY) ?? "");
 	const [top, setTop] = useState<NavSite[]>([]);
 	const [topAccess, setTopAccess] = useState<boolean>();
@@ -90,11 +101,13 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	};
 
 	const saveGroups = (fn: (gs: NavGroup[]) => NavGroup[]) => {
-		if (groups) void saveNav(fn(groups));
+		setGroups((prev) => (prev ? fn(prev) : prev));
+		void updateNav(fn).then(setGroups);
 	};
 	const saveSites = (fn: (sites: NavSite[]) => NavSite[]) => {
 		if (!group) return;
-		saveGroups((gs) => gs.map((g) => (g.id === group.id ? { ...g, sites: fn(g.sites) } : g)));
+		const groupId = group.id;
+		saveGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, sites: fn(g.sites) } : g)));
 	};
 	/** Remove a tile; the toast's 撤销 puts it back at the same position (re-read, so other edits in between survive). */
 	const removeSite = (s: NavSite) => {
@@ -105,9 +118,9 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 		toast(t(`已移除「${s.title}」`, `Removed "${s.title}"`), {
 			label: t("撤销", "Undo"),
 			run: () =>
-				void loadNav().then((gs) =>
-					saveNav(gs.map((g) => (g.id !== groupId || g.sites.some((x) => x.id === s.id) ? g : { ...g, sites: [...g.sites.slice(0, index), s, ...g.sites.slice(index)] }))),
-				),
+				void updateNav((gs) =>
+					gs.map((g) => (g.id !== groupId || g.sites.some((x) => x.id === s.id) ? g : { ...g, sites: [...g.sites.slice(0, index), s, ...g.sites.slice(index)] })),
+				).then(setGroups),
 		});
 	};
 

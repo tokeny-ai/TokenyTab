@@ -9,6 +9,7 @@
 // permissions) stays as it is.
 import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
 import { dumpStores, RECORD_STORES, replaceStores, type StoreDump } from "./db";
+import { isValidNavGroups, NAV_KV_KEY, NAV_LOCAL_KEY, NAV_SEEDED_KEY, syncNavMirrors } from "./nav";
 import type { Settings } from "./settings";
 
 const FORMAT = "tokenytab-backup";
@@ -176,6 +177,15 @@ export async function restoreBackup(backup: ParsedBackup): Promise<void> {
 
 	const current = await chrome.storage.local.get(null);
 	const next = { ...backup.storage };
+	// Keep durable chrome.storage.local mirrors aligned even when restoring backups exported by <= v0.6.19.
+	for (const [k, v] of backup.dump.kv) {
+		if (k === NAV_KV_KEY && isValidNavGroups(v)) {
+			next[NAV_LOCAL_KEY] = v;
+			next[NAV_SEEDED_KEY] = true;
+		} else if (k.startsWith("card:") && v !== undefined && !(`kv:${k}` in next)) {
+			next[`kv:${k}`] = v;
+		}
+	}
 	if (!backup.manifest.secrets && isPlainObject(next.settings) && current.settings) {
 		const own = current.settings as Settings;
 		const restored = next.settings as unknown as Settings;
@@ -197,4 +207,7 @@ export async function restoreBackup(backup: ParsedBackup): Promise<void> {
 
 	localStorage.clear();
 	for (const [k, v] of Object.entries(backup.localStorage)) localStorage.setItem(k, v);
+	if (isValidNavGroups(next[NAV_LOCAL_KEY])) {
+		await syncNavMirrors(next[NAV_LOCAL_KEY]);
+	}
 }

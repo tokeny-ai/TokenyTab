@@ -112,29 +112,66 @@ export function useKv<T>(key: string, fallback: T): [T, (next: T | ((prev: T) =>
 	const fallbackRef = useRef(fallback);
 	fallbackRef.current = fallback;
 	const latest = useRef(state.value);
+	const mirrorKey = key.startsWith("card:") ? `kv:${key}` : undefined;
 	useEffect(() => {
 		let alive = true;
 		const load = () =>
-			void kvGet<T>(key).then((v) => {
+			void (async () => {
+				let v: T | undefined;
+				let kvOk = true;
+				try {
+					v = await kvGet<T>(key);
+				} catch {
+					kvOk = false;
+				}
+				if (v === undefined && mirrorKey) {
+					try {
+						const stored = await chrome.storage.local.get(mirrorKey);
+						const mirrored = stored[mirrorKey] as T | undefined;
+						if (mirrored !== undefined) {
+							v = mirrored;
+							if (kvOk) void kvSet(key, mirrored).catch(() => {});
+						}
+					} catch {
+						/* ignore storage read errors */
+					}
+				} else if (v !== undefined && mirrorKey) {
+					void chrome.storage.local
+						.get(mirrorKey)
+						.then((stored) => {
+							if (stored[mirrorKey] === undefined) {
+								return chrome.storage.local.set({ [mirrorKey]: v });
+							}
+						})
+						.catch(() => {});
+				}
 				if (!alive) return;
 				latest.current = v ?? fallbackRef.current;
 				setState({ value: latest.current, loaded: true });
-			});
+			})();
 		load();
 		const off = watchStores(["kv"], load);
+		const onStorage = mirrorKey
+			? (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+					if (area === "local" && mirrorKey in changes) load();
+				}
+			: undefined;
+		if (onStorage) chrome.storage.onChanged.addListener(onStorage);
 		return () => {
 			alive = false;
 			off();
+			if (onStorage) chrome.storage.onChanged.removeListener(onStorage);
 		};
-	}, [key]);
+	}, [key, mirrorKey]);
 	const set = useCallback(
 		(next: T | ((prev: T) => T)) => {
 			const value = typeof next === "function" ? (next as (prev: T) => T)(latest.current) : next;
 			latest.current = value;
 			setState({ value, loaded: true });
-			void kvSet(key, value);
+			void kvSet(key, value).catch(() => {});
+			if (mirrorKey) void chrome.storage.local.set({ [mirrorKey]: value }).catch(() => {});
 		},
-		[key],
+		[key, mirrorKey],
 	);
 	return [state.value, set, state.loaded];
 }

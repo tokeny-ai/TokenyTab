@@ -4,6 +4,7 @@ import { hostOf, readTab } from "../shared/browser";
 import { get } from "../shared/db";
 import { findDueAutomations } from "../shared/features/automations";
 import { createNote, finishFocus } from "../shared/records";
+import { migrateNavStorage } from "../shared/nav";
 import { loadFocus, loadSettings, type SettingsRequest, saveFocus, startOnboarding, today } from "../shared/settings";
 import type { WorkerJob, WorkerMessage } from "../shared/types";
 import { installImageRefererRules } from "../shared/imageReferers";
@@ -28,12 +29,17 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 	// Leftovers of the removed Tokeny desktop connection: its keepalive alarm and the toolbar badge it set.
 	void chrome.alarms.clear("desktop-keepalive");
 	void chrome.action.setBadgeText({ text: "" });
+	// Promote legacy IndexedDB nav-groups into chrome.storage.local / sync on update, or restore synced nav on reinstall.
+	const navReady = migrateNavStorage().catch(() => {});
 	// First install: open a new tab, where the setup guide (browser permissions, a model) is waiting.
-	if (reason === chrome.runtime.OnInstalledReason.INSTALL) void startOnboarding().then(() => chrome.tabs.create({}));
+	if (reason === chrome.runtime.OnInstalledReason.INSTALL) {
+		void navReady.then(() => startOnboarding()).then(() => chrome.tabs.create({}));
+	}
 });
 
 // Dynamic rules persist, but re-applying on every worker start keeps them in sync after updates and reloads.
 void installImageRefererRules().catch(() => {});
+void migrateNavStorage().catch(() => {});
 // Ensure the lightweight scheduled-automation ticker alarm exists even across extension restarts.
 void chrome.alarms.get("automation-check").then((a) => {
 	if (!a) void chrome.alarms.create("automation-check", { periodInMinutes: 1, delayInMinutes: 1 });
