@@ -1,6 +1,7 @@
 // Service worker: event wiring only. AI jobs are delegated to the offscreen document because
 // pi-ai lazy-loads provider SDKs with dynamic import(), which service workers do not allow.
 import { hostOf, readTab } from "../shared/browser";
+import { CLOUD_SYNC_PUSH_ALARM, loadCloudAuth, loadCloudSyncState, syncNow, watchLocalMutationsForCloudSync } from "../shared/cloudSync";
 import { get } from "../shared/db";
 import { findDueAutomations } from "../shared/features/automations";
 import { createNote, finishFocus } from "../shared/records";
@@ -13,6 +14,14 @@ const MENU_SAVE_SELECTION = "tokeny-save-selection";
 const MENU_SAVE_PAGE = "tokeny-save-page";
 const MENU_ASK = "tokeny-ask";
 const NUDGE_INTERVAL = 5 * 60_000;
+const CLOUD_SYNC_PERIODIC_ALARM = "cloud-sync-periodic";
+const CLOUD_SYNC_PERIODIC_MINUTES = 5;
+
+async function runBackgroundCloudSync(): Promise<void> {
+	const [auth, state] = await Promise.all([loadCloudAuth(), loadCloudSyncState()]);
+	if (!auth || !state.autoSync) return;
+	await syncNow({ source: "auto" }).catch(() => {});
+}
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
 	chrome.contextMenus.removeAll(() => {
@@ -22,6 +31,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 	});
 	void chrome.alarms.create("brief-check", { periodInMinutes: 30, delayInMinutes: 1 });
 	void chrome.alarms.create("automation-check", { periodInMinutes: 1, delayInMinutes: 1 });
+	void chrome.alarms.create(CLOUD_SYNC_PERIODIC_ALARM, { periodInMinutes: CLOUD_SYNC_PERIODIC_MINUTES, delayInMinutes: 2 });
 	// Installs and updates can reset dynamic rules after the worker's startup call already ran.
 	void installImageRefererRules().catch(() => {});
 	// Earlier versions cached an AI summary for 工作现场 here; the card now reads browsing history directly.
@@ -40,10 +50,16 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 // Dynamic rules persist, but re-applying on every worker start keeps them in sync after updates and reloads.
 void installImageRefererRules().catch(() => {});
 void migrateNavStorage().catch(() => {});
-// Ensure the lightweight scheduled-automation ticker alarm exists even across extension restarts.
+// Ensure the lightweight scheduled-automation and cloud-sync alarms exist even across extension restarts.
 void chrome.alarms.get("automation-check").then((a) => {
 	if (!a) void chrome.alarms.create("automation-check", { periodInMinutes: 1, delayInMinutes: 1 });
 });
+void chrome.alarms.get(CLOUD_SYNC_PERIODIC_ALARM).then((a) => {
+	if (!a) void chrome.alarms.create(CLOUD_SYNC_PERIODIC_ALARM, { periodInMinutes: CLOUD_SYNC_PERIODIC_MINUTES, delayInMinutes: 2 });
+});
+
+// Watch local data mutations (IndexedDB BroadcastChannel + chrome.storage.local) and schedule debounced cloud sync.
+watchLocalMutationsForCloudSync();
 
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
@@ -98,6 +114,9 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 		for (const rule of due) {
 			await runInOffscreen({ type: "run-automation", id: rule.id });
 		}
+	}
+	if (alarm.name === CLOUD_SYNC_PUSH_ALARM || alarm.name === CLOUD_SYNC_PERIODIC_ALARM) {
+		await runBackgroundCloudSync();
 	}
 	if (alarm.name === "focus-end") {
 		const session = await finishFocus();

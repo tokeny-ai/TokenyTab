@@ -20,6 +20,7 @@ const SCOPE_LABELS = {
 	ci: "构建与发布",
 	release: "构建与发布",
 	backup: "数据备份",
+	sync: "云同步",
 	settings: "设置",
 	oauth: "OAuth 登录",
 	weather: "天气",

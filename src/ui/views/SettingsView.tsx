@@ -3,6 +3,19 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { backupFileName, exportBackup, type ParsedBackup, readBackup, restoreBackup } from "../../shared/backup";
+import {
+	type CloudLoginStep,
+	type CloudSnapshotSummary,
+	DEFAULT_CLOUD_SYNC_URL,
+	deleteAllCloudData,
+	listCloudSnapshots,
+	logoutCloud,
+	normalizeSyncServerUrl,
+	rollbackCloudSnapshot,
+	startTokenyLogin,
+	syncNow,
+	updateCloudSyncPrefs,
+} from "../../shared/cloudSync";
 import { VOLCENGINE_PROVIDER } from "../../shared/ai/cnProviders";
 import { pingModel } from "../../shared/ai/complete";
 import {
@@ -51,7 +64,7 @@ import type { Skill } from "../../shared/types";
 import { checkLatestRelease, currentAppVersion, formatTag, GITHUB_RELEASES_URL, GITHUB_REPO_URL } from "../../shared/update";
 import { Status } from "../cards/CardFrame";
 import { Markdown } from "../components/Markdown";
-import { useAsyncAction, useBi, useLocale, usePermission, useSettings, useStoreQuery, useUpdateStatus } from "../hooks";
+import { useAsyncAction, useBi, useCloudAuth, useCloudSyncState, useLocale, usePermission, useSettings, useStoreQuery, useUpdateStatus } from "../hooks";
 import { ToolIcon } from "../overlays/ToolIcon";
 import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
@@ -1286,6 +1299,524 @@ const countsText = (counts: Record<string, number>, locale: "zh-CN" | "en") =>
 
 const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
+function CloudSync() {
+	const { toast } = useShell();
+	const locale = useLocale();
+	const t = useBi();
+	const auth = useCloudAuth();
+	const sync = useCloudSyncState();
+	const dateFmt = locale === "en" ? "en-US" : "zh-CN";
+
+	const [loginBusy, setLoginBusy] = useState(false);
+	const [loginStep, setLoginStep] = useState<CloudLoginStep>();
+	const [loginError, setLoginError] = useState<string>();
+	const [manualCode, setManualCode] = useState("");
+	const abortRef = useRef<AbortController | undefined>(undefined);
+	const manualResolveRef = useRef<((value: string) => void) | undefined>(undefined);
+
+	const [deviceName, setDeviceName] = useState("");
+	const [serverUrl, setServerUrl] = useState(DEFAULT_CLOUD_SYNC_URL);
+	const [snapshots, setSnapshots] = useState<CloudSnapshotSummary[]>([]);
+	const [maxHistory, setMaxHistory] = useState(5);
+	const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+	const [snapshotsError, setSnapshotsError] = useState<string>();
+	const [confirmRollback, setConfirmRollback] = useState<CloudSnapshotSummary>();
+	const [confirmWipe, setConfirmWipe] = useState(false);
+
+	const syncAction = useAsyncAction();
+	const rollbackAction = useAsyncAction();
+	const wipeAction = useAsyncAction();
+
+	useEffect(() => {
+		if (sync?.deviceName !== undefined) setDeviceName(sync.deviceName);
+		if (sync?.serverUrl !== undefined) setServerUrl(sync.serverUrl);
+	}, [sync?.deviceName, sync?.serverUrl]);
+
+	useEffect(() => {
+		return () => {
+			abortRef.current?.abort();
+			abortRef.current = undefined;
+			manualResolveRef.current = undefined;
+		};
+	}, []);
+
+	const refreshSnapshots = async () => {
+		if (!auth) {
+			setSnapshots([]);
+			return;
+		}
+		setSnapshotsLoading(true);
+		setSnapshotsError(undefined);
+		try {
+			const res = await listCloudSnapshots();
+			setSnapshots(res.items);
+			setMaxHistory(res.maxHistoryCount);
+		} catch (err) {
+			setSnapshotsError((err as Error).message || t("获取历史快照失败", "Failed to load cloud snapshots"));
+		} finally {
+			setSnapshotsLoading(false);
+		}
+	};
+
+	useEffect(() => {
+		void refreshSnapshots();
+	}, [auth?.sessionId, sync?.lastSyncedRevision]);
+
+	const cancelLogin = () => {
+		abortRef.current?.abort();
+		abortRef.current = undefined;
+		manualResolveRef.current = undefined;
+		setLoginBusy(false);
+		setLoginStep(undefined);
+	};
+
+	const startLogin = async () => {
+		abortRef.current?.abort();
+		const controller = new AbortController();
+		abortRef.current = controller;
+		setLoginBusy(true);
+		setLoginError(undefined);
+		setManualCode("");
+		setLoginStep({ phase: "starting", message: t("正在准备 Tokeny 安全授权…", "Preparing Tokeny sign-in…") });
+
+		const manualPromise = new Promise<string>((resolve) => {
+			manualResolveRef.current = resolve;
+		});
+
+		try {
+			const res = await startTokenyLogin({
+				signal: controller.signal,
+				manualInput: manualPromise,
+				onStep: (step) => {
+					if (!controller.signal.aborted) setLoginStep(step);
+				},
+			});
+			if (controller.signal.aborted) return;
+			setLoginStep(undefined);
+			if (res.syncError) {
+				toast(t(`已登录 Tokeny，首次同步遇到问题：${res.syncError}`, `Signed in; initial sync failed: ${res.syncError}`));
+			} else if (res.sync?.outcome === "pulled") {
+				toast(t("已登录并同步云端最新工作台数据", "Signed in and restored latest cloud workspace"));
+			} else {
+				toast(t("已登录 Tokeny 并完成首次云同步", "Signed in to Tokeny and synced"));
+			}
+			void refreshSnapshots();
+		} catch (err) {
+			if (!controller.signal.aborted) {
+				setLoginError((err as Error).message || t("Tokeny 登录失败，请重试", "Tokeny sign-in failed"));
+			}
+		} finally {
+			if (abortRef.current === controller) {
+				abortRef.current = undefined;
+				manualResolveRef.current = undefined;
+				setLoginBusy(false);
+			}
+		}
+	};
+
+	const runManualSync = (force = false) =>
+		syncAction.run(async () => {
+			const res = await syncNow({ source: "manual", force });
+			if (res.outcome === "pushed") {
+				toast(t(`已上传新快照至云端（版本 #${res.revision ?? 1}）`, `Uploaded cloud snapshot (Rev #${res.revision ?? 1})`));
+			} else if (res.outcome === "pulled") {
+				toast(t(`已拉取云端最新数据（版本 #${res.revision ?? 1}）`, `Restored latest cloud data (Rev #${res.revision ?? 1})`));
+			} else if (res.outcome === "noop") {
+				toast(t("本地与云端已是最新一致，无需上传", "Already up to date with cloud"));
+			}
+			await refreshSnapshots();
+		});
+
+	const runRollback = (snap: CloudSnapshotSummary) =>
+		rollbackAction.run(async () => {
+			await rollbackCloudSnapshot(snap.id);
+			setConfirmRollback(undefined);
+			toast(t(`已恢复至版本 #${snap.revision}，正在刷新页面…`, `Restored revision #${snap.revision}, reloading…`));
+			location.reload();
+		});
+
+	const runWipeCloud = () =>
+		wipeAction.run(async () => {
+			await deleteAllCloudData();
+			setConfirmWipe(false);
+			setSnapshots([]);
+			toast(t("已清空云端所有同步快照（本机数据保持不变）", "Deleted all cloud sync snapshots (local data untouched)"));
+		});
+
+	const saveDeviceName = async () => {
+		const trimmed = deviceName.trim();
+		if (!trimmed || trimmed === sync?.deviceName) return;
+		await updateCloudSyncPrefs({ deviceName: trimmed });
+		toast(t("已更新设备名称", "Device name saved"));
+	};
+
+	const saveServerUrl = async (raw: string) => {
+		const normalized = normalizeSyncServerUrl(raw);
+		setServerUrl(normalized);
+		if (normalized === sync?.serverUrl) return;
+		await updateCloudSyncPrefs({ serverUrl: normalized });
+		setSnapshots([]);
+		toast(t(`已切换云同步服务地址为 ${normalized}`, `Updated sync server to ${normalized}`));
+	};
+
+	const displayName = auth?.user.nickname || auth?.user.mobileMasked || "Tokeny";
+	const avatarInitial = Array.from(displayName.trim())[0]?.toUpperCase() || "T";
+	const isSyncing = syncAction.busy || sync?.status === "syncing";
+	const needsReauth = !auth && sync?.status === "needs_reauth";
+	const usedBytes = sync?.quota?.usedBytes ?? snapshots.reduce((sum, s) => sum + s.sizeBytes, 0);
+
+	return (
+		<>
+			<PageHead
+				icon={<span className="st-page-ico"><Icon name="cloud" /></span>}
+				title={t("Tokeny 云同步", "Tokeny Cloud Sync")}
+				hint={t(
+					"接入 Tokeny 统一账号体系，自动将工作台数据压缩为 zip 同步至阿里云 OSS，默认采用静默最新覆盖（LWW）并保留最近 5 份云端历史版本。",
+					"Sign in with Tokeny to auto-sync your workspace as a .zip archive to cloud storage with silent Last-Write-Wins and 5-version rollback.",
+				)}
+			/>
+
+			<Section
+				title={t("Tokeny 账号", "Tokeny Account")}
+				hint={t("授权采用 PKCE S256 流程，仅用于云同步身份隔离，TokenyTab 仍保持纯自备密钥（BYOK）模式。", "Uses PKCE S256 SSO purely for cloud sync isolation; TokenyTab keeps your BYOK model setup.")}
+			>
+				{auth ? (
+					<div className="st-sync-profile">
+						{auth.user.avatarUrl ? (
+							<img className="st-sync-avatar" src={auth.user.avatarUrl} alt="" />
+						) : (
+							<span className="st-sync-avatar fallback" aria-hidden="true">
+								{avatarInitial}
+							</span>
+						)}
+						<div className="grow min-w-0">
+							<div className="st-sync-name">
+								<b>{displayName}</b>
+								<span className="st-state on">{t("已登录", "Signed in")}</span>
+							</div>
+							<div className="meta ellipsis">
+								{auth.user.mobileMasked || `ID ${auth.user.memberId}`} · {sync?.deviceName || auth.deviceName}
+							</div>
+						</div>
+						<div className="row" style={{ gap: 8, flexShrink: 0 }}>
+							<button type="button" className="btn sm" disabled={loginBusy} onClick={() => void startLogin()}>
+								<Icon name="refresh" size="s" />
+								{t("重新授权", "Re-authorize")}
+							</button>
+							<button
+								type="button"
+								className="btn ghost sm"
+								onClick={async () => {
+									await logoutCloud();
+									setSnapshots([]);
+									toast(t("已退出 Tokeny 云同步（本机数据已保留）", "Signed out (local data kept)"));
+								}}
+							>
+								<Icon name="log-out" size="s" />
+								{t("退出登录", "Sign out")}
+							</button>
+						</div>
+					</div>
+				) : (
+					<div className="st-oauth">
+						<div className="st-oauth-top">
+							<div className="grow">
+								<div className="st-oauth-title">
+									<span>{t("Tokeny 统一账号单点登录", "Tokeny Single Sign-On")}</span>
+									<span className="tag api">PKCE S256</span>
+									{needsReauth && <span className="tag">{t("登录已过期", "Session expired")}</span>}
+								</div>
+								<p className="st-oauth-desc">
+									{needsReauth
+										? t("当前设备的 Tokeny 登录凭证已过期，请重新授权以恢复跨设备自动同步。", "Your session expired on this device. Sign in again to resume auto-sync.")
+										: t("点击后将在新标签页打开 Tokeny 授权确认页，授权完成后自动返回并同步你的导航、卡片、笔记、任务与设置。", "Opens Tokeny's authorization page in a new tab and returns automatically to start syncing.")}
+								</p>
+							</div>
+							<div className="st-oauth-acts">
+								{loginBusy ? (
+									<button type="button" className="btn sm" onClick={cancelLogin}>
+										{t("取消登录", "Cancel")}
+									</button>
+								) : (
+									<button type="button" className="btn primary sm" onClick={() => void startLogin()}>
+										<Icon name="cloud" size="s" />
+										{needsReauth ? t("重新登录 Tokeny", "Re-sign in") : t("使用 Tokeny 账号登录", "Sign in with Tokeny")}
+									</button>
+								)}
+							</div>
+						</div>
+
+						{loginBusy && loginStep && (
+							<div className="st-oauth-flow" aria-live="polite">
+								<div className="st-oauth-msg">{loginStep.message}</div>
+								{loginStep.phase === "browser_redirect" && loginStep.authUrl && (
+									<div className="st-oauth-pkce">
+										<div className="row">
+											<a className="btn sm" href={loginStep.authUrl} target="_blank" rel="noopener noreferrer">
+												{t("重新打开 Tokeny 授权页", "Re-open Tokeny Auth")}
+												<Icon name="ext" size="s" />
+											</a>
+										</div>
+										<div className="st-oauth-manual">
+											<input
+												className="inp mono"
+												value={manualCode}
+												placeholder={t("若未自动跳回，可粘贴授权完成页显示的授权码或完整链接", "Paste authorization code or callback URL if not redirected")}
+												onChange={(e) => setManualCode(e.target.value)}
+											/>
+											<button
+												type="button"
+												className="btn sm"
+												disabled={!manualCode.trim()}
+												onClick={() => manualResolveRef.current?.(manualCode.trim())}
+											>
+												{t("提交", "Submit")}
+											</button>
+										</div>
+									</div>
+								)}
+							</div>
+						)}
+
+						{loginError && !loginBusy && (
+							<div className="st-oauth-err" role="alert">
+								{loginError}
+							</div>
+						)}
+					</div>
+				)}
+
+				<div className="st-note">
+					<Icon name="shield" size="s" />
+					<div>
+						{t(
+							"敏感凭证严格隔离：云端 zip 压缩包仅包含工作台数据（导航、首页卡片、对话、笔记、任务、工作区、简报、技能、定时任务、网站工具、常规设置与壁纸），绝不同步你的模型 API Key、第三方 OAuth 授权信息、个人自动填表资料（formProfile）及本地文件夹句柄；跨设备同步或回滚时会自动保留本机已有密钥与资料。",
+							"Strict credential isolation: cloud .zip archives include your workbench data (sites, cards, chats, notes, tasks, workspaces, briefs, skills, automations, site tools, settings, and wallpaper) while NEVER uploading API keys, third-party OAuth tokens, personal form-fill profile, or local folder handles.",
+						)}
+					</div>
+				</div>
+			</Section>
+
+			<Section
+				title={t("同步状态与偏好", "Sync Status & Preferences")}
+				hint={t("开启自动同步后，数据变更将在约 20 秒防抖后自动静默上传，并在打开新标签页及后台每 5 分钟检查同步。", "When enabled, edits upload automatically after a ~20s debounce and sync silently on new tab open and every 5 minutes.")}
+			>
+				{auth && (
+					<Row
+						label={t("当前同步状态", "Sync Status")}
+						hint={
+							<span aria-live="polite">
+								{isSyncing
+									? t("正在与 Tokeny 云端核对并同步数据…", "Checking and syncing with Tokeny Cloud…")
+									: sync?.lastSyncedAt
+										? t(
+												`版本 #${sync.lastSyncedRevision || 1} · 最近同步于 ${new Date(sync.lastSyncedAt).toLocaleString(dateFmt, { dateStyle: "medium", timeStyle: "short" })}`,
+												`Revision #${sync.lastSyncedRevision || 1} · Last synced ${new Date(sync.lastSyncedAt).toLocaleString(dateFmt, { dateStyle: "medium", timeStyle: "short" })}`,
+											)
+										: t("尚未完成首次云端同步", "Not synced yet")}
+							</span>
+						}
+					>
+						<div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+							<span className={`st-state${sync?.status === "error" ? " err" : isSyncing ? "" : sync?.lastSyncedAt ? " on" : ""}`}>
+								{isSyncing ? t("同步中…", "Syncing…") : sync?.status === "error" ? t("同步异常", "Error") : sync?.lastSyncedAt ? t("已同步", "Synced") : t("待同步", "Pending")}
+							</span>
+							<button type="button" className="btn primary sm" disabled={isSyncing} onClick={() => void runManualSync(false)}>
+								<Icon name="refresh" size="s" className={isSyncing ? "tk-spin" : undefined} />
+								{isSyncing ? t("同步中…", "Syncing…") : t("立即同步", "Sync Now")}
+							</button>
+						</div>
+					</Row>
+				)}
+				{auth && sync?.status === "error" && sync.lastError && (
+					<div className="st-sync-err" role="alert">
+						<Icon name="alert" size="s" />
+						<span className="grow">{sync.lastError}</span>
+					</div>
+				)}
+				<Row label={t("跨设备自动同步", "Automatic Cross-Device Sync")} hint={t("静默按最后修改时间（LWW）自动同步，不弹窗打断工作", "Silent Last-Write-Wins sync without blocking conflict popups")}>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={sync?.autoSync !== false}
+						aria-label={t("跨设备自动同步", "Automatic Cross-Device Sync")}
+						className={`switch${sync?.autoSync !== false ? " on" : ""}`}
+						onClick={() => void updateCloudSyncPrefs({ autoSync: !(sync?.autoSync !== false) })}
+					/>
+				</Row>
+				<Row label={t("本机设备名称", "Device Name")} hint={t("用于区分云端历史快照由哪台设备上传（如：公司 Mac / 家里台式机）", "Shown in cloud snapshot history to identify which device uploaded it")}>
+					<div className="row" style={{ gap: 8, width: "100%", maxWidth: 380 }}>
+						<input
+							className="inp grow"
+							value={deviceName}
+							maxLength={64}
+							placeholder={t("例如：办公 Chrome", "e.g. Work Chrome")}
+							onChange={(e) => setDeviceName(e.target.value)}
+							onBlur={() => void saveDeviceName()}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") void saveDeviceName();
+							}}
+						/>
+						{deviceName.trim() !== (sync?.deviceName ?? "") && (
+							<button type="button" className="btn sm" onClick={() => void saveDeviceName()}>
+								{t("保存", "Save")}
+							</button>
+						)}
+					</div>
+				</Row>
+				<details className="st-sync-adv">
+					<summary>{t("高级设置：云同步服务地址", "Advanced: Sync Server URL")}</summary>
+					<div className="st-sync-adv-body">
+						<div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+							<input
+								className="inp mono grow"
+								value={serverUrl}
+								placeholder={DEFAULT_CLOUD_SYNC_URL}
+								spellCheck={false}
+								onChange={(e) => setServerUrl(e.target.value)}
+							/>
+							<button type="button" className="btn sm" onClick={() => void saveServerUrl(serverUrl)}>
+								{t("应用地址", "Apply")}
+							</button>
+							{serverUrl !== DEFAULT_CLOUD_SYNC_URL && (
+								<button type="button" className="btn ghost sm" onClick={() => void saveServerUrl(DEFAULT_CLOUD_SYNC_URL)}>
+									{t("恢复官方地址", "Reset Default")}
+								</button>
+							)}
+						</div>
+						<p className="meta" style={{ margin: "6px 0 0" }}>
+							{t(
+								"默认为 Tokeny 官方云同步节点（https://tab.tokeny-ai.com）；仅允许 https:// 或本地开发 http://127.0.0.1 / localhost。更换地址会自动退出当前会话。",
+								"Defaults to Tokeny's official sync service (https://tab.tokeny-ai.com). Supports https:// or localhost for local dev. Changing servers signs out the current session.",
+							)}
+						</p>
+					</div>
+				</details>
+			</Section>
+
+			{auth && (
+				<Section
+					title={t(`云端历史快照（保留最近 ${maxHistory} 份）`, `Cloud History Snapshots (Latest ${maxHistory})`)}
+					hint={t("每次同步自动保留历史版本。若某台设备误删或覆盖了数据，可一键回滚至任意历史快照并同步到全部设备。", "Up to 5 recent snapshots are kept in cloud storage. Roll back anytime and all devices will converge cleanly.")}
+					actions={
+						<div className="row" style={{ gap: 8 }}>
+							<span className="meta">
+								{t(`${snapshots.length}/${maxHistory} 份 · ${fileSize(usedBytes)}`, `${snapshots.length}/${maxHistory} · ${fileSize(usedBytes)}`)}
+							</span>
+							<button type="button" className="btn sm" disabled={snapshotsLoading} onClick={() => void refreshSnapshots()}>
+								<Icon name="refresh" size="s" className={snapshotsLoading ? "tk-spin" : undefined} />
+								{t("刷新", "Refresh")}
+							</button>
+						</div>
+					}
+				>
+					{snapshotsError && (
+						<div className="st-sync-err" role="alert">
+							<Icon name="alert" size="s" />
+							<span className="grow">{snapshotsError}</span>
+						</div>
+					)}
+					{confirmRollback && (
+						<div className="st-restore">
+							<div className="st-restore-head">
+								<Icon name="rotate-ccw" size="s" />
+								<b className="grow ellipsis">
+									{t(`确认回滚到版本 #${confirmRollback.revision}？`, `Roll back to Revision #${confirmRollback.revision}?`)}
+								</b>
+							</div>
+							<div className="meta">
+								{new Date(confirmRollback.createdAt).toLocaleString(dateFmt, { dateStyle: "medium", timeStyle: "short" })} · {confirmRollback.deviceName} · {fileSize(confirmRollback.sizeBytes)}
+							</div>
+							<div className="st-restore-counts">{countsText(confirmRollback.counts ?? {}, locale)}</div>
+							<p className="st-note">
+								<Icon name="shield" size="s" />
+								{t(
+									"确认后将从云端下载该版本并替换本机工作台数据，同时在云端生成新的最新版本号使其他设备自动收敛；本机已配置的 API Key、第三方 OAuth 与个人填表资料保持不变。",
+									"Replaces your local workspace with this snapshot and promotes it as the new latest revision across devices. Local API keys, OAuth, and form profile stay intact.",
+								)}
+							</p>
+							<div className="row st-restore-acts">
+								<button type="button" className="btn sm ghost" disabled={rollbackAction.busy} onClick={() => setConfirmRollback(undefined)}>
+									{t("取消", "Cancel")}
+								</button>
+								<button type="button" className="btn sm primary" disabled={rollbackAction.busy} onClick={() => void runRollback(confirmRollback)}>
+									{rollbackAction.busy ? t("正在回滚…", "Rolling back…") : t(`确认恢复版本 #${confirmRollback.revision}`, `Restore Rev #${confirmRollback.revision}`)}
+								</button>
+							</div>
+							<Status action={rollbackAction} label={t("正在下载并校验历史快照…", "Downloading and verifying snapshot…")} />
+						</div>
+					)}
+					{snapshotsLoading && snapshots.length === 0 ? (
+						<div className="st-empty small">{t("正在加载云端历史快照…", "Loading cloud snapshots…")}</div>
+					) : snapshots.length === 0 ? (
+						<div className="st-empty small">
+							<div>{t("云端还没有历史快照，点击上方「立即同步」创建第一份云端备份。", "No cloud snapshots yet. Click Sync Now above to create your first snapshot.")}</div>
+						</div>
+					) : (
+						<div className="st-models">
+							{snapshots.map((snap, idx) => (
+								<div key={snap.id} className={`st-model st-snap-row${idx === 0 ? " on" : ""}`}>
+									<div className="grow min-w-0">
+										<div className="st-model-name">
+											<span className="mono">#{snap.revision}</span>
+											{idx === 0 && <span className="tag ok">{t("当前最新", "Latest")}</span>}
+											{snap.source === "rollback" && <span className="tag local">{t("回滚生成", "Rollback")}</span>}
+											{snap.source === "manual" && <span className="tag">{t("手动同步", "Manual")}</span>}
+											<span className="meta" style={{ fontWeight: 400 }}>
+												{new Date(snap.createdAt).toLocaleString(dateFmt, { dateStyle: "short", timeStyle: "short" })}
+											</span>
+										</div>
+										<div className="meta ellipsis">
+											{snap.deviceName} · {fileSize(snap.sizeBytes)}
+											{snap.appVersion ? ` · v${snap.appVersion}` : ""} · {countsText(snap.counts ?? {}, locale)}
+										</div>
+									</div>
+									<button
+										type="button"
+										className="btn sm"
+										disabled={rollbackAction.busy || isSyncing}
+										onClick={() => setConfirmRollback(snap)}
+									>
+										<Icon name="rotate-ccw" size="s" />
+										{t("恢复此版本", "Restore")}
+									</button>
+								</div>
+							))}
+						</div>
+					)}
+				</Section>
+			)}
+
+			{auth && (
+				<Section
+					title={t("云端数据清理", "Cloud Data Management")}
+					hint={t("仅删除存储于阿里云 OSS 与云同步服务中的压缩包快照，不会删除你本机浏览器里的任何数据。", "Deletes only cloud archives and snapshot history; your local browser data remains untouched.")}
+				>
+					<Row label={t("清空云端全部快照", "Delete All Cloud Data")} hint={t("删除后可随时重新点击「立即同步」再次上传", "You can re-sync anytime afterward")}>
+						{confirmWipe ? (
+							<div className="row" style={{ gap: 8 }}>
+								<button type="button" className="btn ghost sm" disabled={wipeAction.busy} onClick={() => setConfirmWipe(false)}>
+									{t("取消", "Cancel")}
+								</button>
+								<button type="button" className="btn danger sm" disabled={wipeAction.busy} onClick={() => void runWipeCloud()}>
+									<Icon name="trash" size="s" />
+									{wipeAction.busy ? t("清理中…", "Deleting…") : t("确认永久清空", "Confirm Delete")}
+								</button>
+							</div>
+						) : (
+							<button type="button" className="btn ghost sm danger-text" onClick={() => setConfirmWipe(true)}>
+								<Icon name="trash" size="s" />
+								{t("清空云端数据", "Clear Cloud Data")}
+							</button>
+						)}
+					</Row>
+					<Status action={wipeAction} label={t("正在清空云端快照…", "Deleting cloud snapshots…")} />
+				</Section>
+			)}
+		</>
+	);
+}
+
 function Backup() {
 	const locale = useLocale();
 	const t = useBi();
@@ -1331,7 +1862,13 @@ function Backup() {
 			<PageHead
 				icon={<span className="st-page-ico"><Icon name="download" /></span>}
 				title={t("数据备份", "Backup & Restore")}
-				hint={t("TokenyTab 的数据只保存在这个浏览器里。导出成一个 zip 包留作备份，换电脑、重装浏览器或误删后可以从它恢复。", "All TokenyTab data lives locally in this browser. Export a .zip archive to back up or move to another device.")}
+				hint={t("手动导出本地 zip 归档用于离线留档或换机迁移；如需跨设备自动同步，可使用 Tokeny 云同步。", "Export a local .zip archive for offline backup, or enable Tokeny Cloud Sync for automatic cross-device sync.")}
+				actions={
+					<button type="button" className="btn sm" onClick={() => requestSettingsSubpage("sync")}>
+						<Icon name="cloud" size="s" />
+						{t("前往云同步", "Cloud Sync")}
+					</button>
+				}
 			/>
 			<Section title={t("导出", "Export")} hint={t("包含对话、笔记、任务、工作区、简报、技能、首页卡片与导航网站、自建网站工具、设置和外观（含自定义壁纸）。", "Includes chats, notes, tasks, workspaces, briefs, skills, cards, sites, custom tools, settings, and appearance.")}>
 				<Row label={t("包含 API Key", "Include API Keys")} hint={secrets ? t("备份文件没有加密：请妥善保管，不要发给别人", "Archive is unencrypted — keep it safe and private") : t("恢复时保留那台电脑上已有的 API Key", "Keeps existing API keys on the destination browser when restoring")}>
@@ -1921,7 +2458,7 @@ function About() {
 
 // ── shell ───────────────────────────────────────────────────────────
 
-export type GeneralSubpage = "general" | "brief" | "focus" | "skills" | "automations" | "diagnostics" | "privacy" | "backup" | "about";
+export type GeneralSubpage = "general" | "brief" | "focus" | "skills" | "automations" | "diagnostics" | "privacy" | "sync" | "backup" | "about";
 
 type Page = { kind: "global" } | { kind: "channel"; id: string } | { kind: GeneralSubpage };
 
@@ -1948,6 +2485,7 @@ const GENERAL_PAGES: { kind: GeneralSubpage; label: string; labelEn: string; ico
 	{ kind: "automations", label: "定时任务", labelEn: "Automations", icon: "clock" },
 	{ kind: "diagnostics", label: "运行诊断", labelEn: "Diagnostics", icon: "sparkles" },
 	{ kind: "privacy", label: "隐私与权限", labelEn: "Privacy", icon: "shield" },
+	{ kind: "sync", label: "云同步", labelEn: "Cloud Sync", icon: "cloud" },
 	{ kind: "backup", label: "数据备份", labelEn: "Backup", icon: "download" },
 	{ kind: "about", label: "关于与更新", labelEn: "About & Updates", icon: "refresh" },
 ];
@@ -1993,6 +2531,8 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 	const t = useBi();
 	const { draft, set, saved } = useAutosave();
 	const updateStatus = useUpdateStatus();
+	const cloudAuth = useCloudAuth();
+	const cloudSync = useCloudSyncState();
 	const [page, setPage] = useState<Page>(() =>
 		section === "models" ? { kind: "global" } : { kind: consumePendingSubpage() ?? "general" },
 	);
@@ -2106,6 +2646,11 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 								() => setPage({ kind: p.kind }),
 								p.kind === "about" && updateStatus?.hasUpdate ? (
 									<span className="st-update-badge">{updateStatus.latestTag}</span>
+								) : p.kind === "sync" && (cloudAuth || cloudSync?.status === "needs_reauth") ? (
+									<span
+										className={`st-dot${cloudSync?.status === "error" || cloudSync?.status === "needs_reauth" ? " warn" : ""}`}
+										title={cloudAuth ? t("已开启云同步", "Cloud sync connected") : t("需要重新登录", "Needs sign-in")}
+									/>
 								) : undefined,
 							),
 						)}
@@ -2125,6 +2670,7 @@ export function SettingsView({ section }: { section: "models" | "settings" }) {
 				{page.kind === "automations" && <Automations />}
 				{page.kind === "diagnostics" && <Diagnostics />}
 				{page.kind === "privacy" && <Privacy />}
+				{page.kind === "sync" && <CloudSync />}
 				{page.kind === "backup" && <Backup />}
 				{page.kind === "about" && <About />}
 			</div>

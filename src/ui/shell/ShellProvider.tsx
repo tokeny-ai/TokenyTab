@@ -13,6 +13,7 @@ import {
 	readCachedCustomWallpaper,
 	uiScaleFor,
 } from "../../shared/appearance";
+import { watchLocalMutationsForCloudSync } from "../../shared/cloudSync";
 import { kvGet } from "../../shared/db";
 import { installImageRefererRules } from "../../shared/imageReferers";
 import { listSiteTools, loadEnabledTools } from "../../shared/sitetools/store";
@@ -223,6 +224,9 @@ export function ShellProvider({ surface, initialView = "home", children }: { sur
 	useEffect(() => {
 		if (restored) writeSession({ conversationId, chat: screen === "chat" });
 	}, [restored, conversationId, screen]);
+
+	// Ensure local edits in New Tab / Side Panel immediately mark dirtyAt and schedule a debounced cloud push.
+	useEffect(() => watchLocalMutationsForCloudSync(), []);
 
 	// Escape closes the topmost overlay; components that handle Escape themselves call preventDefault. The
 	// conversation is a page, not an overlay, so Escape never leaves it.

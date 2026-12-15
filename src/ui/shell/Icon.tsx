@@ -1,5 +1,6 @@
 // Icon names follow the prototype's SVG sprite; each maps to its lucide-react original.
 import {
+	AlertCircle,
 	ArrowLeft,
 	ArrowLeftRight,
 	ArrowUp,
@@ -19,6 +20,8 @@ import {
 	ChevronUp,
 	CircleDot,
 	Clock,
+	Cloud,
+	CloudOff,
 	Compass,
 	Coffee,
 	Copy,
@@ -40,9 +43,11 @@ import {
 	Image,
 	Layers,
 	LayoutDashboard,
+	LayoutGrid,
 	Link,
 	ListChecks,
 	Lock,
+	LogOut,
 	type LucideIcon,
 	MessageSquare,
 	Monitor,
@@ -56,6 +61,7 @@ import {
 	Plus,
 	Quote,
 	RefreshCw,
+	RotateCcw,
 	Scissors,
 	Search,
 	Settings,
@@ -69,6 +75,7 @@ import {
 	Target,
 	Trash2,
 	TrendingUp,
+	User,
 	WandSparkles,
 	X,
 	Zap,
@@ -146,6 +153,13 @@ const ICONS: Record<string, LucideIcon> = {
 	convert: ArrowLeftRight,
 	banknote: Banknote,
 	incense: FlameKindling,
+	cloud: Cloud,
+	"cloud-off": CloudOff,
+	user: User,
+	"log-out": LogOut,
+	grid: LayoutGrid,
+	"rotate-ccw": RotateCcw,
+	alert: AlertCircle,
 };
 
 export type IconName = keyof typeof ICONS;

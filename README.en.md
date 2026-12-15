@@ -111,8 +111,9 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 - **Prompt-to-Widget (Generative Card Engine)**: Describe what you want in plain language to create interactive Bento desktop cards that adapt seamlessly across `1×1`, `2×1`, `1×2`, and `2×2` grid spans — powered by 7 native data sources (offline city weather, `siteTool` live feeds, local workbench, context-aware AI, JSON APIs, RSS, world clocks), 23 interactive/chart primitives, and kinetic SVG physics (`<liquid>` sloshing waves & bubbles, `<burn>` burning embers & curling smoke).
 - **Daily productivity built in**: Tab clustering & cleanup, local knowledge base with spaced-repetition daily reviews, RSS daily briefings, task inbox, distraction-aware focus mode, and local folder mounting (e.g. Obsidian vaults via File System Access API).
 
-### 🔒 100% Local-First & BYOK
-- **Zero servers, zero telemetry**: All conversations, notes, layouts, and API keys stay strictly inside your browser (`IndexedDB` & `chrome.storage.local`). See [PRIVACY.md](PRIVACY.md).
+### 🔒 Local-First, Privacy-Focused & BYOK
+- **Local-first by default, zero telemetry**: Conversations, notes, layouts, and API keys stay inside your browser (`IndexedDB` & `chrome.storage.local`) with no mandatory account. See [PRIVACY.md](PRIVACY.md).
+- **Optional cross-device Cloud Sync**: Sign in with a Tokeny account to automatically sync compressed workspace snapshots across devices with 5-snapshot rollback — while **model API keys, third-party OAuth tokens, and personal autofill profiles strictly remain local and are never uploaded**.
 - **Flexible model providers**: Works out of the box with DeepSeek, Alibaba Cloud Bailian (DashScope), Volcengine Ark (Doubao), SiliconFlow, Kimi, Zhipu, MiniMax, Claude, OpenAI, Gemini, plus multiple user-named custom OpenAI/Anthropic-compatible channels (including local LLMs and relay gateways).
 - **Optional permissions & full Zip backup**: History, bookmarks, and top sites are opt-in (`optional_permissions`). Export and restore your entire workspace as a single `.zip` archive at any time (with an option to exclude API keys).
 

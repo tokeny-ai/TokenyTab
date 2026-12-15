@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { uiZoom } from "../../shared/appearance";
 import { listBoard } from "../../shared/cards";
+import { onCloudRestored, syncOnTabOpen } from "../../shared/cloudSync";
 import { checkUpdateOnTabOpen, dismissUpdateBanner } from "../../shared/update";
 import { CustomizeDrawer } from "../board/CustomizeDrawer";
 import { CardsPage } from "../board/CardsPage";
@@ -9,7 +10,7 @@ import { ChatView } from "../chat/ChatView";
 import { Composer } from "../chat/Composer";
 import { ConversationList } from "../chat/ConversationList";
 import { WeatherSky } from "../components/WeatherScene";
-import { useBi, useFocusState, useStoreQuery, useUpdateStatus } from "../hooks";
+import { useBi, useCloudAuth, useCloudSyncState, useFocusState, useStoreQuery, useUpdateStatus } from "../hooks";
 import { NavPage } from "../nav/NavPage";
 import { AddToolModal } from "../overlays/AddToolModal";
 import { AppearanceDrawer } from "../overlays/AppearanceDrawer";
@@ -17,6 +18,7 @@ import { FocusPopover } from "../overlays/FocusPopover";
 import { FocusScreen, formatFocusClock } from "../overlays/FocusScreen";
 import { Onboarding } from "../overlays/Onboarding";
 import { TabsPopover } from "../overlays/TabsPopover";
+import { TokenyPopover } from "../overlays/TokenyPopover";
 import { ToolsSheet } from "../overlays/ToolsSheet";
 import { PanelSheet } from "../views/PanelSheet";
 import { requestSettingsSubpage } from "../views/SettingsView";
@@ -59,23 +61,35 @@ function Topbar({
 	historyOpen,
 	historyBtnRef,
 	onToggleHistory,
+	tokenyOpen,
+	tokenyBtnRef,
+	onToggleTokeny,
 	focusChip,
 }: {
 	historyOpen: boolean;
 	historyBtnRef: RefObject<HTMLButtonElement | null>;
 	onToggleHistory: () => void;
+	tokenyOpen: boolean;
+	tokenyBtnRef: RefObject<HTMLButtonElement | null>;
+	onToggleTokeny: () => void;
 	focusChip?: ReactNode;
 }) {
 	const { view, go, back, screen, thread } = useShell();
 	const t = useBi();
 	const tabCount = useTabCount();
 	const updateStatus = useUpdateStatus();
+	const cloudAuth = useCloudAuth();
+	const cloudSync = useCloudSyncState();
 	const hasUpdate = !!updateStatus?.hasUpdate;
 	const showUpdatePill = hasUpdate && updateStatus.dismissedTag !== updateStatus.latestTag;
 	const toggle = (v: View) => (view === v ? back() : go(v));
 	// Conversations working off screen: all of them on the home page, the others while one is open.
 	const away = thread.running.filter((r) => screen !== "chat" || r.id !== thread.conversationId);
 	const waiting = away.some((r) => r.waiting);
+	const cloudName = cloudAuth?.user.nickname || cloudAuth?.user.mobileMasked || "Tokeny";
+	const cloudInitial = Array.from(cloudName.trim())[0]?.toUpperCase() || "T";
+	const cloudSyncing = cloudSync?.status === "syncing";
+	const cloudWarn = cloudSync?.status === "error" || (!cloudAuth && cloudSync?.status === "needs_reauth");
 	return (
 		<header className="topbar">
 			<button type="button" className="brand" onClick={() => go("home")}>
@@ -135,6 +149,47 @@ function Topbar({
 					<Icon name="layers" size="s" />
 					<b>{tabCount}</b> {t("个标签", "tabs")}
 					<Icon name="wand" size="s" />
+				</button>
+				<button
+					ref={tokenyBtnRef}
+					type="button"
+					className={`pill tokeny-pill${tokenyOpen ? " on" : ""}${cloudAuth ? " signed-in" : ""}${cloudWarn ? " warn" : ""}`}
+					aria-expanded={tokenyOpen}
+					aria-label={
+						cloudAuth
+							? t(`Tokeny 账号：${cloudName} · 云同步与生态应用`, `Tokeny account: ${cloudName} · Cloud sync & ecosystem`)
+							: t("Tokeny 账号 · 开启云同步与生态应用", "Tokeny account · Cloud sync & ecosystem")
+					}
+					title={
+						cloudAuth
+							? cloudSyncing
+								? t(`${cloudName} · 正在同步云端数据…`, `${cloudName} · Syncing…`)
+								: cloudWarn
+									? t(`${cloudName} · 云同步需要注意，点击查看`, `${cloudName} · Cloud sync needs attention`)
+									: t(`${cloudName} · Tokeny 云同步与生态`, `${cloudName} · Tokeny Cloud & Ecosystem`)
+							: t("登录 Tokeny 账号开启跨设备云同步", "Sign in with Tokeny for cross-device cloud sync")
+					}
+					onClick={onToggleTokeny}
+				>
+					{cloudAuth ? (
+						<>
+							{cloudAuth.user.avatarUrl ? (
+								<img className="tk-pill-ava" src={cloudAuth.user.avatarUrl} alt="" />
+							) : (
+								<span className="tk-pill-ava fallback" aria-hidden="true">
+									{cloudInitial}
+								</span>
+							)}
+							<span className="tk-pill-name ellipsis">{cloudName}</span>
+							<span className={`tk-pill-dot${cloudSyncing ? " busy" : cloudWarn ? " err" : " ok"}`} aria-hidden="true" />
+						</>
+					) : (
+						<>
+							<Icon name="cloud" size="s" />
+							<span>Tokeny</span>
+							{cloudWarn && <span className="tk-pill-dot err" aria-hidden="true" />}
+						</>
+					)}
 				</button>
 				<span className="sep" />
 				<nav className="tb-icons">
@@ -511,18 +566,24 @@ export function NewTab() {
 	const focus = useFocusState();
 	const boardCanvas = useMemo(() => shell.canvas("board"), [shell.canvas]);
 	const [historyOpen, setHistoryOpen] = useState(false);
+	const [tokenyOpen, setTokenyOpen] = useState(false);
 	const [focusBypassed, setFocusBypassed] = useState(false);
 	const lastFocusStart = useRef<number | undefined>(undefined);
 	const historyBtnRef = useRef<HTMLButtonElement>(null);
+	const tokenyBtnRef = useRef<HTMLButtonElement>(null);
 	const focusActive = !!focus?.active;
 	const focusScreenOpen = focusActive && !focusBypassed;
 	const minimal = appearance.minimal && appearance.showGreeting && view === "home";
 	useChromeMetrics();
 
-	// Check GitHub's latest release ONLY when a New Tab page opens (throttled per browser session).
+	// Check GitHub's latest release and run throttled silent cloud sync when a New Tab page opens.
 	useEffect(() => {
 		void checkUpdateOnTabOpen();
-	}, []);
+		void syncOnTabOpen();
+		return onCloudRestored(() => {
+			shell.toast(t("已从 Tokeny 云端同步最新数据", "Synced latest data from Tokeny Cloud"));
+		});
+	}, [shell.toast, t]);
 
 	// Whenever a new focus session starts, automatically enter the full-screen countdown and dismiss overlays.
 	useEffect(() => {
@@ -535,11 +596,15 @@ export function NewTab() {
 			lastFocusStart.current = focus.startedAt;
 			setFocusBypassed(false);
 			setHistoryOpen(false);
+			setTokenyOpen(false);
 			if (view === "focus") back();
 		}
 	}, [focus?.active, focus?.startedAt, view, back]);
 
-	useEffect(() => setHistoryOpen(false), [view]);
+	useEffect(() => {
+		setHistoryOpen(false);
+		setTokenyOpen(false);
+	}, [view]);
 
 	/** Right-click on blank space of the page (not in drawers, sheets or menus): what the page can do from here. */
 	const pageMenu = (target: Element): MenuSection[] => {
@@ -581,7 +646,16 @@ export function NewTab() {
 					<Topbar
 						historyOpen={historyOpen}
 						historyBtnRef={historyBtnRef}
-						onToggleHistory={() => setHistoryOpen((o) => !o)}
+						onToggleHistory={() => {
+							setTokenyOpen(false);
+							setHistoryOpen((o) => !o);
+						}}
+						tokenyOpen={tokenyOpen}
+						tokenyBtnRef={tokenyBtnRef}
+						onToggleTokeny={() => {
+							setHistoryOpen(false);
+							setTokenyOpen((o) => !o);
+						}}
 						focusChip={
 							focusActive && focusBypassed && focus ? (
 								<FocusPill endsAt={focus.endsAt} goal={focus.goal} onClick={() => setFocusBypassed(false)} />
@@ -611,6 +685,12 @@ export function NewTab() {
 						setHistoryOpen(false);
 						go("chat");
 					}}
+				/>
+			)}
+			{!focusScreenOpen && tokenyOpen && (
+				<TokenyPopover
+					anchor={tokenyBtnRef}
+					onClose={() => setTokenyOpen(false)}
 				/>
 			)}
 			{!focusScreenOpen && view === "tabs" && <TabsPopover />}

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OptionalPermission } from "../shared/browser";
+import {
+	type CloudAuthState,
+	type CloudSyncState,
+	loadCloudAuth,
+	loadCloudSyncState,
+	onCloudAuthChange,
+	onCloudSyncStateChange,
+} from "../shared/cloudSync";
 import { kvGet, kvSet, type StoreName, watchStores } from "../shared/db";
 import { type FolderStatus, getFolderStatus } from "../shared/features/localfiles";
 import { bi, getLocale, type Locale, onLocaleChange } from "../shared/i18n";
@@ -79,6 +87,24 @@ export function useUpdateStatus(): UpdateStatus | undefined {
 		return onUpdateStatusChange(setStatus);
 	}, []);
 	return status;
+}
+
+export function useCloudAuth(): CloudAuthState | null | undefined {
+	const [auth, setAuth] = useState<CloudAuthState | null | undefined>(undefined);
+	useEffect(() => {
+		void loadCloudAuth().then(setAuth);
+		return onCloudAuthChange(setAuth);
+	}, []);
+	return auth;
+}
+
+export function useCloudSyncState(): CloudSyncState | undefined {
+	const [state, setState] = useState<CloudSyncState>();
+	useEffect(() => {
+		void loadCloudSyncState().then(setState);
+		return onCloudSyncStateChange(setState);
+	}, []);
+	return state;
 }
 
 /** Load data and reload whenever one of the IndexedDB stores changes in any extension context, or `deps` change. */
