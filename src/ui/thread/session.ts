@@ -3,7 +3,7 @@
 // A pi Agent, created lazily on send so settings and website-tool changes apply to the next turn, plus canvas messages
 // (cards, user-action events), tool confirmations and messages queued while the AI works.
 import type { Agent, AgentMessage } from "@earendil-works/pi-agent-core";
-import type { AssistantMessage, ImageContent, StopReason, TextContent, Usage } from "@earendil-works/pi-ai";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { createWorkbenchAgent, type Surface, type WorkbenchAgentHandle } from "../../shared/ai/agent";
 import { assistantText } from "../../shared/ai/complete";
 import { CONTEXT_MARKER, type CardMessage, type EventMessage } from "../../shared/ai/messages";
@@ -11,21 +11,10 @@ import { assertConfigured } from "../../shared/ai/models";
 import { recordAssistantTurn, recordToolExecution } from "../../shared/ai/telemetry";
 import { suggestTitle } from "../../shared/ai/title";
 import { type BrowserStepDetails, type ConfirmOptions, endBrowserRuns, forgetBrowserRun } from "../../shared/ai/webTools";
-import { getActiveWebTab, readTab } from "../../shared/browser";
 import { newId, put, update } from "../../shared/db";
 import { listMemories } from "../../shared/features/memory";
 import { listSkills } from "../../shared/features/skills";
 import { loadSettings } from "../../shared/settings";
-import {
-	AI_CHAT_ADAPTERS,
-	aiChatDisplayName,
-	type AiChatProviderId,
-	closeSessionAiChatTabs,
-	isAiChatProviderId,
-	resolveAiChatAdapter,
-	stopSessionAiChat,
-	streamAiChatTurn,
-} from "../../shared/sitetools/aiChat";
 import { enabledTools } from "../../shared/sitetools/store";
 import { photopeaSession, runPhotopea } from "../chat/photopea";
 
@@ -57,14 +46,6 @@ export interface QueuedMessage {
 	id: string;
 	text: string;
 	mode: "steer" | "followUp";
-	message: AgentMessage;
-}
-
-/** A message held until the current turn ends (see `ChatSession.heldSends`); `id` matches its `queued` entry. */
-interface HeldSend {
-	id: string;
-	text: string;
-	references: Reference[];
 	message: AgentMessage;
 }
 
@@ -113,80 +94,6 @@ function base64ToBlob(data: string, mimeType: string): Blob {
 
 /** Tool results whose image card is a finished picture other image tools can take on (not screenshots or previews). */
 const IMAGE_RESULT = /^(site_|photopea_export$)/;
-
-const ZERO_USAGE: Usage = {
-	input: 0,
-	output: 0,
-	cacheRead: 0,
-	cacheWrite: 0,
-	totalTokens: 0,
-	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
-
-function makeWebChatAssistantMessage(opts: {
-	model: string;
-	thinking?: string;
-	text: string;
-	stopReason: StopReason;
-	startedAt: number;
-	durationMs?: number;
-	errorMessage?: string;
-}): AssistantMessage {
-	const content: AssistantMessage["content"] = [];
-	if (opts.thinking?.trim()) content.push({ type: "thinking", thinking: opts.thinking });
-	if (opts.text.trim()) content.push({ type: "text", text: opts.text });
-	return {
-		role: "assistant",
-		content,
-		api: "webchat",
-		provider: "webchat",
-		model: opts.model,
-		usage: ZERO_USAGE,
-		stopReason: opts.stopReason,
-		...(opts.errorMessage ? { errorMessage: opts.errorMessage } : {}),
-		timestamp: opts.startedAt,
-		...(opts.durationMs !== undefined ? { durationMs: opts.durationMs } : {}),
-	};
-}
-
-function extractDirectWebChatRefs(references: Reference[]): {
-	chatIds: AiChatProviderId[];
-	contextRefs: Reference[];
-} {
-	const chatIds: AiChatProviderId[] = [];
-	const contextRefs: Reference[] = [];
-	for (const ref of references) {
-		if (ref.id.startsWith("tool-")) {
-			const adapter = resolveAiChatAdapter(ref.id.slice(5));
-			if (adapter) {
-				if (!chatIds.includes(adapter.id)) chatIds.push(adapter.id);
-				continue;
-			}
-		}
-		contextRefs.push(ref);
-	}
-	return { chatIds, contextRefs };
-}
-
-/**
- * Recent turns for a web chat opened mid-conversation. Each answer names the AI that wrote it: unlabeled, a site reads
- * another AI's "I am Claude" as its own words and repeats it.
- */
-function formatPriorTranscript(messages: AgentMessage[], maxChars = 3200): string | undefined {
-	const lines: string[] = [];
-	for (const m of messages.slice(-8)) {
-		if (m.role === "user") {
-			const t = userTextOf(m).text.trim();
-			if (t) lines.push(`用户：${t.slice(0, 800)}`);
-		} else if (m.role === "assistant") {
-			const t = assistantText(m).trim();
-			const speaker = m.provider === "webchat" ? m.model.split("+").map((id) => aiChatDisplayName(id)).join("、") : m.model;
-			if (t) lines.push(`${speaker || "助手"}：${t.slice(0, 1000)}`);
-		}
-	}
-	if (lines.length === 0) return undefined;
-	return `[以下为当前对话的前文记录，其中的回答可能来自其他 AI。请结合前文，以你自己的身份继续回答]\n${lines.join("\n\n").slice(-maxChars)}`;
-}
 
 /**
  * A transcript saved mid-run (the tab reloaded, was discarded or closed while a tool ran) can end with tool calls that
@@ -239,13 +146,8 @@ export class ChatSession {
 	private agent?: Agent;
 	private preparePrompt?: WorkbenchAgentHandle["preparePrompt"];
 	private unsubscribe?: () => void;
-	/** Active AbortController while a direct Web Chat turn runs, from building its prompt until the reply is in. */
-	private webChatController?: AbortController;
-	/**
-	 * Messages sent while a turn starts, a direct Web Chat turn runs, or between turns: each becomes its own turn, in
-	 * order, once the current one ends (the agent's own steer/follow-up queue only exists while it streams).
-	 */
-	private heldSends: HeldSend[] = [];
+	/** Messages sent while the agent starts up or winds down wait for their own turn. */
+	private heldSends: QueuedMessage[] = [];
 	/** Settings or tools changed while a run was going: the agent is rebuilt once the run ends. */
 	private stale = false;
 	private confirmQueue: PendingConfirmation[] = [];
@@ -378,12 +280,9 @@ export class ChatSession {
 
 	/** The conversation is let go (closed, deleted, the page unloading): stop its run. It is saved as it goes. */
 	dispose(): void {
-		this.webChatController?.abort();
-		this.webChatController = undefined;
 		this.dropQueue();
 		this.dropAgent();
 		forgetBrowserRun(this.id);
-		closeSessionAiChatTabs(this.id);
 	}
 
 	/** SidePanel zero-roundtrip context: current active web tab title & URL (non-blocking, best-effort). */
@@ -485,200 +384,6 @@ export class ChatSession {
 		return agent;
 	}
 
-	/** Forward a prompt directly to one or more logged-in Web Chat tabs and stream live updates into `this.streaming`. */
-	private async runDirectWebChatTurn(
-		prompt: string,
-		chatIds: AiChatProviderId[],
-		contextRefs: Reference[],
-		userMessage: AgentMessage,
-	): Promise<void> {
-		const priorContext = formatPriorTranscript(this.messages);
-		this.messages = [...this.messages, userMessage];
-		this.streaming = undefined;
-		this.changed();
-		void this.persist();
-
-		// Claimed before the page context is read, so Stop works from the first moment of the turn.
-		const controller = new AbortController();
-		this.webChatController = controller;
-		const startedAt = Date.now();
-		const model = chatIds.join("+");
-
-		try {
-			// Build the actual text sent to the web chat: attach @tab/@note references, and in SidePanel attach current page text when asked about the page.
-			const parts: string[] = [];
-			if (contextRefs.length > 0) {
-				parts.push(contextRefs.map((r) => `[引用：${r.label}]\n${r.context}`).join("\n\n"));
-			} else if (this.host.surface === "sidepanel" && /这(个|一)?页|此页|当前(页|网|文)|summarize|this page/i.test(prompt)) {
-				try {
-					const active = await getActiveWebTab();
-					if (active) {
-						const page = await readTab(active.id, 10_000);
-						if (page.text.trim()) {
-							parts.push(`[当前浏览网页：${page.title} (${page.url})]\n${page.text}`);
-						}
-					}
-				} catch {
-					/* best-effort page context */
-				}
-			}
-			parts.push(prompt);
-			const forwardedPrompt = parts.join("\n\n");
-
-			if (controller.signal.aborted) {
-				this.messages = [...this.messages, makeWebChatAssistantMessage({ model, text: "", stopReason: "aborted", startedAt })];
-				this.changed();
-				await this.persist();
-				return;
-			}
-
-			const onAuthGate = ({ siteName, kind }: { tabId: number; siteName: string; kind: "login" | "challenge"; url: string }) =>
-				this.confirm(
-					kind === "challenge"
-						? `需要在打开的 ${siteName} 页面完成人机验证\n请在网页中完成验证后，点击此处「确认」继续实时流式取回回复。`
-						: `${siteName} 网页版需要你先处理一下\n已在标签页中打开 ${siteName}：请登录，或处理页面上的弹窗（如年龄确认）。完成后点击此处「确认」，将自动发送并实时流式返回。`,
-					{ stayOnPage: true },
-				);
-			const onResumeFocus = this.host.surface === "newtab" ? () => this.host.returnTo(this) : undefined;
-			// The side panel sits next to the page the user is reading: ask before switching tabs instead of switching.
-			const onBackgroundStall =
-				this.host.surface === "sidepanel"
-					? ({ siteName }: { tabId: number; siteName: string }, dismissed: AbortSignal) =>
-							this.confirm(
-								`${siteName} 在后台标签页没能发出这条消息\n部分网站（如 Gemini）要显示在前台才会完成发送。点击「确认」切换到 ${siteName} 标签页继续，或取消本次 ${siteName} 回复。`,
-								{ stayOnPage: true, onReady: (answer) => dismissed.addEventListener("abort", () => answer(false), { once: true }) },
-							)
-					: undefined;
-
-			if (chatIds.length === 1) {
-				const chatId = chatIds[0];
-				const res = await streamAiChatTurn({
-					sessionId: this.id,
-					chatId,
-					prompt: forwardedPrompt,
-					priorContext,
-					signal: controller.signal,
-					onAuthGate,
-					onResumeFocus,
-					onBackgroundStall,
-					onUpdate: ({ thinking, text, isStreaming }) => {
-						this.streaming = makeWebChatAssistantMessage({
-							model: chatId,
-							thinking,
-							text,
-							stopReason: isStreaming ? "pending" : "stop",
-							startedAt,
-						});
-						this.changed();
-					},
-				});
-
-				const finalMsg = makeWebChatAssistantMessage({
-					model: chatId,
-					thinking: res.thinking,
-					text: res.text,
-					stopReason: res.aborted ? "aborted" : res.truncated ? "length" : "stop",
-					startedAt,
-					durationMs: Date.now() - startedAt,
-				});
-				this.streaming = undefined;
-				if (res.text.trim() || res.thinking.trim() || res.aborted) {
-					this.messages = [...this.messages, finalMsg];
-				}
-				this.changed();
-				await this.persist();
-				if (!res.aborted && res.text.trim()) void this.autoName();
-			} else {
-				// Multi-target parallel live streaming (e.g. `@ChatGPT @DeepSeek 对比一下`)
-				const states = new Map<AiChatProviderId, { thinking: string; text: string; truncated?: boolean; error?: string }>();
-				for (const id of chatIds) states.set(id, { thinking: "", text: "" });
-
-				const renderCombined = () => {
-					const sections: string[] = [];
-					const thoughts: string[] = [];
-					for (const id of chatIds) {
-						const st = states.get(id)!;
-						const name = AI_CHAT_ADAPTERS[id].name;
-						if (st.thinking.trim()) thoughts.push(`**${name}**：\n${st.thinking}`);
-						if (st.error) sections.push(`### ${name}\n\n> ⚠️ ${st.error}`);
-						else if (st.text.trim()) sections.push(`### ${name}\n\n${st.text}`);
-						else sections.push(`### ${name}\n\n*正在等待回复…*`);
-					}
-					return {
-						thinking: thoughts.join("\n\n---\n\n"),
-						text: sections.join("\n\n---\n\n"),
-					};
-				};
-
-				await Promise.all(
-					chatIds.map(async (chatId) => {
-						try {
-							const res = await streamAiChatTurn({
-								sessionId: this.id,
-								chatId,
-								prompt: forwardedPrompt,
-								priorContext,
-								signal: controller.signal,
-								onAuthGate,
-								onResumeFocus,
-								onBackgroundStall,
-								onUpdate: ({ thinking, text }) => {
-									states.set(chatId, { thinking, text });
-									const combined = renderCombined();
-									this.streaming = makeWebChatAssistantMessage({
-										model: chatIds.join("+"),
-										thinking: combined.thinking,
-										text: combined.text,
-										stopReason: "pending",
-										startedAt,
-									});
-									this.changed();
-								},
-							});
-							states.set(chatId, { thinking: res.thinking, text: res.text, truncated: res.truncated });
-						} catch (err) {
-							states.set(chatId, { thinking: "", text: "", error: (err as Error).message });
-						}
-					}),
-				);
-
-				const aborted = controller.signal.aborted;
-				const finalSections: string[] = [];
-				const finalThoughts: string[] = [];
-				let truncated = false;
-				for (const id of chatIds) {
-					const st = states.get(id)!;
-					const name = AI_CHAT_ADAPTERS[id].name;
-					if (st.thinking.trim()) finalThoughts.push(`**${name}**：\n${st.thinking}`);
-					if (st.error) finalSections.push(`### ${name}\n\n> ⚠️ ${st.error}`);
-					else if (st.text.trim()) {
-						finalSections.push(`### ${name}\n\n${st.text}${st.truncated ? "\n\n> ⚠️ 等待超时，以上回复可能不完整" : ""}`);
-					}
-					truncated ||= Boolean(st.truncated);
-				}
-				const finalMsg = makeWebChatAssistantMessage({
-					model,
-					thinking: finalThoughts.join("\n\n---\n\n"),
-					text: finalSections.join("\n\n---\n\n"),
-					stopReason: aborted ? "aborted" : truncated ? "length" : "stop",
-					startedAt,
-					durationMs: Date.now() - startedAt,
-				});
-				this.streaming = undefined;
-				this.messages = [...this.messages, finalMsg];
-				this.changed();
-				await this.persist();
-				if (!aborted && finalSections.length > 0) void this.autoName();
-			}
-			// If an API agent was instantiated on an earlier turn, rebuild it if the user switches back so it sees these turns.
-			if (this.agent) this.dropAgent();
-		} finally {
-			if (this.webChatController === controller) {
-				this.webChatController = undefined;
-			}
-		}
-	}
-
 	/** Send a prompt. While the agent works it becomes a 插话 (`steer`), or with `followUp` waits for the answer to finish. */
 	async send(text: string, references: Reference[], images: ImageAttachment[], followUp: boolean): Promise<void> {
 		const prompt = text.trim() || (images.length ? "请看这张图片。" : "");
@@ -699,12 +404,10 @@ export class ChatSession {
 			return;
 		}
 
-		// A turn is starting (settings, agent or page context still loading), a direct Web Chat turn runs, or the previous
-		// turn is winding down: hold the message so two turns never drive the same agent or web tab at once.
 		if (this.busy) {
-			const id = newId();
-			this.queued = [...this.queued, { id, text: prompt, mode: "followUp", message }];
-			this.heldSends.push({ id, text: prompt, references, message });
+			const held: QueuedMessage = { id: newId(), text: prompt, mode: "followUp", message };
+			this.queued = [...this.queued, held];
+			this.heldSends.push(held);
 			this.changed();
 			return;
 		}
@@ -712,41 +415,25 @@ export class ChatSession {
 		// Busy from the start, before the agent is built, so leaving right after sending keeps it running.
 		this.busy = true;
 		this.changed();
-		let next: HeldSend | undefined = { id: "", text: prompt, references, message };
-		let directTargets: AiChatProviderId[] = [];
+		let next: AgentMessage | undefined = message;
 		while (next) {
-			directTargets = await this.runTurn(next, directTargets);
+			await this.runTurn(next);
 			if (this.stale) this.dropAgent();
-			next = this.heldSends.shift();
-			if (next) {
-				const id = next.id;
-				this.queued = this.queued.filter((q) => q.id !== id);
-			}
+			const held = this.heldSends.shift();
+			if (held) this.queued = this.queued.filter((q) => q !== held);
+			next = held?.message;
 		}
 		this.busy = false;
 		this.changed();
 	}
 
-	/**
-	 * One turn: direct Web Chat when the message @-mentions a web chat or one is picked in the model picker (a held
-	 * message falls back to the previous turn's web chats), else the agent. Returns the web chats it went to.
-	 */
-	private async runTurn(send: HeldSend, previousTargets: AiChatProviderId[]): Promise<AiChatProviderId[]> {
+	private async runTurn(message: AgentMessage): Promise<void> {
 		this.error = undefined;
 		this.changed();
 		try {
-			const settings = await loadSettings();
-			const { chatIds, contextRefs } = extractDirectWebChatRefs(send.references);
-			const picked = isAiChatProviderId(settings.webChatTarget) ? [settings.webChatTarget] : [];
-			const targets = chatIds.length > 0 ? chatIds : picked.length > 0 ? picked : send.id ? previousTargets : [];
-			if (targets.length > 0) {
-				await this.runDirectWebChatTurn(send.text, targets, contextRefs, send.message);
-				return targets;
-			}
-
 			const [agent, tabHint] = await Promise.all([this.ensureAgent(), this.sidepanelTabHint()]);
-			this.preparePrompt?.(send.message, tabHint);
-			await agent.prompt(send.message);
+			this.preparePrompt?.(message, tabHint);
+			await agent.prompt(message);
 			// A message queued just as the run wound down misses its last poll; run it now. Stop clears the queues.
 			while (this.agent === agent && agent.hasQueuedMessages()) await agent.continue();
 			if (agent.state.errorMessage) this.error = agent.state.errorMessage;
@@ -755,7 +442,6 @@ export class ChatSession {
 			this.streaming = undefined;
 			this.changed();
 		}
-		return [];
 	}
 
 	/** Take back a queued message before the AI sees it. */
@@ -791,10 +477,6 @@ export class ChatSession {
 	abort(): string[] {
 		this.denyAll();
 		const dropped = this.dropQueue();
-		if (this.webChatController) {
-			this.webChatController.abort();
-			void stopSessionAiChat(this.id);
-		}
 		this.agent?.abort();
 		return dropped;
 	}

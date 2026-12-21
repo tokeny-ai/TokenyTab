@@ -50,8 +50,6 @@ export interface Settings {
 	/** pi-ai provider id, or a custom channel id ("custom" / "custom:<id>"). */
 	provider: string;
 	modelId: string;
-	/** Active direct Web Chat target in the composer ("" = use API provider/model; e.g. "chatgpt" = forward directly & stream live). */
-	webChatTarget: string;
 	/** Optional lightweight/fast model for background tasks (titles, brief, tab clustering, compaction). Empty = follow default model. */
 	fastProvider: string;
 	fastModelId: string;
@@ -125,7 +123,6 @@ export function defaultSettingsFor(locale: Locale = getLocale()): Settings {
 		language: "auto",
 		provider: en ? "openrouter" : "deepseek",
 		modelId: en ? "~anthropic/claude-sonnet-latest" : "deepseek-flash",
-		webChatTarget: "",
 		fastProvider: "",
 		fastModelId: "",
 		apiKeys: {},
@@ -191,7 +188,10 @@ function normalizeCustomChannels(stored: Partial<Settings>, locale: Locale): Cus
 	return [createCustomChannel({ id: "custom" }, 1, locale)];
 }
 
-export function normalizeSettings(stored: Partial<Settings>, locale: Locale = getLocale()): Settings {
+export function normalizeSettings(
+	{ webChatTarget: _obsolete, ...stored }: Partial<Settings> & { webChatTarget?: unknown },
+	locale: Locale = getLocale(),
+): Settings {
 	const defaults = defaultSettingsFor(locale);
 	const customChannels = normalizeCustomChannels(stored, locale);
 	const primaryCustom = customChannels[0] ?? createCustomChannel({ id: "custom" }, 1, locale);
