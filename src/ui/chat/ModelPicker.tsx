@@ -59,7 +59,8 @@ export function ModelPicker() {
 
 	return (
 		<span className="model-anchor" ref={root}>
-			<button type="button" className="model" title={triggerTitle} onClick={() => setOpen(!open)}>
+			<button type="button" className="model" title={triggerTitle} aria-label={triggerTitle} aria-expanded={open} onClick={() => setOpen(!open)}>
+				<Icon name="layers" className="model-icon" />
 				<span className="ellipsis">{activeModel || t("选择模型", "Select model")}</span>
 				<Icon name="chevd" size="s" />
 			</button>

@@ -160,7 +160,7 @@ svg.i.l { width: 18px; height: 18px; }
 
 /* ── Two pages: 导航 (sites + pinned cards) | 卡片; switched by the compass pager above the composer ── */
 .pages { display: flex; overflow: hidden; flex: 1; min-height: 0; height: calc(100vh / var(--zoom, 1) - var(--top-h, 56px)); }
-.page { flex: 0 0 100%; min-width: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: var(--dock-h, 230px); }
+.page { flex: 0 0 100%; min-width: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: var(--dock-h, 144px); }
 .page-nav { display: flex; flex-direction: column; overscroll-behavior-y: none; }
 .page-nav > .home { margin: auto; padding-top: 8px; }
 .page-nav .section { margin-top: 24px; }
@@ -200,16 +200,16 @@ svg.i.l { width: 18px; height: 18px; }
 .pinned-sec.empty .sec-head .right { display: none; }
 
 /* compass pager */
-.omni-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.omni-row { display: flex; align-items: center; gap: 12px; margin: 0 6px 10px; }
 .compass { position: relative; display: inline-flex; flex-shrink: 0; padding: 4px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 85%, transparent); backdrop-filter: blur(12px); border: 1px solid var(--border); box-shadow: var(--shadow); }
 .compass-thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: var(--tw, 0); transform: translateX(var(--tx, 0)); border-radius: var(--r-pill); background: var(--fg); transition: transform .35s cubic-bezier(.2,.8,.2,1), width .35s cubic-bezier(.2,.8,.2,1); }
 .compass:not(.ready) .compass-thumb, .compass:not(.ready) button { transition: none; }
-.compass button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: none; font-size: var(--fs-sm); color: var(--fg-2); transition: color .25s; }
-.compass button.on { color: var(--on-fg); font-weight: 600; }
+.compass button { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: none; font-size: var(--fs-sm); color: var(--fg-2); transition: color .25s; }
+.compass button.on { color: var(--fg); font-weight: 600; }
 .compass .needle { transition: transform .6s cubic-bezier(.3,1.4,.5,1); }
 .compass[data-page="1"] .needle { transform: rotate(180deg); }
 .compass .count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-2xs); font-weight: 700; }
-.compass button.on .count { background: color-mix(in srgb, var(--on-fg) 22%, transparent); color: var(--on-fg); }
+.compass button.on .count { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .toast { position: fixed; top: 66px; left: 50%; z-index: 95; display: flex; align-items: center; gap: 14px; transform: translate(-50%, -8px); opacity: 0; pointer-events: none; background: var(--fg); color: var(--on-fg); padding: 9px 18px; border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-lg); transition: opacity .2s, transform .25s cubic-bezier(.3, 1.3, .5, 1); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast:has(.toast-act) { padding-right: 6px; }
@@ -220,45 +220,45 @@ svg.i.l { width: 18px; height: 18px; }
 /* ── AI composer: docked at the bottom of the main canvas (stays centred inside .nt-main when 外观 drawer is open) ── */
 .omni-wrap { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(var(--composer-w, 880px), calc(100% - 48px)); z-index: 25; display: flex; flex-direction: column; }
 .v-home .omni-wrap { position: absolute; }
-.v-home::after, .dock::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 240px; background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(transparent, #000 55%); mask-image: linear-gradient(transparent, #000 55%); pointer-events: none; z-index: 24; }
+.v-home::after, .dock::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--dock-h, 144px) + 20px); background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(transparent, #000 55%); mask-image: linear-gradient(transparent, #000 55%); pointer-events: none; z-index: 24; }
 .v-home::after { position: absolute; }
 [data-view="customize"] .omni-box,
 [data-view="customize"] .omni-hints,
 [data-view="customize"] .v-home::after { display: none; }
 [data-view="customize"] .omni-wrap { width: auto; }
 [data-view="customize"] .omni-row { margin-bottom: 0; justify-content: center; }
-.omni-box { position: relative; }
-/* Composer light: a ring drawn on the pseudo-element's real border (border widths snap to device pixels, so the
-   ring is equally thick on every edge at any zoom) and a halo that hugs the whole perimeter, corners included.
-   The angle is static at rest; Composer speeds the `omni-flow` animation up on focus, typing and while the AI works. */
-@property --ang { syntax: "<angle>"; initial-value: 200deg; inherits: false; }
-@keyframes omni-flow { from { --ang: 200deg; } to { --ang: 560deg; } }
-/* declared on each animated element so var(--ang) resolves to that element's running angle */
-.omni-glow, .omni::before { --flow: conic-gradient(from var(--ang), #7b6cff, #3ba7ff 22%, #ff6fb5 48%, #ff8f5a 66%, #b46cff 84%, #7b6cff); }
-.omni-glow { position: absolute; inset: -28px; z-index: 0; padding: 28px; border-radius: 54px; background: var(--flow) content-box; filter: blur(14px); opacity: .16; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: omni-flow 6s linear infinite paused; pointer-events: none; transition: opacity .4s, filter .4s; }
-.omni { position: relative; z-index: 1; display: grid; gap: 10px; padding: 16px 14px 12px 20px; background: var(--surface); border-radius: calc(var(--rc) + 6px); box-shadow: var(--shadow-lg); }
-.omni::before { content: ""; position: absolute; inset: 0; border: 1.5px solid transparent; border-radius: inherit; background: var(--flow) border-box; -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: .5; animation: omni-flow 6s linear infinite paused; pointer-events: none; transition: opacity .3s; }
-.omni-box[data-flow="focus"] .omni::before, .omni-box[data-flow="typing"] .omni::before { opacity: .9; }
-.omni-box[data-flow="focus"] .omni-glow, .omni-box[data-flow="typing"] .omni-glow { opacity: .24; }
-.omni-box[data-flow="busy"] .omni::before { opacity: 1; }
-.omni-box[data-flow="busy"] .omni-glow { opacity: .42; filter: blur(18px); }
-html[data-motion="reduced"] .omni::before, html[data-motion="reduced"] .omni-glow { animation: none; }
-.omni textarea { border: 0; outline: none; background: none; resize: none; font-size: var(--fs-xl); line-height: var(--lh); min-height: 52px; padding: 2px 0; color: var(--fg); }
-.omni textarea::placeholder { color: var(--muted); }
-.omni-bar { display: flex; align-items: center; gap: 6px; }
-.mode { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: var(--fs-sm); }
-.cap-chip { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: var(--r-pill); font-size: var(--fs-xs); color: var(--fg-2); background: var(--surface-2); }
-.model { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; font-size: var(--fs-xs); color: var(--muted); }
-.model:hover { background: var(--surface-2); color: var(--fg); }
-.send { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--fg); color: var(--on-fg); }
-.send:hover { background: var(--accent); color: #fff; }
-.send.big { width: 42px; height: 42px; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #ff6fb5)); color: #fff; box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--accent) 45%, transparent); }
-.send.big:hover { filter: brightness(1.08); }
-.omni-hints { display: flex; gap: 8px; flex: 1; min-width: 0; justify-content: flex-end; overflow: hidden; }
+/* The input and both end controls share one baseline. Only the text area grows for long drafts. */
+.omni-box, .side-box {
+	position: relative; container: composer / inline-size;
+	/* In absolute menus, 100% is the height of the expanded input, including attachments. */
+	--menu-space: calc(100vh / var(--zoom, 1) - 100% - 50px);
+}
+.omni { --control: 36px; position: relative; padding: 9px; border: 1px solid transparent; border-radius: 28px; background: var(--surface); }
+.omni-bar { display: flex; align-items: flex-end; gap: 6px; }
+.omni textarea {
+	flex: 1; min-width: 0; margin: 0 6px; padding: max(0px, (var(--control) - 1lh) / 2) 0;
+	field-sizing: content; min-height: var(--control); max-height: min(240px, calc(32vh / var(--zoom, 1)));
+	border: 0; outline: none; background: none; resize: none; font-size: var(--fs-lg); line-height: 1.5;
+	color: var(--fg); caret-color: var(--accent); overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.omni textarea:placeholder-shown { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.omni textarea::placeholder { color: color-mix(in srgb, var(--muted) 80%, var(--fg)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.action-toggle, .send {
+	display: grid; place-items: center; flex-shrink: 0; width: var(--control); height: var(--control);
+	border-radius: 50%; border: 0; padding: 0; background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg-2);
+}
+.action-toggle:hover, .action-toggle[aria-expanded="true"] { background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--fg); }
+.send { background: var(--accent); color: #fff; }
+.send svg.i { stroke-width: 2.3; }
+.send:disabled { cursor: default; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--muted); }
+.mode, .model { display: inline-flex; align-items: center; gap: 5px; height: var(--control); border: 0; padding: 0 10px; border-radius: var(--r-pill); background: none; color: var(--fg-2); font-size: var(--fs-sm); }
+.mode { font-weight: 600; }
+.mode svg { color: var(--accent); }
+.mode:hover, .model:hover, .model[aria-expanded="true"] { background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); }
+.mode + .model-anchor::before { content: ""; width: 1px; height: 14px; background: color-mix(in srgb, var(--fg) 15%, transparent); }
+.omni-hints { container: hints / inline-size; display: flex; gap: 8px; flex: 1; min-width: 0; justify-content: flex-end; overflow: hidden; }
 .omni-hints .chip { background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: blur(8px); }
 .zap { color: var(--orange); }
-.tb { height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid var(--border); background: none; font-size: var(--fs-xs); color: var(--fg-2); }
-.tb:hover { background: var(--surface-2); color: var(--fg); }
 
 /* ── menus: composer dropdown, model picker, popovers share one look ── */
 .dropdown { position: absolute; bottom: calc(100% + 10px); left: 0; right: 0; z-index: 2; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: 6px; }
@@ -426,7 +426,7 @@ html[data-motion="reduced"] .omni::before, html[data-motion="reduced"] .omni-glo
 .qa .meta { margin-left: auto; }
 
 /* ── conversation (layout; details in chat.css) ── */
-.chat { width: min(820px, calc(100% - 48px)); margin: 0 auto; padding: 12px 0 260px; display: flex; flex-direction: column; gap: 20px; }
+.chat { width: min(820px, calc(100% - 48px)); margin: 0 auto; padding: 12px 0 calc(var(--dock-h, 96px) + 20px); display: flex; flex-direction: column; gap: 20px; }
 .u { align-self: flex-end; max-width: 78%; display: grid; justify-items: end; gap: 6px; }
 .bubble { background: var(--accent-soft); color: var(--fg); padding: 10px 16px; border-radius: 20px 20px 6px 20px; font-size: var(--fs-lg); line-height: var(--lh); border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent); }
 .mention { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); font-weight: 600; }
@@ -459,8 +459,6 @@ tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 60%, transpa
 .confirm-bar .row { margin-left: auto; }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; }
 .dock .omni-wrap { position: fixed; }
-.composer { width: min(780px, calc(100% - 48px)); margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow-md); padding: 12px 12px 10px 16px; display: grid; gap: 8px; }
-.composer .bar { display: flex; align-items: center; gap: 6px; }
 
 /* ── sheets (网站工具, 设置 / 知识库 / 工作区) ── */
 .backdrop { position: fixed; inset: 0; background: rgb(12 12 22 / 28%); backdrop-filter: blur(4px); z-index: 50; }
@@ -529,7 +527,6 @@ tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 60%, transpa
 .panel-log { overflow: auto; padding: 16px 14px; display: grid; gap: 16px; align-content: start; }
 .suggest-tool { border: 1px solid color-mix(in srgb, var(--orange) 28%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--orange) 6%, var(--surface)), var(--surface)); border-radius: var(--r-lg); padding: 12px 14px; display: grid; gap: 8px; font-size: var(--fs-sm); }
 .cap { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
-.panel .composer { width: auto; margin: 0 12px 12px; }
 .quick { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 8px; }
 
 /* reduced motion */

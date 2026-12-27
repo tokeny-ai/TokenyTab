@@ -35,11 +35,12 @@
 .v-home.minimal .page-nav { overflow-y: hidden; padding-bottom: calc(38vh / var(--zoom, 1) + 24px); }
 .v-home.minimal .nav-extra { grid-template-rows: 0fr; opacity: 0; transform: translateY(20px) scale(.985); pointer-events: none; }
 .v-home.minimal .omni-wrap { transform: translate3d(-50%, calc(-58vh / var(--zoom, 1) + 100% - 28px), 0); pointer-events: none; }
-.v-home.minimal .omni-box { pointer-events: auto; }
+.v-home.minimal .omni-box { pointer-events: auto; --menu-space: calc(58vh / var(--zoom, 1) - 100% - 20px); }
 .v-home.minimal .omni-row { opacity: 0; transform: translateY(12px); pointer-events: none; }
 /* in minimal mode the composer sits above the centre, so dropdowns open downward into the open space below */
 .v-home.minimal .omni-box > .dropdown { bottom: auto; top: calc(100% + 10px); transform-origin: top center; }
-.v-home.minimal .model-pop { bottom: auto; top: calc(100% + 10px); transform-origin: top right; }
+.v-home.minimal .action-list, .v-home.minimal .model-pop { bottom: auto; top: calc(100% + 10px); transform-origin: top right; }
+.v-home.minimal .action-list { transform-origin: top left; }
 
 /* ── group switcher: delete button on the active group (customize), inline name input ── */
 .page-nav .sec-head { gap: 8px; }

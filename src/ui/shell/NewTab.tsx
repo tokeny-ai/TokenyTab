@@ -493,13 +493,13 @@ function useChromeMetrics(): void {
 		const root = document.documentElement;
 		const observer = new ResizeObserver(() => {
 			const top = document.querySelector<HTMLElement>(".topbar");
-			const dock = document.querySelector<HTMLElement>(".v-home .omni-wrap");
+			const dock = document.querySelector<HTMLElement>(".omni-wrap");
 			if (top) root.style.setProperty("--top-h", `${top.offsetHeight}px`);
 			if (dock?.offsetHeight) root.style.setProperty("--dock-h", `${dock.offsetHeight + 40}px`);
 		});
 		const watch = () => {
 			observer.disconnect();
-			for (const el of document.querySelectorAll(".topbar, .v-home .omni-wrap")) observer.observe(el);
+			for (const el of document.querySelectorAll(".topbar, .omni-wrap")) observer.observe(el);
 		};
 		watch();
 		const mo = new MutationObserver(watch);

@@ -153,6 +153,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 | **AI Agent** | Powered by [pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`) with built-in tools, 144 website tools (77 deep engines, plus image / video generation on your logged-in Doubao, Jimeng and Wanx accounts, stock quotes, forum posts and watchlists from 10jqka, East Money and Xueqiu), and 12 browser automation tools |
 | **Website Tools** | 5 modes (`api`, `page`, `tab`, `app`, `builtin`), image tool chaining (Photopea, iLoveIMG, converter, QR, Mermaid), custom tool builder, and AI auto-learned tools |
 | **Browser Automation** | Accessibility snapshots + `[ref=eN]` targeting in isolated agent tabs (`browser_*` tools) |
+| **Message input** | Starts on one line and expands as you type. Use `+` for files, screenshots, mentions and commands, or type `@` for references and `/` for commands and skills. On the new tab, click **AI** to switch to web search and **Search** to switch back. |
 | **Work Context** | Purely local 7-day browsing pattern analyzer (no LLM calls) suggesting what to resume next |
 | **Tab Organizer** | AI groups tabs by task into Chrome tab groups, suggests tabs to close, deduplicates, and suspends idle tabs |
 | **Knowledge Base & Recall** | Right-click any selection/page to clip with AI summary, tags, related notes, spaced-repetition reviews, and semantic Chrome history search |

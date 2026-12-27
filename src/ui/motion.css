@@ -52,10 +52,9 @@
 .site .site-icon { transition: transform .22s var(--ease-spring); }
 .site:hover .site-icon { transform: translateY(-2px) scale(1.04); }
 .site:active .site-icon { transform: scale(.94); }
-.btn, .chip, .pill, .ib, .tb, .mode, .send, .qa, .lib-item, .dd-item, .cats button, .seg button, .choice button { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .12s; }
-.btn:active, .chip:active, .pill:active, .ib:active, .tb:active, .send:active, .cats button:active, .seg button:active, .choice button:active { transform: scale(.96); }
-.send.big { transition: transform .18s var(--ease-spring), filter .15s, box-shadow .2s; }
-.send.big:hover { transform: translateY(-1px); box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 45%, transparent); }
+.btn, .chip, .pill, .ib, .action-toggle, .model, .mode, .send, .qa, .lib-item, .dd-item, .cats button, .seg button, .choice button { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .12s; }
+.btn:active, .chip:active, .pill:active, .ib:active, .action-toggle:active, .send:enabled:active, .cats button:active, .seg button:active, .choice button:active { transform: scale(.96); }
+.send:enabled:hover { filter: brightness(1.08); }
 .tool, .card, .feat-card { transition: border-color .15s, box-shadow .2s, transform .2s var(--ease-out); }
 .tool:hover, .feat-card:hover { transform: translateY(-2px); }
 .w { transition: box-shadow .2s, border-color .15s; }

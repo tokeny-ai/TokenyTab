@@ -35,15 +35,15 @@ const URL_LIKE = /^(https?:\/\/)?(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#]\S*)?
 const HISTORY_DAYS = 90;
 
 const PLACEHOLDER_ZH: Record<Variant, string> = {
-	home: "问 AI 任何事，或 @ 一个网站让它去办…",
-	chat: "继续对话… 用 @ 指定网站工具、标签页或笔记",
-	side: "关于这个页面…   / 指令 · @ 引用",
+	home: "问点什么，或用 @ 引用…",
+	chat: "继续对话，或用 @ 引用…",
+	side: "询问此页…",
 };
 
 const PLACEHOLDER_EN: Record<Variant, string> = {
-	home: "Ask AI anything, or @ a website tool to run it…",
-	chat: "Continue chatting… use @ to mention tools, tabs, or notes",
-	side: "Ask about this page…   / commands · @ mention",
+	home: "Ask anything, or type @ to mention…",
+	chat: "Reply, or type @ to mention…",
+	side: "Ask about this page…",
 };
 
 const PANELS: [string, string, View, string][] = [
@@ -66,7 +66,52 @@ async function focusTab(tabId: number, windowId: number) {
 	await chrome.windows.update(windowId, { focused: true });
 }
 
-/** The AI composer (`.omni-wrap` for home/chat, `.panel .composer` in the side panel). */
+function ComposerActions({ children }: { children: ReactNode }) {
+	const t = useBi();
+	const [open, setOpen] = useState(false);
+	const trigger = useRef<HTMLButtonElement>(null);
+	const label = t("添加附件、引用或指令", "Add attachments, mentions or commands");
+
+	return (
+		<div
+			className="omni-actions"
+			onBlur={(e) => {
+				if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+			}}
+			onKeyDown={(e) => {
+				if (!open) return;
+				if (e.key === "Escape") {
+					e.preventDefault();
+					setOpen(false);
+					trigger.current?.focus();
+				} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+					e.preventDefault();
+					const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".action-list button")];
+					const index = items.findIndex((button) => button === e.target);
+					const next = e.key === "ArrowDown" ? index + 1 : index <= 0 ? items.length - 1 : index - 1;
+					items[next % items.length]?.focus();
+				}
+			}}
+		>
+			<button ref={trigger} type="button" className="action-toggle" title={label} aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+				<Icon name="plus" size="l" />
+			</button>
+			{open && (
+				<div
+					className="action-list"
+					role="group"
+					aria-label={label}
+					onClick={(e) => {
+						if (e.target instanceof Element && e.target.closest("button")) setOpen(false);
+					}}
+				>
+					{children}
+				</div>
+			)}
+		</div>
+	);
+}
+
 export function Composer({ variant, leading }: { variant: Variant; leading?: ReactNode }) {
 	const shell = useShell();
 	const locale = useLocale();
@@ -93,27 +138,11 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 	// Async pickers add references after awaits; read the latest list, not the one they closed over.
 	const refsRef = useRef(references);
 	refsRef.current = references;
-	const box = useRef<HTMLDivElement>(null);
 	const dropdownRef = useRef<HTMLDivElement>(null);
 	/** Set by ↑/↓ so only keyboard moves scroll the menu (scrolling under a hovering pointer would chain). */
 	const keyNav = useRef(false);
-	// The composer's light is still at rest and flows when something is happening: slowly on focus, faster while typing,
-	// fastest while the AI works. Speed changes go through playbackRate so the ring never jumps.
 	// On the home page a message starts a new conversation, so a conversation still working elsewhere never makes it busy.
 	const busy = thread.busy && variant !== "home";
-	const flow = busy ? "busy" : focused ? (text ? "typing" : "focus") : "idle";
-	useEffect(() => {
-		const rate = { idle: 0, focus: 0.35, typing: 0.7, busy: 2.2 }[flow];
-		for (const a of box.current?.getAnimations({ subtree: true }) ?? []) {
-			if (!(a instanceof CSSAnimation) || a.animationName !== "omni-flow") continue;
-			// At rest the ring holds its current angle without repainting every frame.
-			if (rate === 0) a.pause();
-			else {
-				a.updatePlaybackRate(rate);
-				if (a.playState === "paused") a.play();
-			}
-		}
-	}, [flow]);
 
 	useEffect(() => void listSkills().then(setSkills), []);
 
@@ -132,13 +161,24 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 
-	// Autosize
-	useEffect(() => {
+	// Older Chromium needs a fallback for field-sizing: content.
+	useLayoutEffect(() => {
 		const el = input.current;
-		if (!el) return;
-		el.style.height = "auto";
-		el.style.height = `${Math.min(el.scrollHeight, variant === "side" ? 160 : 240)}px`;
-	}, [text, variant]);
+		if (!el || CSS.supports("field-sizing", "content")) return;
+		const resize = () => {
+			el.style.height = "auto";
+			if (el.value) el.style.height = `${el.scrollHeight}px`;
+		};
+		resize();
+		let width = el.clientWidth;
+		const observer = new ResizeObserver(() => {
+			if (el.clientWidth === width) return;
+			width = el.clientWidth;
+			resize();
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [text]);
 
 	useEffect(() => {
 		setSelected(0);
@@ -476,7 +516,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 						<Icon name="zap" size="s" filled />
 					</span>
 				),
-				label: `@${disp.site} ${disp.example}`,
+				label: disp.example.includes(disp.site) ? disp.example : `@${disp.site} ${disp.example}`,
 				run: () => {
 					mentionTool(exampleTool);
 					setText(disp.example);
@@ -503,7 +543,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		busy && !canSend ? (
 			<button
 				type="button"
-				className={`send${variant === "side" ? " sm" : " big"}`}
+				className="send"
 				title={t("停止生成", "Stop generating")}
 				aria-label={t("停止", "Stop")}
 				onClick={() => {
@@ -517,9 +557,9 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		) : (
 			<button
 				type="button"
-				className={`send${variant === "side" ? " sm" : " big"}`}
+				className="send"
 				title={mode === "search" ? t("搜索（Enter）", "Search (Enter)") : steering ? t("插话（Enter）· Alt+Enter 等它答完再发", "Steer (Enter) · Alt+Enter to queue") : t("发送（Enter）", "Send (Enter)")}
-				aria-label={steering ? t("插话", "Steer") : t("发送", "Send")}
+				aria-label={mode === "search" ? t("搜索", "Search") : steering ? t("插话", "Steer") : t("发送", "Send")}
 				disabled={!canSend}
 				onClick={submit}
 			>
@@ -550,7 +590,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		</div>
 	);
 
-	const dropdown = menu.length > 0 && (slash !== undefined || atQuery !== undefined || typingOpen) && (
+	const dropdown = focused && menu.length > 0 && (slash !== undefined || atQuery !== undefined || typingOpen) && (
 		<div className="dropdown" role="listbox" ref={dropdownRef}>
 			{menu.map((item, i) => (
 				<Fragment key={item.id}>
@@ -580,13 +620,15 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		<textarea
 			ref={input}
 			value={text}
-			rows={variant === "side" ? 1 : 2}
+			rows={1}
 			autoFocus
+			aria-label={mode === "search" ? t("搜索或输入网址", "Search or enter URL") : t("输入消息", "Message")}
+			title={steering ? t("Enter 插话，Alt+Enter 排队发送", "Enter to steer, Alt+Enter to queue") : undefined}
 			placeholder={
 				mode === "search"
 					? t(`用 ${engineName} 搜索，或输入网址`, `Search ${engineName}, or enter a URL`)
 					: steering
-						? t("插话：AI 做完当前这一步就会看到 · Alt+Enter 等它答完再发", "Steer AI after this step · Alt+Enter to queue")
+						? t("插话，或按 Alt+Enter 排队发送…", "Steer, or Alt+Enter to queue…")
 						: placeholders[variant]
 			}
 			onChange={(e) => setText(e.target.value)}
@@ -596,45 +638,69 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		/>
 	);
 
-	const toolButtons = (
-		<>
+	const actions = (
+		<ComposerActions>
+			<button type="button" onClick={() => fileInput.current?.click()}>
+				<Icon name="file" />
+				{t("添加图片或文件", "Add image or file")}
+			</button>
 			<button
 				type="button"
-				className="tb"
-				title={t("@ 网站工具 / 标签页 / 笔记 / 工作区", "@ Site tools / tabs / notes / workspaces")}
+				title={variant === "side" ? t("截取当前网页，无权限时将请求授权", "Capture the current page") : t("选择标签页、窗口或屏幕", "Choose a tab, window or screen")}
+				onClick={() => void attachScreenshot()}
+			>
+				<Icon name="camera" />
+				{t("截图提问", "Capture screenshot")}
+			</button>
+			<button
+				type="button"
+				title={t("网站工具、标签页、笔记或工作区", "Site tools, tabs, notes or workspaces")}
 				onClick={() => {
 					setText((s) => `${s}${s && !s.endsWith(" ") ? " " : ""}@`);
 					focusInput();
 				}}
 			>
-				<Icon name="at" size="s" />
-				{variant !== "side" && t("网站 / 标签", "Tools / Tabs")}
+				<Icon name="at" />
+				{t("引用工具或内容", "Mention tools or content")}
+				<kbd>@</kbd>
 			</button>
 			<button
 				type="button"
-				className="tb"
-				title={variant === "side" ? t("截图提问（当前网页，无权限时将请求授权）", "Capture screenshot of current page") : t("截图提问（选择标签页、窗口或屏幕）", "Capture screenshot")}
-				onClick={() => void attachScreenshot()}
-			>
-				<Icon name="camera" size="s" />
-				{variant !== "side" && t("截图", "Screen")}
-			</button>
-			<button type="button" className="tb" title={t("添加图片或文本文件", "Attach image or text file")} onClick={() => fileInput.current?.click()}>
-				<Icon name="file" size="s" />
-				{variant !== "side" && t("文件", "File")}
-			</button>
-			<button
-				type="button"
-				className="tb mono"
-				title={t("指令与技能", "Commands & Skills")}
 				onClick={() => {
 					setText("/");
 					focusInput();
 				}}
 			>
-				/
+				<Icon name="wand" />
+				{t("指令与技能", "Commands & skills")}
+				<kbd>/</kbd>
 			</button>
-		</>
+			{variant !== "side" && (
+				<>
+					<hr />
+					<button type="button" onClick={() => go("tools")}>
+						<Icon name="zap" />
+						{t(`${tools.length} 个网站工具`, `${tools.length} site tools`)}
+					</button>
+					{folder && (
+						<button
+							type="button"
+							title={t(
+								`本地文件夹「${folder.name}」：AI 可以搜索和读取其中的文本文件，生成的文件${folder.writable ? "会存进这里" : "保存前会请你授权"}`,
+								`Local folder "${folder.name}": AI can search & read text files${folder.writable ? " and save outputs here" : ""}`,
+							)}
+							onClick={() => go("knowledge")}
+						>
+							<Icon name="folder" />
+							<span className="ellipsis">{folder.name}</span>
+						</button>
+					)}
+					{variant === "chat" && (
+						<div className="meta">{t("AI 可在专用标签页中打开网页、点击和输入", "AI can browse, click, and type in dedicated tabs")}</div>
+					)}
+				</>
+			)}
+		</ComposerActions>
 	);
 
 	const fileField = (
@@ -652,24 +718,42 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 		/>
 	);
 
+	const composer = (
+		<div className={variant === "side" ? "side-box" : "omni-box"}>
+			<div className="omni">
+				{attachRow}
+				<div className="omni-bar">
+					{actions}
+					{textarea}
+					{variant !== "side" && (
+						<button
+							type="button"
+							className="mode"
+							aria-label={mode === "ai" ? t("AI 模式，切换到网页搜索", "AI mode, switch to web search") : t("搜索模式，切换到 AI", "Search mode, switch to AI")}
+							title={mode === "ai" ? t("切换到网页搜索", "Switch to web search") : t("切换到 AI", "Switch to AI")}
+							onClick={() => {
+								setMode(mode === "ai" ? "search" : "ai");
+								focusInput();
+							}}
+						>
+							<Icon name={mode === "ai" ? "sparkles" : "search"} />
+							<span>{mode === "ai" ? "AI" : t("搜索", "Search")}</span>
+						</button>
+					)}
+					{mode === "ai" && <ModelPicker />}
+					{sendButton}
+				</div>
+			</div>
+			{dropdown}
+			{fileField}
+		</div>
+	);
+
 	if (variant === "side") {
 		return (
 			<div className="side-dock">
 				<SideQuick onScreenshot={attachScreenshot} />
-				<div className="side-box">
-					{dropdown}
-					<div className="composer">
-						{attachRow}
-						{textarea}
-						<div className="bar">
-							{toolButtons}
-							<span className="grow" />
-							<ModelPicker />
-							{sendButton}
-						</div>
-					</div>
-				</div>
-				{fileField}
+				{composer}
 			</div>
 		);
 	}
@@ -681,7 +765,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 					{leading}
 					<div className={`omni-hints${text ? " typing" : ""}`}>
 						{chips.map((c) => (
-							<button type="button" key={c.key} className="chip" title={c.label} onClick={c.run}>
+							<button type="button" key={c.key} className="chip" title={c.label} aria-label={c.label} onClick={c.run}>
 								{c.icon}
 								<span className="ellipsis">{c.label}</span>
 							</button>
@@ -689,52 +773,7 @@ export function Composer({ variant, leading }: { variant: Variant; leading?: Rea
 					</div>
 				</div>
 			)}
-			<div ref={box} className="omni-box" data-flow={flow}>
-				<div className="omni-glow" />
-				<div className="omni">
-					{attachRow}
-					{textarea}
-					<div className="omni-bar">
-						<button type="button" className="mode" title={t("切换：AI / 搜索引擎", "Switch: AI / Web Search")} onClick={() => setMode(mode === "ai" ? "search" : "ai")}>
-							<Icon name={mode === "ai" ? "sparkles" : "search"} size="s" />
-							{mode === "ai" ? "AI" : t("搜索", "Search")}
-							<Icon name="chevd" size="s" />
-						</button>
-						{toolButtons}
-						<span className="grow" />
-						<button type="button" className="cap-chip" title={t("AI 可调用的网站工具", "Enabled AI site tools")} onClick={() => go("tools")}>
-							<span className="zap">
-								<Icon name="zap" size="s" filled />
-							</span>
-							{t(`${tools.length} 个网站工具`, `${tools.length} site tools`)}
-						</button>
-						{variant === "chat" && (
-							<span className="cap-chip" title={t("AI 可以在专用标签页中打开网页、点击和输入", "AI can browse, click, and type in dedicated tabs")}>
-								<Icon name="pointer" size="s" />
-								{t("浏览器操作", "Browser")}
-							</span>
-						)}
-						{folder && (
-							<button
-								type="button"
-								className="cap-chip"
-								title={t(
-									`本地文件夹「${folder.name}」：AI 可以搜索和读取其中的文本文件，生成的文件${folder.writable ? "会存进这里" : "保存前会请你授权"}`,
-									`Local folder "${folder.name}": AI can search & read text files${folder.writable ? " and save outputs here" : ""}`,
-								)}
-								onClick={() => go("knowledge")}
-							>
-								<Icon name="folder" size="s" />
-								<span className="ellipsis">{folder.name}</span>
-							</button>
-						)}
-						<ModelPicker />
-						{sendButton}
-					</div>
-				</div>
-				{dropdown}
-			</div>
-			{fileField}
+			{composer}
 		</div>
 	);
 }
