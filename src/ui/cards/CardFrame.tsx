@@ -75,6 +75,8 @@ export function CardFrame({
 	tone,
 	badge,
 	title,
+	detail,
+	hint,
 	subtitle,
 	actions,
 	children,
@@ -89,6 +91,11 @@ export function CardFrame({
 	/** Replaces the icon tile (e.g. a website tool's favicon badge). */
 	badge?: ReactNode;
 	title: ReactNode;
+	/** Short, live information that fits beside the title, e.g. progress or a date. */
+	detail?: string;
+	/** Secondary help or provenance, available on the title without taking up a row. */
+	hint?: string;
+	/** Content supplied by a user or a result, such as a brief summary. */
 	subtitle?: ReactNode;
 	/** Card-specific head actions; quote / pin are added by the frame. */
 	actions?: ReactNode;
@@ -131,6 +138,14 @@ export function CardFrame({
 	const scene = backdrop && !host.tinted ? backdrop : undefined;
 	const vars = scene?.vars;
 	const sceneLayer = scene && <div className={`w-backdrop${scene.dark ? " dark" : ""}`}>{scene.layer}</div>;
+	const Title = host.variant === "tile" ? "div" : "b";
+	const titleTip = [typeof title === "string" && title, hint ?? detail].filter(Boolean).join(" · ");
+	const heading = (
+		<div className="card-heading">
+			<Title className="w-title ellipsis" title={titleTip || undefined}>{title}</Title>
+			{detail && <span className="card-detail ellipsis" title={detail}>{detail}</span>}
+		</div>
+	);
 
 	if (host.variant === "tile")
 		return (
@@ -139,7 +154,7 @@ export function CardFrame({
 				<div className={`w-head${bare ? " bare" : ""}`} data-tone={bare ? undefined : tone} style={vars}>
 					{!bare && mark}
 					<div className={bare ? "sr-only" : "grow"}>
-						<div className="w-title ellipsis">{title}</div>
+						{heading}
 						{subtitle && !bare && <div className="w-sub ellipsis">{subtitle}</div>}
 					</div>
 					<div className="acts">
@@ -188,7 +203,7 @@ export function CardFrame({
 			<div className="card-head">
 				{mark}
 				<div className="grow">
-					<b>{title}</b>
+					{heading}
 					{subtitle && <div className="meta">{subtitle}</div>}
 				</div>
 				<div className="acts">

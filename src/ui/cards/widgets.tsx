@@ -285,7 +285,8 @@ export function WidgetCard({ id }: { id: string }) {
 			icon={look.icon}
 			tone={look.tone}
 			title={widget.title}
-			subtitle={widgetSubtitle(widget.spec)}
+			hint={widgetSubtitle(widget.spec)}
+			detail={widget.spec.type === "countdown" ? widget.spec.label : undefined}
 			actions={
 				<IconButton
 					icon={Trash2}

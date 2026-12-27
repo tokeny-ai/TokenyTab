@@ -5,13 +5,13 @@ import { reviewFocusSession, startFocus } from "../../shared/features/focus";
 import { finishFocus } from "../../shared/records";
 import type { FocusSession } from "../../shared/types";
 import { Status } from "../cards/CardFrame";
+import { FocusSetup } from "../components/FocusSetup";
 import { Markdown } from "../components/Markdown";
 import { useAsyncAction, useBi, useFocusState, useStoreQuery } from "../hooks";
 import { useShell } from "../shell/context";
 import { Icon } from "../shell/Icon";
 import "./panels.css";
 
-const FOCUS_PRESETS = [25, 45, 90];
 const POPOVER_W = 340;
 const EDGE = 12;
 
@@ -42,8 +42,6 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 	const t = useBi();
 	const focus = useFocusState();
 	const style = useAnchoredStyle();
-	const [goal, setGoal] = useState("");
-	const [minutes, setMinutes] = useState(45);
 	const [now, setNow] = useState(Date.now());
 	const last = useStoreQuery<FocusSession | undefined>(
 		["focusSessions"],
@@ -59,13 +57,10 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 		return () => clearInterval(timer);
 	}, [active]);
 
-	const start = () => {
-		const g = goal.trim();
-		if (!g) return;
+	const start = (goal: string, minutes: number) => {
 		void action.run(async () => {
-			await startFocus(g, minutes);
-			setGoal("");
-			toast(t(`开始专注「${g}」${minutes} 分钟`, `Started ${minutes}m focus on "${g}"`));
+			await startFocus(goal, minutes);
+			toast(t(`开始专注「${goal}」${minutes} 分钟`, `Started ${minutes}m focus on "${goal}"`));
 		});
 	};
 
@@ -111,7 +106,7 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 							{t("全屏倒计时", "Full Screen")}
 						</button>
 					)}
-					<button type="button" className="btn primary sm grow" disabled={action.busy} onClick={end}>
+					<button type="button" className="btn primary grow focus-action" disabled={action.busy} onClick={end}>
 						<Icon name="stop" size="s" />
 						{t("提前结束并复盘", "End & Review")}
 					</button>
@@ -119,39 +114,7 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 			</>
 		);
 	} else {
-		body = (
-			<>
-				<input
-					className="inp full"
-					value={goal}
-					autoFocus
-					placeholder={t("这次要完成什么？", "What are you focusing on?")}
-					onChange={(e) => setGoal(e.target.value)}
-					onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && start()}
-				/>
-				<div className="focus-presets">
-					{FOCUS_PRESETS.map((m) => (
-						<button key={m} type="button" className={minutes === m ? "on" : ""} onClick={() => setMinutes(m)}>
-							{t(`${m} 分钟`, `${m} min`)}
-						</button>
-					))}
-					<input
-						type="number"
-						min={5}
-						max={240}
-						className={FOCUS_PRESETS.includes(minutes) ? "" : "on"}
-						value={minutes}
-						title={t("自定义分钟数", "Custom minutes")}
-						onChange={(e) => setMinutes(Math.min(240, Math.max(5, Number(e.target.value) || 5)))}
-					/>
-				</div>
-				<div className="meta">{t("分心网站（在「设置」中配置）会被温和提醒。", "Distracting sites (configured in Settings) trigger a gentle nudge.")}</div>
-				<button type="button" className="btn primary" disabled={!goal.trim() || action.busy} onClick={start}>
-					<Icon name="play" size="s" />
-					{t("开始专注", "Start Focus")}
-				</button>
-			</>
-		);
+		body = <FocusSetup autoFocus busy={action.busy} onStart={start} />;
 	}
 
 	return (
@@ -159,10 +122,10 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 			<div className="pop-catch" onClick={() => back()} />
 			<div className="popover v-focus" style={style}>
 				<div className="pop-head">
-					<span className="pop-ico fp-ico">
+					<span className={`pop-ico fp-ico${active ? " active" : ""}`}>
 						<Icon name="target" />
 					</span>
-					<b>{active ? t("专注中", "Focusing") : t("专注", "Focus")}</b>
+					<b title={t("可在设置中配置分心提醒", "Manage distraction reminders in Settings")}>{active ? t("专注中", "Focusing") : t("专注", "Focus")}</b>
 					<span className="grow" />
 					<button type="button" className="ib sm" title={t("关闭", "Close")} onClick={() => back()}>
 						<Icon name="x" size="s" />
@@ -174,8 +137,8 @@ export function FocusPopover({ onEnterFullScreen }: { onEnterFullScreen?: () => 
 					<div className="fp-last">
 						<div className="meta">
 							{t(
-								`上次 · ${last.goal} · ${Math.round((last.endedAt - last.startedAt) / 60_000)} 分钟 · 分心 ${last.interruptions} 次`,
-								`Last · ${last.goal} · ${Math.round((last.endedAt - last.startedAt) / 60_000)}m · ${last.interruptions} nudges`,
+								`上次 · ${last.goal} · ${Math.round((last.endedAt - last.startedAt) / 60_000) || "不到 1"} 分钟 · 分心 ${last.interruptions} 次`,
+								`Last · ${last.goal} · ${Math.round((last.endedAt - last.startedAt) / 60_000) || "<1"}m · ${last.interruptions} nudges`,
 							)}
 						</div>
 						{last.review ? (

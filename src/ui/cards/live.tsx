@@ -1,5 +1,5 @@
 // Live cards: always render the current local state, wherever they appear (board tile or conversation).
-import { ArrowDown, ArrowUp, Briefcase, Check, ExternalLink, Play, RotateCcw, RotateCw, Sparkles, Trash2, Wand, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Briefcase, Check, ExternalLink, History, LockKeyhole, Play, RotateCcw, RotateCw, Sparkles, Square, Trash2, Wand, X } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
 import { closeTabs, hostOf, listTabs, requestPermission, type TabInfo, toSavedTab } from "../../shared/browser";
 import { get, getAll, latest, put, remove } from "../../shared/db";
@@ -12,6 +12,7 @@ import { restoreWorkspace, saveWorkspace } from "../../shared/features/workspace
 import { finishFocus } from "../../shared/records";
 import { today } from "../../shared/settings";
 import type { Brief, FocusSession, Note, Task, Workspace } from "../../shared/types";
+import { FocusSetup } from "../components/FocusSetup";
 import { Markdown } from "../components/Markdown";
 import { useAsyncAction, useBi, useFocusState, useLocale, usePermission, useStoreQuery } from "../hooks";
 import { CardFrame, CardHost, Empty, IconButton, Skeleton, Status } from "./CardFrame";
@@ -65,18 +66,25 @@ export function ResumeCard() {
 			icon="compass"
 			tone="violet"
 			title={t("工作现场", "Pick Up Where You Left Off")}
-			subtitle={t(`根据近 ${RESUME_WINDOW_DAYS} 天的浏览行为，推荐接着打开的网站`, `Smart suggestions from your last ${RESUME_WINDOW_DAYS} days`)}
+			hint={t(`根据近 ${RESUME_WINDOW_DAYS} 天的浏览行为，推荐接着打开的网站`, `Smart suggestions from your last ${RESUME_WINDOW_DAYS} days`)}
 			actions={historyGranted && <IconButton icon={RotateCw} label={t("重新分析", "Refresh")} disabled={action.busy} onClick={refresh} />}
 		>
 			{action.busy && !sites && <Skeleton />}
 			<Status action={{ ...action, busy: false }} />
 			{historyGranted === false && (
-				<Empty>
-					{t("开启「浏览历史」后，会根据你的浏览习惯推荐接着打开的网站。", "Grant History access to get smart site suggestions based on your habits.")}
-					<button type="button" className="btn sm empty-cta" onClick={() => void requestPermission("history")}>
-						{t("开启浏览历史", "Enable History")}
-					</button>
-				</Empty>
+				<div className="resume-intro">
+					<div className="resume-copy">
+						<b>{t("接着上次的工作", "Resume browsing")}</b>
+						<p>{t(`根据近 ${RESUME_WINDOW_DAYS} 天的浏览记录，推荐可能用到的网站。`, `See suggested sites from your last ${RESUME_WINDOW_DAYS} days of browsing.`)}</p>
+						<div className="resume-choices">
+							<button type="button" className="btn sm" onClick={() => void requestPermission("history")}>
+								{t("开启浏览历史", "Enable History")}
+							</button>
+							<span><LockKeyhole className="i s" aria-hidden />{t("在本机分析", "Analyzed locally")}</span>
+						</div>
+					</div>
+					<div className="resume-art" aria-hidden="true"><span><History /></span></div>
+				</div>
 			)}
 			{sites?.length === 0 && <Empty>{t("没有需要接着打开的网站，常去的网站都开着。", "All your usual sites are already open.")}</Empty>}
 			{sites && sites.length > 0 && (
@@ -165,8 +173,8 @@ export function TasksCard({ scope = "today", ids }: { scope?: "today" | "open" |
 			icon="listchecks"
 			tone="green"
 			title={ids ? t("任务", "Tasks") : scope === "today" ? t("今日任务", "Today's Tasks") : t("任务收件箱", "Task Inbox")}
-			subtitle={
-				ids
+			detail={
+				tasks.length === 0 && !openCount ? undefined : ids
 					? t(`${tasks.length} 个`, `${tasks.length} items`)
 					: `${done} / ${tasks.length}${minutes ? t(` · 约 ${Math.round(minutes / 30) / 2} 小时`, ` · ~${Math.round(minutes / 30) / 2}h`) : ""}${openCount > tasks.length - done ? t(` · 待办 ${openCount}`, ` · ${openCount} open`) : ""}`
 			}
@@ -209,7 +217,7 @@ export function TasksCard({ scope = "today", ids }: { scope?: "today" | "open" |
 			}
 		>
 			<Status action={action} />
-			{tasks.length === 0 && <Empty>{t("没有待办，享受这一刻 ✨", "All clear — enjoy the moment ✨")}</Empty>}
+			{tasks.length === 0 && <Empty icon="check">{t("暂无待办", "You’re all caught up")}</Empty>}
 			{tasks.length > 0 && (
 				<div className="rows" ref={listRef}>
 					{tasks.map((task) => {
@@ -268,7 +276,7 @@ export function BriefCard() {
 			icon="news"
 			tone="orange"
 			title={t("每日简报", "Daily Brief")}
-			subtitle={brief ? brief.overview : t("根据订阅源和你的关注点每天生成", "Curated daily from your feeds & interests")}
+			subtitle={brief?.overview}
 			actions={<IconButton icon={RotateCw} label={brief ? t("刷新", "Refresh") : t("生成", "Generate")} disabled={action.busy} onClick={build} />}
 			footer={
 				brief && (
@@ -329,11 +337,11 @@ export function ReviewCard() {
 			icon="book"
 			tone="yellow"
 			title={t("每日回顾", "Daily Review")}
-			subtitle={due.length ? t(`${due.length} 条待温习`, `${due.length} due for review`) : t("从收藏中提炼洞见", "Insights from your saved notes")}
+			detail={due.length ? t(`${due.length} 条待温习`, `${due.length} due for review`) : undefined}
 			actions={<IconButton icon={RotateCw} label={t("重新提炼", "Refresh insights")} disabled={action.busy} onClick={() => load(true)} />}
 		>
 			<Status action={action} />
-			{insights ? <Markdown text={insights} className="small" /> : !action.busy && <Empty>{t("收藏两条以上内容后，这里会提炼每日洞见。", "Save 2+ notes to surface daily insights here.")}</Empty>}
+			{insights ? <Markdown text={insights} className="small" /> : !action.busy && <Empty>{t("收藏满两条，即可生成每日回顾", "Save two notes to start your daily review")}</Empty>}
 			{due.length > 0 && (
 				<>
 					{insights && <div className="sec-label">{t("待温习", "Due for review")}</div>}
@@ -370,14 +378,10 @@ export function ReviewCard() {
 
 // ── 专注 ───────────────────────────────────────────────────────────
 
-const FOCUS_PRESETS = [25, 45, 90];
-
 export function FocusCard() {
 	const canvas = useCanvas();
 	const t = useBi();
 	const focus = useFocusState();
-	const [goal, setGoal] = useState("");
-	const [minutes, setMinutes] = useState(45);
 	const [now, setNow] = useState(Date.now());
 	const last = useStoreQuery<FocusSession | undefined>(
 		["focusSessions"],
@@ -388,13 +392,14 @@ export function FocusCard() {
 
 	useEffect(() => {
 		if (!focus?.active) return;
+		setNow(Date.now());
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
 	}, [focus?.active]);
 
 	if (focus?.active) {
-		const total = focus.endsAt - focus.startedAt;
-		const left = Math.max(0, focus.endsAt - now);
+		const total = Math.max(1, focus.endsAt - focus.startedAt);
+		const left = Math.min(total, Math.max(0, focus.endsAt - now));
 		const mm = String(Math.floor(left / 60_000)).padStart(2, "0");
 		const ss = String(Math.floor((left % 60_000) / 1000)).padStart(2, "0");
 		return (
@@ -402,12 +407,11 @@ export function FocusCard() {
 				icon="target"
 				tone="red"
 				title={t("专注中", "Focusing")}
-				subtitle={focus.goal}
-				className="focus-body"
+				className="focus-body focus-running"
 				footer={
 					<button
 						type="button"
-						className="btn primary sm wide"
+						className="btn primary wide focus-action"
 						disabled={action.busy}
 						onClick={() =>
 							action.run(async (signal) => {
@@ -417,11 +421,13 @@ export function FocusCard() {
 							})
 						}
 					>
+						<Square className="i s" fill="currentColor" aria-hidden />
 						{t("结束并复盘", "End & Review")}
 					</button>
 				}
 			>
-				<div className="big">
+				<div className="focus-current ellipsis" title={focus.goal}>{focus.goal}</div>
+				<div className="big" role="timer">
 					{mm}:{ss}
 				</div>
 				<div className="focus-progress">
@@ -435,61 +441,31 @@ export function FocusCard() {
 		);
 	}
 
-	const start = () => {
-		const g = goal.trim();
-		if (!g) return;
+	const start = (goal: string, minutes: number) => {
 		void action.run(async () => {
-			await startFocus(g, minutes);
-			setGoal("");
-			canvas.report(t(`开始专注「${g}」${minutes} 分钟`, `Started ${minutes}m focus on "${g}"`));
+			await startFocus(goal, minutes);
+			canvas.report(t(`开始专注「${goal}」${minutes} 分钟`, `Started ${minutes}m focus on "${goal}"`));
 		});
 	};
 
 	return (
 		<CardFrame
 			icon="target"
-			tone="red"
+			tone="violet"
 			title={t("专注", "Focus Timer")}
-			subtitle={t("分心网站会被温和提醒", "Gentle nudges on distracting sites")}
+			hint={t("分心网站会被温和提醒", "Gentle nudges on distracting sites")}
 			className="focus-body"
-			footer={
-				<button type="button" className="btn primary sm wide" disabled={!goal.trim() || action.busy} onClick={start}>
-					{t("开始专注", "Start Focus")}
-				</button>
-			}
 		>
-			<input
-				className="mini-input flush"
-				value={goal}
-				placeholder={t("这次要完成什么？", "What are you focusing on?")}
-				onChange={(e) => setGoal(e.target.value)}
-				onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && start()}
-			/>
-			<div className="focus-presets">
-				{FOCUS_PRESETS.map((m) => (
-					<button key={m} type="button" className={minutes === m ? "on" : ""} onClick={() => setMinutes(m)}>
-						{m}′
-					</button>
-				))}
-				<input
-					type="number"
-					min={5}
-					max={240}
-					className={FOCUS_PRESETS.includes(minutes) ? "" : "on"}
-					value={minutes}
-					title={t("自定义分钟数", "Custom minutes")}
-					onChange={(e) => setMinutes(Math.min(240, Math.max(5, Number(e.target.value) || 5)))}
-				/>
-			</div>
+			<FocusSetup busy={action.busy} onStart={start} />
 			<Status action={action} />
 			{last && (
-				<div className="focus-last">
-					<div className="meta ellipsis" title={last.goal}>
+				<details className="focus-last">
+					<summary className="meta ellipsis" title={last.goal}>
 						{t(
-							`上次 · ${Math.round((last.endedAt - last.startedAt) / 60_000)} 分钟 · 分心 ${last.interruptions} 次 · ${last.goal}`,
-							`Last · ${Math.round((last.endedAt - last.startedAt) / 60_000)}m · ${last.interruptions} nudges · ${last.goal}`,
+							`上次 · ${Math.round((last.endedAt - last.startedAt) / 60_000) || "不到 1"} 分钟 · 分心 ${last.interruptions} 次 · ${last.goal}`,
+							`Last · ${Math.round((last.endedAt - last.startedAt) / 60_000) || "<1"}m · ${last.interruptions} nudges · ${last.goal}`,
 						)}
-					</div>
+					</summary>
 					{last.review ? (
 						<Markdown text={last.review} className="small focus-review" />
 					) : (
@@ -497,7 +473,7 @@ export function FocusCard() {
 							{t("生成复盘", "AI Review")}
 						</button>
 					)}
-				</div>
+				</details>
 			)}
 		</CardFrame>
 	);
@@ -533,7 +509,7 @@ export function TabsCard({ tabIds, title }: { tabIds?: number[]; title?: string 
 			icon="layers"
 			tone="blue"
 			title={title ?? t("打开的标签页", "Open Tabs")}
-			subtitle={t(
+			detail={!tabs.length && !tabIds?.length ? undefined : t(
 				`${tabs.length} 个${tabIds && tabs.length < tabIds.length ? `（${tabIds.length - tabs.length} 个已关闭）` : ""}`,
 				`${tabs.length} tabs${tabIds && tabs.length < tabIds.length ? ` (${tabIds.length - tabs.length} closed)` : ""}`,
 			)}
@@ -593,12 +569,13 @@ export function WorkspacesCard({ ids }: { ids?: string[] }) {
 	const t = useBi();
 	const all = useStoreQuery(["workspaces"], async () => (await getAll("workspaces")).sort((a, b) => b.createdAt - a.createdAt), [] as Workspace[]);
 	const list = ids ? all.filter((w) => ids.includes(w.id)) : all.slice(0, 8);
+	const count = ids ? list.length : all.length;
 	return (
 		<CardFrame
 			icon="briefcase"
 			tone="teal"
 			title={t("工作区", "Workspaces")}
-			subtitle={ids ? t(`${list.length} 个`, `${list.length}`) : t(`共 ${all.length} 个`, `${all.length} saved`)}
+			detail={count ? t(`${count} 个`, `${count} saved`) : undefined}
 			actions={!ids && <IconButton icon={ExternalLink} label={t("管理全部", "Manage all")} onClick={() => canvas.go("workspaces")} />}
 		>
 			{list.length === 0 && <Empty>{t("把一组标签保存成工作区，随时一键恢复工作现场。", "Save tab groups as workspaces to restore them with one click.")}</Empty>}
@@ -659,10 +636,10 @@ export function NotesCard({ ids, query, title }: { ids?: string[]; query?: strin
 			icon="bookmark"
 			tone="pink"
 			title={title ?? (query ? t(`知识库：${query}`, `Notes: ${query}`) : t("最近收藏", "Saved Notes"))}
-			subtitle={t(`${notes.length} 条`, `${notes.length} items`)}
+			detail={notes.length ? t(`${notes.length} 条`, `${notes.length} items`) : undefined}
 			actions={<IconButton icon={ExternalLink} label={t("打开知识库", "Open Knowledge Base")} onClick={() => canvas.go("knowledge")} />}
 		>
-			{notes.length === 0 && <Empty>{t("在任意网页选中文字或右键页面，选择「保存到 TokenyTab」即可收藏。", "Select text or right-click any page and choose “Save to TokenyTab”.")}</Empty>}
+			{notes.length === 0 && <Empty>{t("右键网页，选择「保存到 TokenyTab」", "Right-click a page and choose “Save to TokenyTab”.")}</Empty>}
 			{notes.length > 0 && (
 				<div className="rows split">
 					{notes.map((n) => (

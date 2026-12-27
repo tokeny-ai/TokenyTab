@@ -199,14 +199,14 @@ export function CalculatorCard() {
 			icon="calculator"
 			tone="slate"
 			title={t("计算器", "Calculator")}
-			subtitle={zoomed ? t("点结果复制 · 支持键盘输入", "Click result to copy · keyboard ready") : t("点结果复制 · 放大后可用科学计算器", "Click result to copy · expand for scientific")}
+			hint={zoomed ? t("点结果复制 · 支持键盘输入", "Click result to copy · keyboard ready") : t("点结果复制 · 放大后可用科学计算器", "Click result to copy · expand for scientific")}
 			className="fun-col calc-body"
 			actions={history.length > 0 && <IconButton icon={Trash2} label={t("清空计算历史", "Clear history")} onClick={() => setHistory([])} />}
 		>
 			<div ref={rootRef} className={`calc${sci ? " sci" : ""}${zoomed ? " zoomed" : ""}`} tabIndex={-1} data-keys onKeyDown={onKey}>
 				{zoomed && (
 					<div className="calc-bar">
-						<div className="seg calc-seg" role="tablist" aria-label={t("计算器类型", "Calculator mode")}>
+						<div className="card-segments calc-seg" role="tablist" aria-label={t("计算器类型", "Calculator mode")}>
 							<button type="button" role="tab" aria-selected={!mode.sci} className={mode.sci ? "" : "on"} onClick={() => setSci(false)}>
 								{t("标准", "Standard")}
 							</button>
@@ -446,10 +446,9 @@ export function UnitConvertCard() {
 			icon="convert"
 			tone="teal"
 			title={t("单位换算", "Unit Converter")}
-			subtitle={t("公制 · 英制 · 温度 · 数据即时换算", "Metric · Imperial · Temp · Data")}
 			className="fun-col uc-body"
 		>
-			<div className="uc-cats" role="tablist" aria-label={t("换算类别", "Category")}>
+			<div className="card-segments uc-cats" role="tablist" aria-label={t("换算类别", "Category")}>
 				{UNIT_GROUPS.map((g) => (
 					<button key={g.id} type="button" role="tab" aria-selected={g.id === groupId} className={`uc-cat${g.id === groupId ? " on" : ""}`} onClick={() => switchGroup(g.id)}>
 						{t(g.zh, g.en)}
@@ -517,7 +516,7 @@ export function AmountCard() {
 	const long = "text" in result && result.text.length > 16;
 
 	return (
-		<CardFrame icon="banknote" tone="red" title="金额大写" subtitle="数字转人民币大写" className="fun-col amt-body">
+		<CardFrame icon="banknote" tone="red" title="金额大写" className="fun-col amt-body">
 			<label className="amt-field">
 				<span className="amt-cur" aria-hidden>
 					¥
@@ -672,7 +671,6 @@ export function IncenseCard() {
 			icon="incense"
 			tone={deity === "caishen" ? "red" : "blue"}
 			title="上香"
-			subtitle={burning ? `${meta.name}香火正旺 · 还剩 ${minutes} 分钟` : litToday ? `今日已给${meta.name}上香` : `给${meta.name}上一炷香`}
 			className="fun-col inc-body"
 		>
 			<div className={`inc ${deity}`}>
@@ -707,7 +705,7 @@ export function IncenseCard() {
 				</div>
 				<div className="inc-side">
 					<div className="inc-top">
-						<div className="seg inc-seg" role="tablist" aria-label="选择神明">
+						<div className="card-segments inc-seg" role="tablist" aria-label="选择神明">
 							{(Object.keys(DEITIES) as Deity[]).map((d) => (
 								<button key={d} type="button" role="tab" aria-selected={d === deity} className={d === deity ? "on" : ""} onClick={() => setState((prev) => ({ ...prev, deity: d }))}>
 									{DEITIES[d].name}
@@ -732,11 +730,12 @@ export function IncenseCard() {
 						</span>
 					</div>
 					<span className="inc-line meta">
-						累计 {log.total} 次 · 连续 {streak} 天
+						{burning ? `还剩 ${minutes} 分钟` : `累计 ${log.total} 次 · 连续 ${streak} 天`}
 					</span>
 					<div className="inc-act">
 						<input
 							className="mini-input flush inc-wish"
+							aria-label="心愿"
 							value={wish}
 							maxLength={40}
 							placeholder={meta.wish}

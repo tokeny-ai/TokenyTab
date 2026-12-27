@@ -21,6 +21,7 @@ import { toolsForUrl } from "../../shared/sitetools/store";
 import { useBi, useLocale } from "../hooks";
 import { addMenuSection } from "../shell/ContextMenu";
 import { useShell } from "../shell/context";
+import { useGridColumns } from "../useGridColumns";
 import { Icon } from "../shell/Icon";
 import type { Reference } from "../thread/session";
 import { AddSiteModal, type SiteModalDraft } from "./AddSiteModal";
@@ -192,11 +193,13 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 	};
 
 	const tileCount = sites.length + (editable ? 1 : 0);
-	const totalRows = Math.ceil(tileCount / appearance.navCols);
+	const cols = useGridColumns(gridRef, appearance.navCols, Math.max(74, appearance.iconSize + 22));
+	const totalRows = Math.ceil(tileCount / cols);
 	const folded = rows < totalRows;
-	const visible = folded ? Math.max(0, rows * appearance.navCols - 1) : tileCount;
+	const visible = folded ? Math.max(0, rows * cols - 1) : tileCount;
+	const hiddenSites = sites.length - visible;
 
-	useLayoutEffect(onLayout, [group?.id, isTop, tileCount, topAccess, groups === undefined, !!siteDraft, !!groupDraft]);
+	useLayoutEffect(onLayout, [cols, group?.id, isTop, tileCount, topAccess, groups === undefined, !!siteDraft, !!groupDraft]);
 
 	const { orderedSites, dragId, itemProps } = useSiteDrag({
 		sites,
@@ -283,7 +286,7 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 				)}
 			</div>
 
-			<div ref={gridRef} className="nav-grid">
+			<div ref={gridRef} className="nav-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
 				{isTop && topAccess === false && (
 					<button type="button" className="nav-note" onClick={() => void grantTopSites()}>
 						<Icon name="history" size="s" />
@@ -359,8 +362,8 @@ export function NavSites({ rows, expanded, onToggleExpand, onLayout }: { rows: n
 					</button>
 				)}
 				{(folded || expanded) && (
-					<button type="button" className="site more" onClick={onToggleExpand} title={folded ? t(`展开其余 ${tileCount - visible} 个网站`, `Show ${tileCount - visible} more sites`) : t("收起多余行", "Collapse extra rows")}>
-						<span className="site-icon">{folded ? `+${tileCount - visible}` : <Icon name="chevu" size="l" />}</span>
+					<button type="button" className="site more" onClick={onToggleExpand} title={folded ? t(`展开其余 ${hiddenSites} 个网站`, `Show ${hiddenSites} more sites`) : t("收起多余行", "Collapse extra rows")}>
+						<span className="site-icon">{folded ? `+${hiddenSites}` : <Icon name="chevu" size="l" />}</span>
 						<span className="site-name">{folded ? t("更多", "More") : t("收起", "Less")}</span>
 					</button>
 				)}

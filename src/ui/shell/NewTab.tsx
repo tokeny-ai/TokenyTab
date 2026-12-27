@@ -92,9 +92,9 @@ function Topbar({
 	const cloudWarn = cloudSync?.status === "error" || (!cloudAuth && cloudSync?.status === "needs_reauth");
 	return (
 		<header className="topbar">
-			<button type="button" className="brand" onClick={() => go("home")}>
+			<button type="button" className="brand" aria-label="TokenyTab" onClick={() => go("home")}>
 				<img className="logo" src="/icons/icon.svg" alt="" />
-				TokenyTab
+				<span>TokenyTab</span>
 			</button>
 			<div className="right">
 				{focusChip}
@@ -137,7 +137,7 @@ function Topbar({
 					}
 				>
 					<Icon name="history" size="s" />
-					{t("历史对话", "History")}
+					<span className="pill-label">{t("历史对话", "History")}</span>
 					{away.length > 0 && (
 						<span className={`run-badge${waiting ? " waiting" : ""}`}>
 							<i className="run-dot" />
@@ -145,10 +145,10 @@ function Topbar({
 						</span>
 					)}
 				</button>
-				<button type="button" className="pill" onClick={() => toggle("tabs")} title={t("整理标签页", "Organize tabs")}>
+				<button type="button" className="pill" onClick={() => toggle("tabs")} title={t("整理标签页", "Organize tabs")} aria-label={t(`整理 ${tabCount} 个标签页`, `Organize ${tabCount} tabs`)}>
 					<Icon name="layers" size="s" />
-					<b>{tabCount}</b> {t("个标签", "tabs")}
-					<Icon name="wand" size="s" />
+					<b>{tabCount}</b> <span className="pill-label">{t("个标签", "tabs")}</span>
+					<Icon className="pill-label" name="wand" size="s" />
 				</button>
 				<button
 					ref={tokenyBtnRef}
@@ -186,7 +186,7 @@ function Topbar({
 					) : (
 						<>
 							<Icon name="cloud" size="s" />
-							<span>Tokeny</span>
+							<span className="pill-label">Tokeny</span>
 							{cloudWarn && <span className="tk-pill-dot err" aria-hidden="true" />}
 						</>
 					)}
@@ -252,6 +252,8 @@ function Compass({ cardCount }: { cardCount: number }) {
 
 const WHEEL_THRESHOLD = 80;
 const WHEEL_LOCK_MS = 700;
+/** After the slide settles, a short pause ends the gesture that opened Cards. */
+const WHEEL_IDLE_MS = 220;
 /** Page flips run on a critically damped spring (stiffness, 1/s²): a soft start, no overshoot, ~0.4s to settle, and
  *  a flip reversed mid-flight keeps its momentum instead of restarting. */
 const PAGE_SPRING = 160;
@@ -292,6 +294,7 @@ function Pages({ children, minimal }: { children: [ReactNode, ReactNode]; minima
 	const rafRef = useRef(0);
 	const velocityRef = useRef(0);
 	const lockedUntilRef = useRef(0);
+	const wheelTailUntilRef = useRef(0);
 
 	useEffect(() => {
 		if (minimal && page !== 0) setPage(0);
@@ -300,6 +303,7 @@ function Pages({ children, minimal }: { children: [ReactNode, ReactNode]; minima
 	useLayoutEffect(() => {
 		const el = ref.current;
 		if (!el) return;
+		if (page === 0) wheelTailUntilRef.current = 0;
 		const target = page * el.clientWidth;
 		const reduced = document.documentElement.dataset.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 		if (first.current || reduced || (!rafRef.current && Math.abs(el.scrollLeft - target) < 1)) {
@@ -427,8 +431,21 @@ function Pages({ children, minimal }: { children: [ReactNode, ReactNode]; minima
 			setPage(next);
 		};
 		const onWheel = (e: WheelEvent) => {
-			if (e.ctrlKey || performance.now() < lockedUntilRef.current || document.querySelector(".drag-ghost")) return release();
+			if (e.ctrlKey || document.querySelector(".drag-ghost")) return release();
 			const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+			// The wheel can land on Cards (or a scrollable card) before the slide ends.
+			// Consume the rest of the same burst, even when inertia outlasts the flip lock.
+			if (wheelTailUntilRef.current && !horizontal && e.deltaY > 0) {
+				// The spring can keep ticking after the page is visually aligned.
+				const sliding = rafRef.current && el.clientWidth - el.scrollLeft > 2;
+				if (sliding || e.timeStamp < wheelTailUntilRef.current) {
+					e.preventDefault();
+					wheelTailUntilRef.current = e.timeStamp + WHEEL_IDLE_MS;
+					return;
+				}
+			}
+			wheelTailUntilRef.current = 0;
+			if (performance.now() < lockedUntilRef.current) return release();
 			if (innerScroller(e.target, current, horizontal)) {
 				acc = 0;
 				return release();
@@ -453,6 +470,8 @@ function Pages({ children, minimal }: { children: [ReactNode, ReactNode]; minima
 				lastWheel = performance.now();
 				if (pull >= PULL_THRESHOLD) {
 					release(true);
+					wheelTailUntilRef.current = e.timeStamp + WHEEL_IDLE_MS;
+					el.children[1].scrollTop = 0;
 					flip(1);
 					return;
 				}
@@ -469,8 +488,8 @@ function Pages({ children, minimal }: { children: [ReactNode, ReactNode]; minima
 			acc += delta;
 			if (Math.abs(acc) >= WHEEL_THRESHOLD) flip(page === 0 ? 1 : 0);
 		};
-		// On 导航 the handler must be able to cancel the native scroll once the page sits at its bottom.
-		el.addEventListener("wheel", onWheel, { passive: page !== 0 });
+		// Both pages must be able to cancel native scrolling during the handoff.
+		el.addEventListener("wheel", onWheel, { passive: false });
 		if (page === 0) current.addEventListener("scroll", onScroll, { passive: true });
 		return () => {
 			el.removeEventListener("wheel", onWheel);

@@ -60,7 +60,7 @@ export function HotCard({ source }: { source?: HotSource }) {
 			icon="flame"
 			tone="red"
 			title={t("热榜", "Trending")}
-			subtitle={shown ? t(`${metaName} · ${ago(shown.at, locale)}更新`, `${metaName} · updated ${ago(shown.at, locale)}`) : metaName}
+			hint={shown ? t(`${metaName} · ${ago(shown.at, locale)}更新`, `${metaName} · updated ${ago(shown.at, locale)}`) : metaName}
 			className="fun-col"
 			actions={
 				<>
@@ -69,7 +69,7 @@ export function HotCard({ source }: { source?: HotSource }) {
 				</>
 			}
 		>
-			<div className="choice hot-tabs" role="tablist">
+			<div className="card-segments hot-tabs" role="tablist" aria-label={t("热榜来源", "Trending source")}>
 				{sources.map((s) => (
 					<button key={s.id} type="button" role="tab" aria-selected={s.id === tab} className={s.id === tab ? "on" : ""} onClick={() => (source ? setLocal(s.id) : store(s.id))}>
 						{hotSourceLabel(s.id, locale)}
@@ -82,7 +82,7 @@ export function HotCard({ source }: { source?: HotSource }) {
 			{shown && shown.items.length > 0 && (
 				<div className="fun-scroll hot-list">
 					{shown.items.map((item, i) => (
-						<a key={`${i}-${item.url}`} className="hot-row" href={item.url} target="_blank" rel="noreferrer" title={item.note ? `${item.title}\n${item.note}` : item.title}>
+						<a key={`${i}-${item.url}`} className="hot-row" href={item.url} target="_blank" rel="noreferrer" title={[item.title, item.heat, item.note].filter(Boolean).join("\n")}>
 							<b className={`hot-rank${i < 3 ? ` top${i + 1}` : ""}`}>{i + 1}</b>
 							<span className="hot-main">
 								<span className="ellipsis">{item.title}</span>
@@ -125,7 +125,8 @@ export function DailyImageCard() {
 			icon="image"
 			tone="blue"
 			title={t("每日一图", "Daily Photo")}
-			subtitle={date ? `${dateText} · ${t("必应壁纸", "Bing Photo")}` : t("必应每日壁纸", "Bing Photo of the Day")}
+			hint={date ? `${dateText} · ${t("必应壁纸", "Bing Photo")}` : t("必应每日壁纸", "Bing Photo of the Day")}
+			detail={index > 0 ? dateText : undefined}
 			className="fun-col"
 			actions={<IconButton icon={Maximize2} label={t("查看原图", "Open full image")} disabled={!img} onClick={() => img && openTab(img.full)} />}
 		>
@@ -176,7 +177,7 @@ export function GamesCard() {
 			icon="gamepad"
 			tone="violet"
 			title={t("喜加一", "Free Games")}
-			subtitle={
+			hint={
 				data
 					? t(
 							`Epic 本周免费 ${nowCount} 款${games.length > nowCount ? ` · 即将免费 ${games.length - nowCount} 款` : ""}`,
@@ -242,7 +243,6 @@ export function PoemCard() {
 			icon="feather"
 			tone="teal"
 			title={locale === "en" ? "Daily Quote" : mode === "poem" ? "今日诗词" : "一言"}
-			subtitle={locale === "en" ? "A thought for your day" : mode === "poem" ? "每天一句古诗词" : "每天一句话"}
 			className="fun-col poem-body"
 			actions={
 				<>
@@ -260,11 +260,11 @@ export function PoemCard() {
 			}
 			footer={
 				locale === "zh-CN" ? (
-					<span className="choice">
-						<button type="button" className={mode === "poem" ? "on" : ""} onClick={() => setMode("poem")}>
+					<span className="card-segments">
+						<button type="button" aria-pressed={mode === "poem"} className={mode === "poem" ? "on" : ""} onClick={() => setMode("poem")}>
 							诗词
 						</button>
-						<button type="button" className={mode === "hitokoto" ? "on" : ""} onClick={() => setMode("hitokoto")}>
+						<button type="button" aria-pressed={mode === "hitokoto"} className={mode === "hitokoto" ? "on" : ""} onClick={() => setMode("hitokoto")}>
 							一言
 						</button>
 					</span>
@@ -326,7 +326,7 @@ export function MoyuCard() {
 			icon="coffee"
 			tone="orange"
 			title={t("摸鱼日历", "Workday Countdown")}
-			subtitle={`${(locale === "en" ? WEEKDAYS_EN : WEEKDAYS_ZH)[now.getDay()]}${lunar ? ` · ${lunar.monthName}${lunar.dayName}` : ""}${off?.kind === "work" ? " · 调休上班" : ""}`}
+			detail={`${(locale === "en" ? WEEKDAYS_EN : WEEKDAYS_ZH)[now.getDay()]}${lunar ? ` · ${lunar.monthName}${lunar.dayName}` : ""}${off?.kind === "work" ? " · 调休上班" : ""}`}
 			className="fun-col moyu-body"
 			actions={<IconButton icon={Settings2} label={editing ? t("完成设置", "Done") : t("设置上下班时间和发薪日", "Work hours & payday")} active={editing} onClick={() => setEditing(!editing)} />}
 		>

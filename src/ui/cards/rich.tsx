@@ -107,7 +107,7 @@ export function MediaCard({ card }: { card: Spec<"media"> }) {
 			icon={layout === "video" ? "play" : "image"}
 			tone="pink"
 			title={card.title ?? LAYOUT_NAMES[layout]}
-			subtitle={`${card.items.length} 个${LAYOUT_NAMES[layout]}${hosts.length ? ` · ${hosts.slice(0, 2).join("、")}` : ""}`}
+			hint={`${card.items.length} 个${LAYOUT_NAMES[layout]}${hosts.length ? ` · ${hosts.slice(0, 2).join("、")}` : ""}`}
 			className="media-body"
 		>
 			<MediaGrid items={card.items} layout={layout} />
@@ -361,7 +361,7 @@ export function ChartCard({ card }: { card: Spec<"chart"> }) {
 	const unit = card.unit ?? "";
 	const series = card.series.filter((s) => s.values.length);
 	return (
-		<CardFrame icon="trend" tone="blue" title={card.title ?? "图表"} subtitle={`${card.labels.length} 项${series.length > 1 ? ` · ${series.length} 组` : ""}${unit ? ` · 单位 ${unit}` : ""}`} className="chart-body">
+		<CardFrame icon="trend" tone="blue" title={card.title ?? "图表"} hint={`${card.labels.length} 项${series.length > 1 ? ` · ${series.length} 组` : ""}${unit ? ` · 单位 ${unit}` : ""}`} detail={unit} className="chart-body">
 			{series.length === 0 ? null : type === "pie" ? (
 				<Donut labels={card.labels} values={series[0].values} unit={unit} />
 			) : type === "line" ? (
@@ -380,7 +380,7 @@ export function ChartCard({ card }: { card: Spec<"chart"> }) {
 
 export function TimelineCard({ card }: { card: Spec<"timeline"> }) {
 	return (
-		<CardFrame icon="clock" tone="teal" title={card.title ?? "时间线"} subtitle={`${card.items.length} 个节点`}>
+		<CardFrame icon="clock" tone="teal" title={card.title ?? "时间线"} hint={`${card.items.length} 个节点`}>
 			<ol className="tl">
 				{card.items.map((it, i) => (
 					<li key={i}>
@@ -399,7 +399,7 @@ export function TimelineCard({ card }: { card: Spec<"timeline"> }) {
 
 export function ProsConsCard({ card }: { card: Spec<"proscons"> }) {
 	return (
-		<CardFrame icon="shield" tone="green" title={card.title ?? "利弊分析"} subtitle={`${card.pros.length} 个优点 · ${card.cons.length} 个缺点`}>
+		<CardFrame icon="shield" tone="green" title={card.title ?? "利弊分析"} hint={`${card.pros.length} 个优点 · ${card.cons.length} 个缺点`}>
 			<div className="pc">
 				<div className="pc-col pro">
 					<h5>优点</h5>

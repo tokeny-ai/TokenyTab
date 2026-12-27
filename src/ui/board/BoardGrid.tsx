@@ -13,6 +13,7 @@ import { useCanvas } from "../cards/context";
 import { useBi, useStoreQuery } from "../hooks";
 import { addMenuSection, hasMenuSections, type MenuEntry } from "../shell/ContextMenu";
 import { useShell } from "../shell/context";
+import { useGridColumns } from "../useGridColumns";
 import "./board.css";
 import { firstFree, type Layout, MAX_SPAN_ROWS, pack, placeWith, rowsOf, withoutEmptyRows } from "./layout";
 
@@ -123,7 +124,6 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 	const t = useBi();
 	const canvas = useCanvas();
 	const pinned = variant === "pinned";
-	const cols = appearance.widgetCols;
 	const stored = useStoreQuery(["board"], listBoard, [] as BoardItem[]);
 	const [board, setBoard] = useState(stored);
 	const [drag, setDrag] = useState<{ id: string; index: number; layout?: Layout }>();
@@ -132,11 +132,17 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 	const [zoomed, setZoomed] = useState<string>();
 	const bandRef = useRef<HTMLDivElement>(null);
 	const gridRef = useRef<HTMLDivElement>(null);
+	const capacity = useGridColumns(gridRef, appearance.widgetCols, pinned ? 238 : 200);
 	const tiles = useRef(new Map<string, HTMLDivElement>());
 	const boardRef = useRef(board);
 	boardRef.current = board;
 	const capture = useFlip(gridRef);
 	const items = board.filter((i) => i.pinned === pinned);
+	// Keep a four-cell strip balanced when the window no longer fits four columns.
+	const balance = pinned && capacity === 3 && appearance.widgetCols > 3
+		&& items.every((item) => item.ch === 1 && item.cw <= 2)
+		&& items.reduce((sum, item) => sum + item.cw, 0) === 4;
+	const cols = balance ? 2 : capacity;
 	const editing = !!drag || !!resize;
 	const wasEditing = useRef(false);
 
@@ -616,7 +622,7 @@ export function BoardGrid({ variant, onLayout }: { variant: "pinned" | "full"; o
 	const zoomItem = zoomed ? board.find((i) => i.id === zoomed) : undefined;
 
 	return (
-		<div ref={gridRef} className={`wgrid${pinned ? " pinned" : ""}${editing ? " editing" : ""}`} onContextMenu={gridMenu}>
+		<div ref={gridRef} className={`wgrid${pinned ? " pinned" : ""}${editing ? " editing" : ""}`} style={{ "--wcols": cols } as CSSProperties} onContextMenu={gridMenu}>
 			<div className="grid-guides">{editing && Array.from({ length: guides }, (_, i) => <span key={i} />)}</div>
 			{children}
 			{resize && (

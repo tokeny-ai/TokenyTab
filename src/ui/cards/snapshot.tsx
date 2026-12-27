@@ -60,7 +60,8 @@ export function WebCard({ card }: { card: Spec<"web"> }) {
 			tone="blue"
 			badge={<ToolIcon tool={tool ?? { domain: host, icon: "", color: siteColor(card.url), site: host }} />}
 			title={tool ? `${tool.site} · ${tool.action}` : card.title}
-			subtitle={`${tool ? `${card.title} · ` : ""}${card.items.length ? `${card.items.length} 条结果` : host}`}
+			subtitle={tool ? card.title : undefined}
+			hint={card.items.length ? `${card.items.length} 条结果` : host}
 			actions={<IconButton icon={ExternalLink} label="在标签页中打开" onClick={() => void chrome.tabs.create({ url: card.url })} />}
 			footer={
 				<>
@@ -184,7 +185,7 @@ export function GenCard({ card }: { card: Spec<"gen"> }) {
 
 export function HistoryCard({ card }: { card: Spec<"history"> }) {
 	return (
-		<CardFrame icon="history" tone="slate" title={`浏览记忆：${card.query}`} subtitle={`${card.results.length} 条`}>
+		<CardFrame icon="history" tone="slate" title={`浏览记忆：${card.query}`} hint={`${card.results.length} 条`}>
 			{card.results.length === 0 && <Empty>没有找到匹配的浏览记录。</Empty>}
 			{card.results.length > 0 && (
 				<div className="rows">
@@ -217,7 +218,7 @@ export function PagesCard({ card }: { card: Spec<"pages"> }) {
 	);
 	if (useContext(CardHost)?.variant === "chat") return chips;
 	return (
-		<CardFrame icon="file" tone="slate" title="已读取的页面" subtitle={`${card.pages.length} 个`}>
+		<CardFrame icon="file" tone="slate" title="已读取的页面" hint={`${card.pages.length} 个`}>
 			{chips}
 		</CardFrame>
 	);
@@ -225,7 +226,7 @@ export function PagesCard({ card }: { card: Spec<"pages"> }) {
 
 export function LocalFilesCard({ card }: { card: Spec<"local-files"> }) {
 	return (
-		<CardFrame icon="folder" tone="teal" title={`本地文件夹：${card.query}`} subtitle={`${card.hits.length} 个文件`}>
+		<CardFrame icon="folder" tone="teal" title={`本地文件夹：${card.query}`} hint={`${card.hits.length} 个文件`}>
 			{card.hits.length === 0 && <Empty>本地文件夹里没有匹配的文件。</Empty>}
 			{card.hits.length > 0 && (
 				<div className="rows">
@@ -250,7 +251,7 @@ export function LocalFilesCard({ card }: { card: Spec<"local-files"> }) {
 
 export function LinksCard({ card }: { card: Spec<"links"> }) {
 	return (
-		<CardFrame icon="link" tone="blue" title={card.title ?? "链接"} subtitle={`${card.items.length} 个`}>
+		<CardFrame icon="link" tone="blue" title={card.title ?? "链接"} hint={`${card.items.length} 个`}>
 			{card.items.length === 0 && <Empty>没有链接。</Empty>}
 			{card.items.length > 0 && (
 				<div className="rows">
@@ -280,7 +281,7 @@ function numericColumns(columns: string[], rows: string[][]): boolean[] {
 export function TableCard({ card }: { card: Spec<"table"> }) {
 	const numeric = numericColumns(card.columns, card.rows);
 	return (
-		<CardFrame icon="table" tone="indigo" title={card.title ?? "对比"} subtitle={`${card.rows.length} 行 · ${card.columns.length} 列`}>
+		<CardFrame icon="table" tone="indigo" title={card.title ?? "对比"} hint={`${card.rows.length} 行 · ${card.columns.length} 列`}>
 			<div className="tbl">
 				<table style={{ "--cols": card.columns.length } as React.CSSProperties}>
 					<thead>
@@ -311,7 +312,7 @@ export function TableCard({ card }: { card: Spec<"table"> }) {
 
 export function StatsCard({ card }: { card: Spec<"stats"> }) {
 	return (
-		<CardFrame icon="trend" tone="green" title={card.title ?? "数据"} subtitle={`${card.items.length} 项`}>
+		<CardFrame icon="trend" tone="green" title={card.title ?? "数据"} hint={`${card.items.length} 项`}>
 			<div className="stat-grid">
 				{card.items.map((s) => (
 					<div key={s.label} className="stat-cell">
@@ -335,7 +336,7 @@ export function ChecklistCard({ card }: { card: Spec<"checklist"> }) {
 			icon="listchecks"
 			tone="green"
 			title={card.title ?? "行动清单"}
-			subtitle={`已选 ${picked.size} / ${card.items.length} 项`}
+			detail={`已选 ${picked.size} / ${card.items.length} 项`}
 			footer={
 				<>
 					<Status action={action} />
@@ -405,7 +406,7 @@ export function ChoicesCard({ card }: { card: Spec<"choices"> }) {
 			</div>
 		);
 	return (
-		<CardFrame icon="msg" tone="violet" title={card.question ?? "请选择"} subtitle={`${card.options.length} 个选项`}>
+		<CardFrame icon="msg" tone="violet" title={card.question ?? "请选择"} hint={`${card.options.length} 个选项`}>
 			{options}
 		</CardFrame>
 	);

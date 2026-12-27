@@ -270,22 +270,22 @@ html[data-card="glass"] :is(.w:not(.tinted), .card) :is(.thread-row:not(.rows > 
 	background: var(--surface-2);
 	box-shadow: inset 0 0 0 1px var(--border);
 }
-html[data-card="glass"] :is(.w:not(.tinted), .card) :is(.btn:not(.primary, .ghost), .focus-presets button:not(.on)) {
+html[data-card="glass"] :is(.w:not(.tinted), .card) .btn:not(.primary, .ghost) {
 	background: rgb(255 255 255 / 58%);
 	border-color: rgb(18 24 46 / 9%);
 	box-shadow: inset 0 1px 0 rgb(255 255 255 / 78%), 0 1px 1px rgb(15 23 42 / 4%);
 }
-html[data-card="glass"] :is(.w:not(.tinted), .card) :is(.btn:not(.primary, .ghost), .focus-presets button:not(.on)):hover {
+html[data-card="glass"] :is(.w:not(.tinted), .card) .btn:not(.primary, .ghost):hover {
 	background: rgb(255 255 255 / 88%);
 	border-color: color-mix(in srgb, var(--accent) 34%, rgb(18 24 46 / 12%));
 	color: var(--accent);
 }
-html[data-theme="dark"][data-card="glass"] :is(.w:not(.tinted), .card) :is(.btn:not(.primary, .ghost), .focus-presets button:not(.on)) {
+html[data-theme="dark"][data-card="glass"] :is(.w:not(.tinted), .card) .btn:not(.primary, .ghost) {
 	background: rgb(255 255 255 / 9%);
 	border-color: rgb(255 255 255 / 12%);
 	box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 1px 2px rgb(0 0 0 / 22%);
 }
-html[data-theme="dark"][data-card="glass"] :is(.w:not(.tinted), .card) :is(.btn:not(.primary, .ghost), .focus-presets button:not(.on)):hover {
+html[data-theme="dark"][data-card="glass"] :is(.w:not(.tinted), .card) .btn:not(.primary, .ghost):hover {
 	background: rgb(255 255 255 / 16%);
 	border-color: color-mix(in srgb, var(--accent) 45%, rgb(255 255 255 / 20%));
 	color: #fff;

@@ -1,9 +1,11 @@
+import { CalendarDays, ListChecks, MapPin } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { getAll } from "../../shared/db";
 import { describeWeather, getWeather, type Weather } from "../../shared/features/weather";
 import { today } from "../../shared/settings";
 import type { Task } from "../../shared/types";
 import { useBi, useLocale, useSettings, useStoreQuery } from "../hooks";
+import { useWeatherCity } from "../useWeatherCity";
 
 const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const WEATHER_REFRESH_MS = 30 * 60_000;
@@ -55,21 +57,22 @@ export function Greeting({ onLayout, minimal, onToggleMinimal }: { onLayout: () 
 	const tasks = useStoreQuery(["tasks"], () => getAll("tasks"), [] as Task[]);
 	const now = useMinuteClock();
 	const [weather, setWeather] = useState<Weather>();
-	const city = settings.city.trim();
+	const { city, cityKey, temp, loaded } = useWeatherCity(settings.city.trim());
 	const weatherSlot = Math.floor(now / WEATHER_REFRESH_MS);
 
 	useEffect(() => {
-		if (!city) {
+		if (!loaded || !city) {
 			setWeather(undefined);
 			return;
 		}
+		setWeather((prev) => prev?.city === (typeof city === "string" ? city : city.name) ? prev : undefined);
 		const controller = new AbortController();
 		getWeather(city, { signal: controller.signal }).then(
 			(w) => !controller.signal.aborted && setWeather(w),
 			() => !controller.signal.aborted && setWeather(undefined),
 		);
 		return () => controller.abort();
-	}, [city, weatherSlot]);
+	}, [cityKey, loaded, weatherSlot]);
 
 	const date = new Date(now);
 	const name = settings.userName.trim();
@@ -77,11 +80,10 @@ export function Greeting({ onLayout, minimal, onToggleMinimal }: { onLayout: () 
 	const dateText = en
 		? date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
 		: `${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAYS_ZH[date.getDay()]}`;
-	const parts = [dateText, taskSummary(tasks, en)];
-	if (weather) parts.push(`${weather.city} ${weather.temp}° ${describeWeather(weather.code, locale).text}`);
-	const line = parts.join(" · ");
+	const summary = tasks.some((task) => !task.done) ? taskSummary(tasks, en) : "";
+	const forecast = weather ? `${weather.city} ${temp(weather.temp)}° ${describeWeather(weather.code, locale).text}` : "";
 
-	useLayoutEffect(onLayout, [title, line]);
+	useLayoutEffect(onLayout, [title, dateText, summary, forecast]);
 
 	return (
 		<div
@@ -99,7 +101,11 @@ export function Greeting({ onLayout, minimal, onToggleMinimal }: { onLayout: () 
 			}}
 		>
 			<h1>{title}</h1>
-			<p>{line}</p>
+			<p>
+				<span><CalendarDays className="i s" aria-hidden />{dateText}</span>
+				{summary && <span><ListChecks className="i s" aria-hidden />{summary}</span>}
+				{forecast && <span><MapPin className="i s" aria-hidden />{forecast}</span>}
+			</p>
 		</div>
 	);
 }

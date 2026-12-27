@@ -94,7 +94,7 @@ export function FileCard({ card }: { card: Spec }) {
 			icon="file"
 			tone="indigo"
 			title={card.name}
-			subtitle={meta}
+			detail={meta}
 			className="file-body"
 			actions={
 				<>

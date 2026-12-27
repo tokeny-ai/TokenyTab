@@ -366,10 +366,6 @@ svg.i.l { width: 18px; height: 18px; }
 .up { color: var(--green); font-size: var(--fs-xs); }
 .down { color: var(--red); font-size: var(--fs-xs); }
 .spark { display: block; width: 76px; height: 24px; flex-shrink: 0; overflow: visible; }
-.focus-presets { display: flex; gap: 6px; }
-.focus-presets button { flex: 1; height: 32px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--r-md); font-size: var(--fs-sm); }
-.focus-presets button:hover { border-color: var(--border-2); }
-.focus-presets button.on { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 9%, var(--surface)); }
 
 /* customize mode */
 [data-view="customize"] .w { outline: 2px dashed color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 3px; }
@@ -438,7 +434,6 @@ svg.i.l { width: 18px; height: 18px; }
 /* ── cards in the conversation (details in cards.css) ── */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-xs); font-size: var(--fs-sm); line-height: var(--lh); overflow: hidden; }
 .card-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
-.card-head > .grow > b { display: block; font-size: var(--fs-md); font-weight: 600; line-height: var(--lh-tight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-head > .grow > .meta { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-head .acts { margin-left: auto; display: flex; gap: 2px; }
 .card-body { padding: 0 14px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; container: card / inline-size; }

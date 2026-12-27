@@ -1,0 +1,55 @@
+/* The same controls are used in the toolbar popover, cards, and chat. */
+.focus-setup {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
+	min-width: 0;
+	container: focus-setup / inline-size;
+}
+.focus-goal {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	height: 38px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: 13px;
+	background: color-mix(in srgb, var(--surface) 63%, transparent);
+	color: var(--muted);
+	cursor: text;
+}
+.focus-goal input {
+	width: 100%;
+	min-width: 0;
+	border: 0;
+	padding: 0;
+	outline: none;
+	background: none;
+	color: var(--fg);
+	font-size: var(--fs-sm);
+}
+.focus-goal input::placeholder { color: var(--muted); }
+.focus-goal:focus-within {
+	background: var(--surface);
+	border-color: var(--accent-line);
+	box-shadow: 0 0 0 2px var(--accent-soft);
+	color: var(--accent);
+}
+.card-segments.focus-duration { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+.focus-duration input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.focus-duration input::placeholder { color: var(--fg-2); }
+.focus-duration input[aria-invalid="true"] { color: var(--red); }
+.focus-setup .focus-duration :is(button, input) { height: 29px; padding-inline: 0; }
+.focus-setup .focus-duration input:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.btn.primary.focus-action {
+	height: 36px;
+	font-size: var(--fs-sm);
+	font-weight: 600;
+	border-radius: var(--r-pill);
+}
+.btn.primary.focus-action .i { width: 13px; height: 13px; }
+@container focus-setup (max-width: 245px) {
+	.focus-duration button span { font-size: 0; }
+	.focus-duration button span::after { content: "′"; font-size: var(--fs-sm); }
+	.focus-duration input { font-size: var(--fs-2xs); }
+}

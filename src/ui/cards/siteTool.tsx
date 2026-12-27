@@ -22,7 +22,7 @@ export function SiteToolCard({ card }: { card: Extract<CardSpec, { kind: "site-t
 	const tool = siteTools.find((x) => x.id === card.id);
 	if (!tool)
 		return (
-			<CardFrame icon="zap" tone="violet" title={t("网站工具", "Site Tool")} subtitle={t("已删除", "Deleted")}>
+			<CardFrame icon="zap" tone="violet" title={t("网站工具", "Site Tool")}>
 				<Empty>{t("这个网站工具已经删除", "This site tool has been deleted")}</Empty>
 			</CardFrame>
 		);
@@ -43,7 +43,8 @@ export function SiteToolCard({ card }: { card: Extract<CardSpec, { kind: "site-t
 			tone="violet"
 			badge={<ToolIcon tool={tool} />}
 			title={`${disp.site} · ${disp.action}`}
-			subtitle={`${tool.learned ? t("AI 总结的网站工具", "AI-learned site tool") : t("自建网站工具", "Custom site tool")} · ${on ? t("已启用", "Enabled") : t("已停用", "Disabled")}`}
+			detail={on ? t("已启用", "Enabled") : t("已停用", "Disabled")}
+			hint={tool.learned ? t("AI 总结的网站工具", "AI-learned site tool") : t("自建网站工具", "Custom site tool")}
 			className="stool"
 			actions={
 				<>

@@ -2,17 +2,32 @@
    span-dependent layouts query the frame's `card` container (see fun.css). */
 
 /* ── 便签 ── */
-.memo-tabs { display: flex; gap: 4px; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
-.memo-tabs button { flex-shrink: 0; max-width: 120px; height: 24px; padding: 0 9px; border: 0; border-radius: var(--r-pill); background: var(--surface-2); color: var(--fg-2); font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.memo-tabs button:hover { color: var(--fg); }
-.memo-tabs button.on { background: color-mix(in srgb, var(--yellow) 20%, var(--surface)); color: var(--fg); font-weight: 600; }
+.memo-tabs button { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .fun-col > .memo-text { flex: 1 1 auto; min-height: 0; }
-.memo-text { width: 100%; resize: none; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--r-md); background: color-mix(in srgb, var(--yellow) 8%, var(--surface-2)); color: var(--fg); font: inherit; font-size: var(--fs-sm); line-height: var(--lh); outline: none; scrollbar-width: thin; transition: border-color .15s, background-color .15s; }
+.memo-text {
+	--rule: 1.95em;
+	width: 100%;
+	resize: none;
+	padding: 8px 14px;
+	border: 1px solid color-mix(in srgb, var(--surface) 36%, transparent);
+	border-radius: 14px;
+	background:
+		linear-gradient(transparent calc(100% - 1px), color-mix(in srgb, var(--fg) 7%, transparent) 0) 0 8px / 100% var(--rule) repeat-y local padding-box content-box,
+		linear-gradient(155deg, color-mix(in srgb, var(--yellow) 12%, var(--surface)), color-mix(in srgb, var(--yellow) 5%, var(--surface)));
+	color: var(--fg);
+	font: inherit;
+	font-size: var(--fs-md);
+	line-height: var(--rule);
+	outline: none;
+	scrollbar-width: thin;
+	caret-color: var(--accent);
+	transition: border-color .15s;
+}
 .memo-text::placeholder { color: var(--muted); }
-.memo-text:focus { border-color: color-mix(in srgb, var(--yellow) 50%, var(--border)); background: var(--surface); }
+.memo-text:focus { border-color: color-mix(in srgb, var(--yellow) 66%, var(--border)); }
 .card-body .fun-col > .memo-text, .card-body .memo-text { flex: none; min-height: 180px; resize: vertical; }
 @container card (min-width: 720px) {
-	.memo-text { padding: 16px 20px; font-size: var(--fs-md); line-height: var(--lh-read); }
+	.memo-text { padding-inline: 20px; font-size: var(--fs-lg); }
 }
 
 /* ── 日历: month grid + the selected day and the coming public holidays. `.cal` is a size container so the grid
@@ -33,6 +48,8 @@
 .cal-day.out { opacity: .35; }
 .cal-day.sel .n { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 .cal-day.today .n { background: var(--accent); color: #fff; font-weight: 700; }
+html[data-theme="dark"] .w:not(.tinted) .cal-date > b { color: color-mix(in srgb, var(--accent) 36%, var(--fg)); }
+html[data-theme="dark"] .w:not(.tinted) .cal-day.wk:not(.work, .today, .sel) .n { color: color-mix(in srgb, var(--red) 51%, var(--fg)); }
 .cal-day.today.sel .n { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-line); }
 .cal-day .lu { display: none; max-width: 100%; overflow: hidden; white-space: nowrap; font-size: .68rem; line-height: 1.2; color: var(--muted); }
 .cal-day .lu.fest { color: var(--accent); }

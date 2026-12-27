@@ -6,6 +6,7 @@ import { NewTab } from "./shell/NewTab";
 import { ShellProvider } from "./shell/ShellProvider";
 import "./motion.css";
 import "./material.css";
+import "./home-preview.css";
 
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>

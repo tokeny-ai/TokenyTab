@@ -89,7 +89,7 @@ export function MemoCard() {
 			icon="note"
 			tone="yellow"
 			title={t("便签", "Sticky Note")}
-			subtitle={text ? t(`${text.length} 字 · 自动保存`, `${text.length} chars · auto-saved`) : t("自动保存在本地", "Saved locally")}
+			hint={text ? t(`${text.length} 字 · 自动保存`, `${text.length} chars · auto-save`) : t("自动保存在本地", "Saved locally")}
 			className="fun-col memo-body"
 			actions={
 				<>
@@ -104,9 +104,9 @@ export function MemoCard() {
 			}
 		>
 			{memo.notes.length > 1 && (
-				<div className="memo-tabs">
+				<div className="card-segments memo-tabs">
 					{memo.notes.map((n, i) => (
-						<button key={n.id} type="button" className={n.id === note.id ? "on" : ""} onClick={() => select(n.id)}>
+						<button key={n.id} type="button" aria-pressed={n.id === note.id} className={n.id === note.id ? "on" : ""} onClick={() => select(n.id)}>
 							{(n.id === note.id ? text : n.text).trim().split("\n")[0].slice(0, 10) || t(`便签 ${i + 1}`, `Note ${i + 1}`)}
 						</button>
 					))}
@@ -115,7 +115,8 @@ export function MemoCard() {
 			<textarea
 				className="memo-text"
 				value={text}
-				placeholder={t("随手记点什么… 自动保存", "Jot anything down… auto-saved")}
+				aria-label={t("便签内容", "Note text")}
+				placeholder={t("随手记点什么…", "Jot something down…")}
 				spellCheck={false}
 				onChange={(e) => edit(e.target.value)}
 				onBlur={flush}
@@ -198,7 +199,7 @@ export function CalendarCard() {
 			icon="calendar"
 			tone="indigo"
 			title={monthTitle}
-			subtitle={
+			hint={
 				en
 					? sel.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
 					: selLunar
@@ -329,7 +330,6 @@ export function CountdownDaysCard() {
 			icon="hourglass"
 			tone="pink"
 			title={t("倒数日", "Countdowns")}
-			subtitle={t(`${items.length} 个日子`, `${items.length} events`)}
 			className="fun-col cd-body"
 			actions={<IconButton icon={Pencil} label={editing ? t("完成编辑", "Done") : t("编辑", "Edit")} active={editing} onClick={() => setEditing(!editing)} />}
 		>
@@ -444,7 +444,7 @@ export function WorldClockCard() {
 			icon="earth"
 			tone="blue"
 			title={t("世界时钟", "World Clock")}
-			subtitle={t(`本地 ${String(local.h).padStart(2, "0")}:${String(local.m).padStart(2, "0")} · ${zones.length} 个时区`, `Local ${String(local.h).padStart(2, "0")}:${String(local.m).padStart(2, "0")} · ${zones.length} zones`)}
+			hint={t(`本地 ${String(local.h).padStart(2, "0")}:${String(local.m).padStart(2, "0")} · ${zones.length} 个时区`, `Local ${String(local.h).padStart(2, "0")}:${String(local.m).padStart(2, "0")} · ${zones.length} zones`)}
 			className="fun-col wc-body"
 			actions={<IconButton icon={Pencil} label={editing ? t("完成编辑", "Done") : t("编辑时区", "Edit time zones")} active={editing} onClick={() => setEditing(!editing)} />}
 		>
@@ -534,13 +534,13 @@ export function HabitsCard() {
 			icon="habit"
 			tone="green"
 			title={t("习惯打卡", "Habits")}
-			subtitle={
+			detail={
 				state.habits.length
 					? t(
 							`今天 ${doneToday}/${state.habits.length} · 本周完成率 ${weekPossible ? Math.round((weekDone / weekPossible) * 100) : 0}%`,
 							`Today ${doneToday}/${state.habits.length} · ${weekPossible ? Math.round((weekDone / weekPossible) * 100) : 0}% this week`,
 						)
-					: t("养成好习惯", "Build daily routines")
+					: undefined
 			}
 			className="fun-col habit-body"
 			actions={<IconButton icon={Pencil} label={editing ? t("完成编辑", "Done") : t("编辑习惯", "Edit habits")} active={editing} onClick={() => setEditing(!editing)} />}

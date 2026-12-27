@@ -6,11 +6,11 @@
 import { Check, ChevronDown, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Droplets, type LucideIcon, MapPin, Moon, Plus, RotateCw, Sun, Thermometer, Umbrella, Wind, X } from "lucide-react";
 import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { type Place, type PlaceHit, resolvePlace, searchPlaces } from "../../shared/features/places";
-import { KV } from "../../shared/features/planner";
 import { describeWeather, getWeather, placeKey, type Weather } from "../../shared/features/weather";
 import { isNight, type Sky, sceneOf, skyOf } from "../../shared/features/weatherScene";
 import { sceneBackdrop } from "../components/WeatherScene";
-import { useAsyncAction, useBi, useKv, useLocale, useSettings } from "../hooks";
+import { useAsyncAction, useBi, useLocale, useSettings } from "../hooks";
+import { type City, useWeatherCity } from "../useWeatherCity";
 import { addMenuSection } from "../shell/ContextMenu";
 import { CardFrame, IconButton, Status } from "./CardFrame";
 import { useBodyHeight } from "./parts";
@@ -43,20 +43,7 @@ const weekday = (date: string, i: number, locale: "zh-CN" | "en") => {
 	return i === 0 ? "今天" : i === 1 ? "明天" : new Date(`${date}T00:00`).toLocaleDateString("zh-CN", { weekday: "short" });
 };
 
-/** A city of the card: the home city from 设置 (a name, looked up), or a place picked from the list (exact coordinates). */
-type City = string | Place;
-
-interface CityList {
-	/** Cities added besides the home city, in the order they were added (names saved by older versions still work). */
-	cities: City[];
-	/** placeKey of the city shown; the home city when unset or removed. */
-	active?: string;
-	/** Temperature unit override ("C" | "F"). */
-	unit?: "C" | "F";
-}
-
 const label = (c: City) => (typeof c === "string" ? c : c.name);
-const toDispTemp = (c: number, unit: "C" | "F") => (unit === "F" ? Math.round((c * 9) / 5 + 32) : c);
 const toDispWind = (kmh: number, unit: "C" | "F") => (unit === "F" ? `${Math.round(kmh * 0.621371)} mph` : `${kmh} km/h`);
 
 /**
@@ -204,12 +191,7 @@ export function WeatherCard() {
 	const { city: home } = useSettings();
 	const locale = useLocale();
 	const t = useBi();
-	const [list, setList] = useKv<CityList>(KV.weatherCities, { cities: [] });
-	const unit: "C" | "F" = list.unit ?? "C";
-	const temp = (c: number) => toDispTemp(c, unit);
-	const cities: City[] = [home, ...list.cities.filter((c) => placeKey(c) !== home)];
-	const city = cities.find((c) => placeKey(c) === list.active) ?? home;
-	const cityKey = placeKey(city);
+	const { city, cityKey, cities, unit, temp, setList, loaded } = useWeatherCity(home);
 	const [panel, setPanel] = useState(false);
 	const [weather, setWeather] = useState<Weather>();
 	const action = useAsyncAction();
@@ -219,8 +201,8 @@ export function WeatherCard() {
 
 	useEffect(() => {
 		setWeather(undefined);
-		void load(false);
-	}, [cityKey]);
+		if (loaded) void load(false);
+	}, [cityKey, loaded]);
 
 	const pick = (c: City) => {
 		setList((l) => ({ ...l, active: placeKey(c) }));
