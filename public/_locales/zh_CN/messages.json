@@ -1,5 +1,5 @@
 {
 	"name": { "message": "TokenyTab" },
-	"description": { "message": "AI 原生新标签页：你的个人 AI 工作台" },
+	"description": { "message": "在新标签页和侧边栏对比多个网页、整理表格、复用网站操作。内置本地报价练习，AI 任务可连接自己的模型。" },
 	"actionTitle": { "message": "打开 TokenyTab 侧边栏" }
 }

@@ -19,6 +19,7 @@ import { useShell } from "../shell/context";
 import { Icon, type IconName } from "../shell/Icon";
 import { OAuthLoginBox } from "../views/OAuthLoginBox";
 import { isConfigured, ProviderIcon, SecretInput } from "../views/SettingsView";
+import { QuoteDemo } from "./QuoteDemo";
 import "./onboarding.css";
 
 type Permission = "history" | "bookmarks" | "topSites";
@@ -567,7 +568,8 @@ export function Onboarding() {
 	const locale = useLocale();
 	const t = useBi();
 	const [open, setOpen] = useState(false);
-	const [step, setStep] = useState(0);
+	const [step, setStep] = useState(-1);
+	const [directConnect, setDirectConnect] = useState(false);
 	const [pickedStyle, setPickedStyle] = useState<string>(STYLE_PRESETS[0].id);
 	useEffect(() => watchOnboarding(setOpen), []);
 	useEffect(() => {
@@ -592,13 +594,13 @@ export function Onboarding() {
 	};
 	const footer = (primary: ReactNode) => (
 		<footer className="ob-foot">
-			{step > 0 && (
-				<button type="button" className="btn ghost" onClick={() => setStep(step - 1)}>
+			{step >= 0 && (
+				<button type="button" className="btn ghost" onClick={() => setStep(step === 2 && directConnect ? -1 : step - 1)}>
 					{t("上一步", "Back")}
 				</button>
 			)}
 			<span className="grow" />
-			{step < steps.length - 1 && (
+			{step >= 0 && step < steps.length - 1 && (
 				<button type="button" className="btn ghost" onClick={() => setStep(step + 1)}>
 					{t("跳过", "Skip")}
 				</button>
@@ -625,19 +627,34 @@ export function Onboarding() {
 								</button>
 							</span>
 						</div>
-						<ol className="steps ob-steps">
+						{step >= 0 && !directConnect && <ol className="steps ob-steps">
 							{steps.map((label, i) => (
 								<li key={label} className={i === step ? "on" : i < step ? "done" : ""}>
 									<b>{i < step ? <Icon name="check" size="s" /> : i + 1}</b>
 									{label}
 								</li>
 							))}
-						</ol>
+						</ol>}
 					</div>
 					<button type="button" className="ib" title={t("关闭引导（之后可在设置里配置）", "Close setup (configurable anytime in Settings)")} aria-label={t("关闭", "Close")} onClick={close}>
 						<Icon name="x" size="l" />
 					</button>
 				</header>
+				{step === -1 && (
+					<>
+						<QuoteDemo />
+						<footer className="ob-foot">
+							<button type="button" className="btn ghost" onClick={() => { setDirectConnect(false); setStep(0); }}>
+								{t("风格与权限", "Style & permissions")}
+							</button>
+							<span className="grow" />
+							<button type="button" className="btn ghost" onClick={close}>{t("先用新标签页", "Use new tab")}</button>
+							<button type="button" className="btn primary" onClick={() => { setDirectConnect(true); setStep(2); }}>
+								{t("连接模型", "Connect AI")}
+							</button>
+						</footer>
+					</>
+				)}
 				{step === 0 && (
 					<>
 						<StyleStep activeId={pickedStyle} onPick={pickStyle} />

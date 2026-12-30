@@ -1,39 +1,26 @@
-<div align="center">
-  <img src="public/icons/icon.svg" width="76" height="76" alt="TokenyTab Logo" />
-  <h1>TokenyTab</h1>
-  <p><strong>An AI-native New Tab workbench — turn your logged-in websites and web apps into AI tools, locally.</strong></p>
-  <p>Local-first · Bring Your Own Key (BYOK) · Powered by <a href="https://github.com/earendil-works/pi">pi</a> Agent Engine</p>
+# TokenyTab
 
-  <p>
-    <a href="https://github.com/tokeny-ai/TokenyTab/releases"><img src="https://img.shields.io/github/v/release/tokeny-ai/TokenyTab?style=flat-square&color=6d5efc" alt="Release" /></a>
-    <a href="https://github.com/tokeny-ai/TokenyTab/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tokeny-ai/TokenyTab/ci.yml?style=flat-square" alt="CI" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/tokeny-ai/TokenyTab?style=flat-square" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-4285F4?style=flat-square" alt="Chrome / Edge MV3" />
-    <img src="https://img.shields.io/badge/Local--First-BYOK-10b981?style=flat-square" alt="Local-First BYOK" />
-  </p>
+**Compare three tabs in one table.** Press `Alt+K` in Chrome or Edge, pick the tabs and ask your model for prices, constraints and links back to the source. Save repeatable web tasks as tools.
 
-  <p>
-    <a href="README.md">简体中文</a> · <strong>English</strong>
-  </p>
+[Chrome Web Store](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm?utm_source=github_en&utm_medium=referral&utm_campaign=tab_compare) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) · [How it works](docs/compare-tabs.md) · [简体中文](README.md)
 
-  <p>
-    <a href="#installation">Installation</a> ·
-    <a href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm">Chrome Web Store</a> ·
-    <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge Add-ons</a> ·
-    <a href="#demo-video">Demo Video</a> ·
-    <a href="#highlights">Highlights</a> ·
-    <a href="#screenshots">Screenshots</a> ·
-    <a href="#features">Features</a> ·
-    <a href="#architecture">Architecture</a> ·
-    <a href="#contributing">Contributing</a>
-  </p>
-</div>
+![Local exercise comparing three fictional quotes in TokenyTab](docs/screenshots/compare-en.png)
 
-<br />
+### Start without a model
 
-TokenyTab replaces your browser's New Tab page (and adds an `Alt+K` side panel) with a **local-first, AI-native personal workbench**. It unifies browser context (tabs, history, bookmarks), personal knowledge, tasks, focus sessions, and **144 built-in Website Tools** — with no backend server, no account required, and your own LLM API keys.
+In version 0.6.25 or later, open a new tab after installing. Switch to English and move the slider from five people to four. Pine drops from ¥120 to ¥96 a month, beating Bay by ¥3. Try six seats and Bay no longer qualifies. Export the result as CSV. This local exercise uses fictional data, reads no tabs and calls no model. Existing users can open it in Settings → About & Updates.
 
-> **Note on UI Language:** The extension UI and several built-in site tools are currently written in Simplified Chinese (`zh_CN`). English i18n is on the roadmap — PRs and feedback are very welcome!
+### Compare real tabs
+
+1. Connect a model that supports tool calls in Settings. Use a supported sign-in, your own API key or a local endpoint. Provider fees may apply.
+2. Press `Alt+K` or click the extension icon. Use `@` to select each tab. The sample pages are in Chinese. [Pine](https://tokeny-ai.github.io/TokenyTab/compare/assets/quotes/pine.html) · [Bay](https://tokeny-ai.github.io/TokenyTab/compare/assets/quotes/bay.html) · [Wheat](https://tokeny-ai.github.io/TokenyTab/compare/assets/quotes/wheat.html)
+3. Try this prompt. Expand the tool activity and follow the page titles to verify the numbers. Some pages may block reading or load incomplete text.
+
+> Read only the three tabs I selected. For a team of five paying monthly, show the listed price, billing unit, seat limit, formula, total and source link. Keep annual rates separate. Mark missing terms as unconfirmed.
+
+**New tab unchanged in Edge?** Visit `edge://extensions` and check that TokenyTab is enabled. Open a new tab. Choose **Keep changes** if you want it as your new tab page. Ask your administrator about managed restrictions.
+
+Built with [pi](https://github.com/earendil-works/pi) under the MIT license. [Follow a request through the extension](docs/compare-tabs.md) or [contribute a website tool](CONTRIBUTING.md).
 
 ## Installation
 
@@ -43,7 +30,7 @@ Compatible with **Chrome 120+**, **Edge**, and other Chromium-based browsers.
 
 No developer mode required, with automatic updates:
 
-- **Chrome Web Store**: Open [TokenyTab on Chrome Web Store](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm) and click **Add to Chrome**.
+- **Chrome Web Store**: Open [TokenyTab on Chrome Web Store](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm?utm_source=github&utm_medium=referral&utm_campaign=tab_compare) and click **Add to Chrome**.
 - **Microsoft Edge Add-ons**: Open [TokenyTab on Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) and click **Get**.
 
 ### Option 2: Download a Release (Manual Installation)
@@ -51,7 +38,7 @@ No developer mode required, with automatic updates:
 1. Download the latest `tokenytab-x.y.z.zip` from the [Releases](https://github.com/tokeny-ai/TokenyTab/releases) page and unzip it.
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
-4. Open a new tab and follow the first-run guide to configure your LLM provider API key and optional permissions.
+4. Open a new tab and follow the first-run guide to try the local exercise, connect a model when ready and choose optional permissions.
 
 ### Option 3: Build from Source
 
@@ -88,7 +75,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 <div align="center">
   <p>
-    <sub>Real AI streaming & multi-theme workflows · 144 Website Tools · Resizable interactive widgets · Live themes & weather · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">Download 1080p Original (42 MB)</a></sub>
+    <sub>Real AI streaming & multi-theme workflows · Early release demo · Resizable interactive widgets · Live themes & weather · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">Download 1080p Original (42 MB)</a></sub>
   </p>
 </div>
 
@@ -96,7 +83,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 ## Highlights
 
-### ⚡ Website Tools: Turn 144 Websites & Web Apps into AI Capabilities (No Extra API Keys)
+### ⚡ Website Tools: 144 Built-in Tools for Web Tasks
 - **Reuse your existing browser sessions**: Instead of configuring dozens of MCP servers or third-party API keys, TokenyTab runs tools directly in your browser across JSON APIs, HTML fetch, background tabs (with your logged-in session), and 77 deep built-in parsing & rendering engines.
 - **Beyond search — turn web apps into real AI tools**: Drive **Photopea** with scripts, remove backgrounds / blur faces / upscale / convert PDFs via **iLoveIMG & iLovePDF**, generate **Excalidraw** hand-drawn diagrams, export **Carbon** & 2x **Code Cards**, debug & explain patterns with **regex101**, compute integrals & math via **WolframAlpha**, render **QuickChart** data visualizations, **Kroki** architecture diagrams (PlantUML / D2 / Graphviz / C4), and **LaTeX** formula PNGs, run real code in a cloud sandbox (**Codapi / Wandbox** for Python / JS / TS / Go / Rust / SQLite), or deeply inspect any GitHub repo (meta + release + README) and Bilibili video + top comments. Images generated in one step flow directly into the next tool.
 - **Self-learning site tools**: Whenever the AI figures out how to accomplish a task on a site without an existing tool, it can save the workflow as a reusable **Website Tool** (or click *"Save as Website Tool"* on any browser action card) for one-shot reuse next time.

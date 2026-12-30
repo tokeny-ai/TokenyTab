@@ -1,0 +1,22 @@
+.quote-demo { gap: 12px; line-height: 1.5; font-size: var(--fs-sm); }
+.quote-demo h3 { margin: 0; font-size: 22px; line-height: 1.25; letter-spacing: -.02em; }
+.quote-demo p { margin: 0; color: var(--fg-2); }
+.qd-label { font-size: var(--fs-xs); color: color-mix(in srgb, var(--accent) 55%, var(--fg)); font-weight: 650; }
+.qd-control { display: flex; gap: 16px; align-items: center; padding-block: 5px; }
+.qd-control input { flex: 1; min-width: 0; accent-color: color-mix(in srgb, var(--accent) 55%, var(--fg)); cursor: pointer; }
+.qd-control strong { min-width: 3em; color: color-mix(in srgb, var(--accent) 55%, var(--fg)); text-align: right; }
+.qd-panel { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.qd-panel table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.qd-panel :is(th, td) { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+.qd-panel th { background: var(--surface-2); color: var(--muted); font-weight: 550; }
+.qd-panel td:first-child, .qd-panel td:last-child { font-weight: 650; }
+.qd-panel :is(th, td):last-child { text-align: right; }
+.qd-best { color: color-mix(in srgb, var(--accent) 55%, var(--fg)); background: var(--accent-soft); }
+.qd-result { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: space-between; padding: 10px 12px; }
+@media (max-width: 600px) {
+	.qd-panel :is(th, td) { padding: 7px 4px; overflow-wrap: anywhere; }
+	.ob-body.quote-demo { padding: 14px; }
+	.modal.ob .ob-foot { padding: 10px; gap: 4px; flex-wrap: wrap; }
+	.modal.ob .ob-head { padding: 12px; }
+	.modal.ob .ob-logo { display: none; }
+}

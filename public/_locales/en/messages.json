@@ -1,5 +1,5 @@
 {
 	"name": { "message": "TokenyTab" },
-	"description": { "message": "AI-native New Tab & Side Panel: your personal AI workbench" },
+	"description": { "message": "Compare tabs, build tables and reuse web tasks in a new tab or side panel. Try a local example or connect your own AI model." },
 	"actionTitle": { "message": "Open TokenyTab Side Panel" }
 }

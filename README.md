@@ -1,37 +1,30 @@
-<div align="center">
-  <img src="public/icons/icon.svg" width="76" height="76" alt="TokenyTab Logo" />
-  <h1>TokenyTab</h1>
-  <p><strong>AI 原生的新标签页工作台 —— 复用你的浏览器登录态，把常用网站与网页应用变成 AI 工具</strong></p>
-  <p>纯本地运行 · 自带 API Key (BYOK) · 基于 <a href="https://github.com/earendil-works/pi">pi</a> Agent 引擎</p>
+# TokenyTab
 
-  <p>
-    <a href="https://github.com/tokeny-ai/TokenyTab/releases"><img src="https://img.shields.io/github/v/release/tokeny-ai/TokenyTab?style=flat-square&color=6d5efc" alt="Release" /></a>
-    <a href="https://github.com/tokeny-ai/TokenyTab/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tokeny-ai/TokenyTab/ci.yml?style=flat-square" alt="CI" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/tokeny-ai/TokenyTab?style=flat-square" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-4285F4?style=flat-square" alt="Chrome / Edge MV3" />
-    <img src="https://img.shields.io/badge/Local--First-BYOK-10b981?style=flat-square" alt="Local-First BYOK" />
-  </p>
+**三个报价页，一张对比表。** 在 Chrome 或 Edge 里按 `Alt+K`，引用打开的网页，让 AI 逐项列出价格、限制和原链接。还可以把重复的网页操作存成工具。
 
-  <p>
-    <strong>简体中文</strong> · <a href="README.en.md">English</a>
-  </p>
+[安装 Chrome 版](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm?utm_source=github&utm_medium=referral&utm_campaign=tab_compare) · [安装 Edge 版](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb) · [上手练习](https://tokeny-ai.github.io/TokenyTab/compare/?src=github#try) · [官网](https://tab.tokeny-ai.com/?src=github) · [English](README.en.md)
 
-  <p>
-    <a href="#快速安装">快速安装</a> ·
-    <a href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm">Chrome 商店</a> ·
-    <a href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb">Edge 商店</a> ·
-    <a href="#演示视频">演示视频</a> ·
-    <a href="#核心亮点">核心亮点</a> ·
-    <a href="#界面预览">界面预览</a> ·
-    <a href="#完整功能">完整功能</a> ·
-    <a href="#架构">技术架构</a> ·
-    <a href="#参与贡献">参与贡献</a>
-  </p>
-</div>
+![TokenyTab 本地练习，调整人数并对比三份虚构报价](docs/screenshots/compare-zh.png)
 
-<br />
+### 不用 Key，先算一笔账
 
-> TokenyTab 把浏览器上下文（标签页、历史、书签）、个人知识库、任务专注和 144 个开箱即用的网站工具整合成一个由 AI 驱动的新标签页与侧边栏工作台。**没有后端服务器，不上传个人数据，无需折腾 API Key 或 MCP 配置，打开新标签页就能让 AI 替你干活。**
+从 0.6.25 起，新装后打开新标签页即可试练。试着把 5 人拖到 4 人。松林每人每月 24 元，月费从 120 元变成 96 元，反而比 99 元的团队套餐便宜 3 元。再拖到 6 人，团队套餐超过人数限制，价格会标为待确认。点击「导出示例 CSV」即可带走表格。
+
+这是本地计算的虚构示例，不读标签页、不调用模型。老用户可在「设置 → 关于与更新 → 上手练习」打开。商店版本较旧时也可以先用[在线报价样例](https://tokeny-ai.github.io/TokenyTab/compare/?src=github#try)。
+
+### 用自己的网页做一次对比
+
+1. 在「设置 → 模型」连接支持工具调用的模型。可用支持的账号授权、自己的 API Key 或本地模型。第三方服务可能收费。
+2. 打开要比较的网页。按 `Alt+K` 或点击扩展图标打开侧栏，输入 `@` 逐个选择标签页。也可以用这三份虚构报价试试。[松林](https://tokeny-ai.github.io/TokenyTab/compare/assets/quotes/pine.html) · [海湾](https://tokeny-ai.github.io/TokenyTab/compare/assets/quotes/bay.html) · [麦田](https://tokeny-ai.github.io/TokenyTab/compare/assets/quotes/wheat.html)
+3. 发送下面的指令，再展开工具记录，点网页标题核对原文。网页可能加载不全或限制读取，重要条款请自行确认。
+
+> 只读取我引用的三页。按 5 人团队月付列出原价、计价单位、人数上限、计算式、月费和原链接。年付折算单列。资料不全标为待确认，不要猜。
+
+**Edge 安装后没变化？** 在地址栏打开 `edge://extensions`，确认 TokenyTab 已启用。新建标签页，如果希望由它接管新标签页，在浏览器提示中选择「保留更改」。如受组织策略限制，请联系管理员。
+
+### 给开发者
+
+从 [对比指令](src/shared/features/skills.ts) 跟到 [list_tabs 和 read_tabs](src/shared/ai/tools.ts)，再看 [网页正文提取](src/shared/browser.ts) 和 [来源卡片](src/ui/cards/snapshot.tsx)。阅读[英文实现笔记](docs/compare-tabs.md)，或参考[贡献指南](CONTRIBUTING.md)接入新的网站工具。项目采用 MIT 许可，基于 [pi](https://github.com/earendil-works/pi) 构建。
 
 ## 快速安装
 
@@ -41,7 +34,7 @@
 
 无需开启开发者模式，支持自动更新：
 
-- **Chrome 应用商店**：打开 [Chrome 应用商店中的 TokenyTab](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm)，点击「添加至 Chrome」。
+- **Chrome 应用商店**：打开 [Chrome 应用商店中的 TokenyTab](https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm?utm_source=github&utm_medium=referral&utm_campaign=tab_compare)，点击「添加至 Chrome」。
 - **Microsoft Edge 加载项**：打开 [Microsoft Edge 加载项中的 TokenyTab](https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb)，点击「获取」。
 
 ### 方式二：下载发行版（手动安装）
@@ -49,7 +42,7 @@
 1. 前往 [Releases](https://github.com/tokeny-ai/TokenyTab/releases) 页面下载最新版本的 `tokenytab-x.y.z.zip` 并解压到本地目录。
 2. 打开扩展管理页：Chrome 访问 `chrome://extensions`（Edge 访问 `edge://extensions`）。
 3. 开启右上角「**开发者模式**」→ 点击「**加载已解压的扩展程序**」→ 选择刚才解压的目录。
-4. 新建标签页，跟随首次引导配置模型渠道（填写 API Key 并测试连接）及按需开启可选浏览器权限即可开始使用。
+4. 新建标签页，跟随首次引导配置模型渠道（账号授权、API Key 或本地模型）及按需开启可选浏览器权限即可开始使用。
 
 ### 方式三：从源码构建
 
@@ -86,7 +79,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 <div align="center">
   <p>
-    <sub>AI 流式输出与多主题对比 · 144 个网站工具全景 · 自由卡片缩放与互动 · 实时外观与天气主题切换 · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">下载 1080p 原画质版 (42 MB)</a></sub>
+    <sub>AI 流式输出与多主题对比 · 早期版本网站工具演示 · 自由卡片缩放与互动 · 实时外观与天气主题切换 · <a href="https://github.com/tokeny-ai/TokenyTab/releases/download/v0.6.2/TokenyTab-Demo-1080p.mp4">下载 1080p 原画质版 (42 MB)</a></sub>
   </p>
 </div>
 
@@ -94,8 +87,8 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 
 ## 核心亮点
 
-### ⚡ 网站工具：复用你的登录态，把 144 个网站和网页应用变成 AI 工具
-- **免 API Key、直接用登录态**：内置 **144 个** 网站工具（覆盖 AI 对话、AI 生成、搜索资讯、股票财经、创作设计、文档效率、开发、游戏娱乐、学习研究、生活出行、购物比价），支持 JSON 接口、页面抓取、后台标签页读取、网页应用操作和深度内置引擎 5 种执行模式。
+### ⚡ 网站工具：复用你的登录态，用 144 个工具处理网页任务
+- **部分网站可复用登录态，AI 任务仍需模型**：内置 **144 个** 网站工具（覆盖 AI 对话、AI 生成、搜索资讯、股票财经、创作设计、文档效率、开发、游戏娱乐、学习研究、生活出行、购物比价），支持 JSON 接口、页面抓取、后台标签页读取、网页应用操作和深度内置引擎 5 种执行模式。
 - **不只是搜索，而是把专业网站变成 AI 生产力能力**：直接让 AI 驱动 **Photopea** 脚本修图、**iLoveIMG / iLovePDF** 去背景 / 人脸打码 / 图像放大 / PDF 互转压缩、**Excalidraw** 生成手绘白板图、**Carbon / 代码美图**导出高清代码 PNG、**regex101** 解析正则匹配与语法、**WolframAlpha** 符号计算与定积分、**QuickChart** 画 2x 高清统计图表、**Kroki** 渲染 PlantUML / D2 / Graphviz / C4 架构图、**LaTeX** 数学公式出图、**云端代码沙箱**真跑 Python / JS / Go / Rust / SQLite 验证结果，还能一键深读 B 站视频+热评与 GitHub 仓库完整 README。搜到的图片和上一步生成的图，下一句就能继续处理。
 - **越用越会干活（AI 自动沉淀工具）**：AI 在没有现成工具的网站上替你办成一件事后，可以把做法自动存成新的「网站工具」（或点浏览器操作卡上的「存为网站工具」），下次一句话直接复用。
 
@@ -110,7 +103,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
 - **完整日常工具箱**：日历（含农历、法定节假日与补班、摸鱼日历）、每日简报、任务收件箱、专注模式、知识库与每日回顾、工作现场推荐、科学计算器、金额大写等。
 
 ### 🔒 本地优先、隐私可控、自带 Key（BYOK）
-- **默认零服务器、零统计**：所有数据默认仅保存在本机浏览器（`IndexedDB` 与 `chrome.storage.local`），API Key 绝不经由第三方中转；完整说明见 [隐私政策](PRIVACY.md)。
+- **本地优先，无使用统计**：所有数据默认仅保存在本机浏览器（`IndexedDB` 与 `chrome.storage.local`），API Key 绝不经由第三方中转；完整说明见 [隐私政策](PRIVACY.md)。
 - **可选跨设备自动云同步**：登录 Tokeny 账号即可将工作台数据压缩同步至云端私有空间，支持变更自动防抖同步与最近 5 份历史快照一键回滚；所有模型 **API Key**、第三方 **OAuth 授权**与**个人填表资料**均严格留在本地、永不上传。
 - **主流模型任选**：开箱支持 DeepSeek、阿里云百炼、火山方舟、硅基流动、Kimi、智谱、MiniMax、Claude、OpenAI、Gemini 等渠道，支持添加多个自定义兼容渠道（OpenAI / Anthropic 兼容，含本地模型与中转服务）并自由命名。
 - **按需授权 & 一键备份**：「浏览历史」「书签」「最常访问」均为可选权限，默认不开启；「设置 → 数据备份」支持将全部数据导出为单个 zip 包（可选是否包含 API Key）随时迁移恢复。
@@ -138,7 +131,7 @@ https://github.com/user-attachments/assets/0750f75b-cd56-46af-99b2-86cd5cfea2ba
     <td colspan="2"><img src="docs/screenshots/tools.webp" alt="网站工具：把网站变成 AI 能调用的工具" /></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><strong>网站工具库</strong>：用你的浏览器登录态访问网站，读取结果或调用网页应用，无需额外 API Key</td>
+    <td colspan="2" align="center"><strong>网站工具库</strong>：部分工具可沿用网站的登录状态，发起 AI 任务仍需连接模型</td>
   </tr>
 </table>
 
@@ -219,9 +212,9 @@ cd ../TokenyTab && npm install ../pi/packages/ai ../pi/packages/agent ../pi/pack
 
 ## 隐私与安全
 
-- **纯本地存储**：所有个人数据与 API Key 均存储在本地浏览器，开发者无法也绝不会收集任何信息。
+- **本地存储与可选同步**。工作台数据默认保存在本机。开启云同步后，笔记、对话等会上传到个人空间，模型密钥和第三方授权留在本机。
 - **最小权限原则**：「浏览历史」「书签」「最常访问」为可选权限，按需在「设置 → 隐私与权限」开启。
-- **透明的数据流向**：仅在你主动触发 AI 请求或调用网站工具时，才由你的浏览器直接向你配置的模型服务商或目标网站发起请求。
+- **网页与模型**。AI 请求会把任务所需内容发给所选服务商。网站工具、联网卡片和更新检查会访问相应服务。
 - 详细说明请参阅 [隐私政策 (PRIVACY.md)](PRIVACY.md)。
 
 ---

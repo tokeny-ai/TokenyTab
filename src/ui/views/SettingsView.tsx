@@ -1,3 +1,4 @@
+import { QuoteDemo } from "../overlays/QuoteDemo";
 // 设置: a sidebar of sections (模型 channels first, like Tokeny's model settings) and one section at a time.
 // Changes save automatically.
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -2438,6 +2439,12 @@ function About() {
 				</Section>
 			)}
 
+			<Section title={t("上手练习", "Getting started")}>
+				<details>
+					<summary style={{ cursor: "pointer" }}>{t("比较三份报价 · 无需连接模型", "Compare three sample quotes without a model")}</summary>
+					<QuoteDemo />
+				</details>
+			</Section>
 			<Section title={t("开源仓库", "Open Source")}>
 				<Row label={t("GitHub 仓库", "GitHub Repository")} hint="tokeny-ai/TokenyTab">
 					<a className="btn sm st-ext-btn" href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">

@@ -3,56 +3,58 @@
 - 安装包：`tokenytab-<version>.zip`（`npm run package` 生成，或从 [GitHub Releases](https://github.com/tokeny-ai/TokenyTab/releases/latest) 下载最新版）
 - 图片：`store/`
   - 商店图标 128×128：`icon-128x128.png`（Chrome）；徽标 300×300：`logo-300x300.png`（Edge）
-  - 截图 1280×800：`screenshot-home / chat / cards-dark / tools`
+  - 截图 1280×800：`screenshot-compare（首图，英文版用 screenshot-compare-en） / home / chat / cards-dark / tools`
   - 小型宣传图 440×280：`promo-small-440x280.png`；顶部宣传图 1400×560：`promo-marquee-1400x560.png`
 - 隐私政策网址：https://github.com/tokeny-ai/TokenyTab/blob/main/PRIVACY.md
 - 主页 / 支持网址：https://github.com/tokeny-ai/TokenyTab
 - 类别：工作效率（Chrome: Productivity / Workflow & Planning；Edge: Productivity）
-- 语言：中文（简体）
+- 语言：中文（简体）、英语。简短说明由 public/_locales 提供。
 
 ## 名称
 
 TokenyTab
 
-## 简短说明（≤132 字符）
+## 商店详细说明（简体中文）
 
-AI 原生新标签页：网站导航、卡片与 AI 对话合一。AI 能读网页、用网站工具、整理标签、生成文件，数据全存本机。
+三份报价，一份按人收费，一份按团队收费，还有一份只写了起价。打开三个网页，按 Alt+K，在 TokenyTab 侧栏输入 @ 逐个引用标签页，让 AI 把价格、人数限制和原链接放进一张表。请回到原页核对重要信息。
 
-## 详细说明
+第一次使用
+打开新标签页就能试用本地报价练习。拖动人数滑块，看看哪个方案更合适，再把结果导出为 CSV。练习使用虚构数据，无需账号或模型，也不会读取你的标签页。
 
-> 2026-11-30 Chrome 审核以「Yellow Argon：产品说明中有过多关键字」拒绝，被点名的是模型服务商名单。说明里不要罗列品牌名、格式名或一长串功能关键词，用完整的句子描述功能。
+如果安装后 Edge 的新标签页没有变化，请在地址栏输入 edge://extensions，确认 TokenyTab 已启用。想把它用作新标签页时，在浏览器提示中选择“保留更改”。也可以点击扩展图标打开侧栏。
 
-TokenyTab 把新标签页变成由 AI 驱动的个人工作台：常用网站、信息卡片和 AI 助手都在同一个页面里。浏览任何网页时，也可以按 Alt+K 打开侧边栏和 AI 对话。
+用自己的网页工作
+在“设置 → 模型”连接支持工具调用的模型。可以使用支持的账号授权、自己的 API Key 或本地模型。服务商可能收取费用。部分网站工具可复用浏览器中已有的登录状态。你可以读取网页、整理标签页、保存笔记和生成文件，还可以把重复的网页操作保存成工具。
 
-【首页】
-· 网站导航和卡片分成两屏，可以拖动排序、调整大小，也能给网站换上自己的图标
-· 内置日历、天气、待办和专注计时等常用卡片，也可以用一句话让 AI 生成新的小组件
-· 主题色、壁纸和卡片风格都能调整，天气壁纸会跟着所在城市的实时天气变化
+每天打开的新标签页
+整理常用网站和卡片，查看日历、天气与待办，设置专注计时。导航、卡片和本地笔记无需模型。
 
-【AI 助手】
-· 使用你自己的模型服务：填入服务商提供的 API Key 即可，也支持自建或本地部署的模型
-· 读取当前网页和其他标签页，帮你跨页面总结、对比信息
-· 网站工具：把常用网站变成 AI 能调用的工具，用来搜索资讯、比较价格、绘制图表或处理图片。工具使用你在浏览器里已有的登录状态，不需要额外的 API Key
-· AI 在没有现成工具的网站上帮你办完一件事后，可以把做法保存成新的网站工具，下次一句话直接复用
-· 浏览器操作：AI 在单独的标签页里打开网页、点击、填写表单，不打扰你正在看的页面；敏感操作会先请你确认
-· 生成文档和表格文件，可以在对话里预览和下载
-· 定时任务：让 AI 每天或每周按时整理信息、执行固定流程，结果可以存进知识库
-· AI 回答时可以切回首页做别的事，对话在后台继续
+数据与权限
+设置和对话默认保存在浏览器中。AI 请求会把问题和任务所需内容发送给你选择的模型服务商，网站工具会访问相应站点。浏览历史和书签权限可选。登录 Tokeny 后可选择开启云同步，模型密钥和第三方授权凭据不参与同步。
 
-【效率】
-· 标签整理：AI 按任务给标签页分组，并找出可以关闭的标签
-· 任务收件箱：一句话记下事情，AI 拆成任务并安排今日计划
-· 知识库：右键保存网页或选中的文字，AI 自动整理摘要
-· 专注模式：设定目标和时长，打开分心网站时温和提醒，结束后由 AI 复盘
-· 数据备份与云同步：支持一键导出全部数据，也可选择登录 Tokeny 账号开启跨设备自动云同步，云端自动保留最近 5 份历史快照随时回滚
+官网 https://tab.tokeny-ai.com/
+开源代码 https://github.com/tokeny-ai/TokenyTab
 
-【隐私】
-· 默认纯本地运行，无需账号、没有统计，所有数据保存在你的浏览器里
-· 跨设备云同步为可选功能，不开启时不联网；开启后严格排除模型 API Key、第三方授权凭据与个人填表资料，这些敏感数据永不上传
-· AI 请求从你的浏览器直接发送到你配置的模型服务商
-· 浏览历史和书签是可选权限，默认关闭
+## Store description (English)
 
-开源（MIT）：https://github.com/tokeny-ai/TokenyTab
+Compare three quotes without copying prices between tabs. Open the pages, press Alt+K and use @ to select each tab in the TokenyTab side panel. Ask your AI model for a table with billing terms, seat limits and source links. Verify the details on the original pages.
+
+Try the built-in example
+Open a new tab and move the team size slider to compare three fictional plans. Export the results to CSV. This local exercise needs no model or account and does not read your tabs.
+
+If your new tab looks unchanged in Edge, open edge://extensions and check that TokenyTab is enabled. Choose Keep changes if you want to use it for new tabs. The extension icon also opens the side panel.
+
+Work with your own pages
+In Settings, connect a model that supports tool calls. Use a supported provider sign-in, your own API key or a local model. Provider fees may apply. Some tools use your existing sign-in on the site. Read pages, organize tabs, save notes, create files and turn repeated steps into reusable tools.
+
+Make your new tab your own
+Arrange shortcuts and widgets, check your calendar and tasks or start a focus timer. Shortcuts, built-in widgets and local notes work without a model.
+
+Privacy
+Settings and conversations are stored in your browser by default. AI requests send your question and relevant content to the provider you choose. Website tools contact the corresponding sites. History and bookmark access are optional. You can opt in to cloud sync with a Tokeny account. Model keys and provider credentials stay out of sync backups.
+
+Website https://tab.tokeny-ai.com/
+Source https://github.com/tokeny-ai/TokenyTab
 
 ## 单一用途说明（Chrome）
 
@@ -87,4 +89,4 @@ TokenyTab 把新标签页变成由 AI 驱动的个人工作台：常用网站、
 
 ## 测试说明（Edge 认证备注）
 
-安装后会打开新标签页并弹出引导：按需开启浏览历史、书签等可选权限，填写任一模型服务商的 API Key（例如 DeepSeek）并测试连接。首页、卡片和网站工具面板无需账号即可使用；AI 对话需要配置模型，也可以之后在「设置 → 模型」中填写。可选权限随时可在「设置 → 隐私与权限」中开关。
+Open a new tab. Change the sample team size from 5 to 4 and then 6, and export the sample CSV. No account or model is needed for this local exercise. Existing users can find it in Settings > About & Updates. A user-selected model with tool calling is required for AI tasks on real pages. No permission changes from version 0.6.24.
