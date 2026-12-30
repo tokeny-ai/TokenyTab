@@ -3,10 +3,11 @@
 - 安装包：`tokenytab-<version>.zip`（`npm run package` 生成，或从 [GitHub Releases](https://github.com/tokeny-ai/TokenyTab/releases/latest) 下载最新版）
 - 图片：`store/`
   - 商店图标 128×128：`icon-128x128.png`（Chrome）；徽标 300×300：`logo-300x300.png`（Edge）
-  - 截图 1280×800：`screenshot-compare（首图，英文版用 screenshot-compare-en） / home / chat / cards-dark / tools`
-  - 小型宣传图 440×280：`promo-small-440x280.png`；顶部宣传图 1400×560：`promo-marquee-1400x560.png`
+  - 中文截图按 `compare / home / cards-dark / chat / tools` 排列，英文截图按 `compare-en / home-en` 排列，文件名为 `screenshot-<名称>-1280x800.png`。
+  - 中文宣传图用 `promo-small-440x280.png` 和 `promo-marquee-1400x560.png`。
+  - 英文宣传图用 `promo-en-small-440x280.png` 和 `promo-en-marquee-1400x560.png`。
 - 隐私政策网址：https://github.com/tokeny-ai/TokenyTab/blob/main/PRIVACY.md
-- 主页 / 支持网址：https://github.com/tokeny-ai/TokenyTab
+- [主页](https://tab.tokeny-ai.com/) · [支持](https://github.com/tokeny-ai/TokenyTab/issues) · [三份虚构报价练习](https://tokeny-ai.github.io/TokenyTab/compare/#try)
 - 类别：工作效率（Chrome: Productivity / Workflow & Planning；Edge: Productivity）
 - 语言：中文（简体）、英语。简短说明由 public/_locales 提供。
 
