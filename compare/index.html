@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <link rel="canonical" href="https://tab.tokeny-ai.com/">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TokenyTab · 在 Chrome 和 Edge 里对比多个网页</title>
+  <meta name="description" content="TokenyTab 是开源的 Chrome 和 Edge 浏览器扩展。在侧栏引用多个标签页，把报价、限制和原链接整理成表。支持自选模型、复用网站操作和可选云同步。">
+  <meta name="theme-color" content="#dcefff">
+  <meta property="og:title" content="TokenyTab · 在 Chrome 和 Edge 里对比多个网页">
+  <meta property="og:image" content="https://tab.tokeny-ai.com/assets/shots/newtab-sunny.webp">
+  <link rel="icon" type="image/svg+xml" href="/TokenyTab/compare/assets/icon.svg">
+  <link rel="preload" href="/TokenyTab/compare/assets/meadow.webp" media="(min-width: 741px)" as="image">
+  <link rel="preload" href="/TokenyTab/compare/assets/portrait.webp" media="(max-width: 740px)" as="image">
+  <link rel="stylesheet" href="/TokenyTab/compare/assets/app.css?v=12">
+  <script src="/TokenyTab/compare/assets/landing.js?v=12" defer></script>
+</head>
+<body id="top">
+  <svg aria-hidden="true" width="0" height="0" class="symbols">
+    <symbol id="google-color" viewBox="0 0 24 24">
+      <path fill="#4285f4" d="M23.5 12.3c0-.8-.07-1.56-.2-2.3H12v4.5h6.45a5.6 5.6 0 0 1-2.39 3.61v3h3.85c2.26-2.08 3.59-5.16 3.59-8.81"/>
+      <path fill="#34a853" d="M12 24c3.23 0 5.94-1.06 7.91-2.89l-3.85-3c-1.06.7-2.41 1.1-4.06 1.1-3.11 0-5.76-2.11-6.7-4.96H1.28v3.1A12 12 0 0 0 12 24"/>
+      <path fill="#fbbc05" d="M5.3 14.25a7.3 7.3 0 0 1 0-4.5v-3.1H1.28a12.04 12.04 0 0 0 0 10.7Z"/>
+      <path fill="#ea4335" d="M12 4.79c1.77 0 3.34.61 4.58 1.8l3.4-3.4A11.53 11.53 0 0 0 12 0 12 12 0 0 0 1.28 6.65l4.02 3.1A7.08 7.08 0 0 1 12 4.79"/>
+    </symbol>
+  </svg>
+  <header class="masthead">
+    <div class="nav-inner">
+      <a class="brand" href="#top"><img src="/TokenyTab/compare/assets/icon.svg" alt="" width="36" height="36">TokenyTab</a>
+      <nav id="main-nav" aria-label="主导航">
+        <a href="#features">功能预览</a>
+        <a href="#tools">网站工具</a>
+        <a href="#sync">云同步</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="repo" href="https://github.com/tokeny-ai/TokenyTab" target="_blank" rel="noopener noreferrer" aria-label="GitHub 开源仓库"><svg class="mark" aria-hidden="true"><use href="/TokenyTab/compare/assets/brands.svg#github"/></svg><span>GitHub</span></a>
+        <a class="btn primary compact" href="#install">免费安装 <svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#arrow-up-right"/></svg></a>
+        <button class="icon-btn menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="导航菜单"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#menu"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <div class="landscape" aria-hidden="true"></div>
+      <div class="intro">
+        <h1 id="headline">三个网页，<span>一张对比表<svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#spark"/></svg></span></h1>
+        <p>在 Chrome 或 Edge 按 Alt+K 打开侧栏，<span>让 AI 把报价、人数限制和原链接放在一起。</span></p>
+        <div class="install-actions">
+          <a class="btn primary" href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm" target="_blank" rel="noopener noreferrer"><img src="/TokenyTab/compare/assets/chrome.webp" alt="" width="23" height="23">添加至 Chrome</a>
+          <a class="btn secondary" href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb" target="_blank" rel="noopener noreferrer"><img src="/TokenyTab/compare/assets/edge.webp" alt="" width="23" height="23">添加至 Edge</a>
+        </div>
+        <div class="quick-help"><a href="#try">用三份示例报价练习</a><span>·</span><a href="#edge-help" data-edge-help>Edge 装好没变化？查看启用步骤</a></div>
+        <div class="benefits"><span><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#code"/></svg> 免费开源</span><i></i><span><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#shield"/></svg> 本地优先</span><i></i><span><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#cloud"/></svg> 跨设备同步</span></div>
+      </div>
+
+      <div class="themes" role="group" aria-roledescription="轮播" aria-label="TokenyTab 浅色主题">
+        <button id="preview-home" class="frame" type="button" aria-label="放大 TokenyTab 新标签页实机截图">
+          <img src="/TokenyTab/compare/assets/shots/newtab-sunny.webp" width="1920" height="1080" fetchpriority="high" alt="TokenyTab 晴天主题，浅蓝背景下的网站导航、常用卡片和 AI 输入框">
+          <img src="/TokenyTab/compare/assets/shots/newtab-dawn.webp" width="1920" height="1080" fetchpriority="low" aria-hidden="true" alt="TokenyTab 晨曦主题，粉蓝渐变背景和白色卡片">
+          <img src="/TokenyTab/compare/assets/shots/newtab-inkwash.webp" width="1920" height="1080" fetchpriority="low" aria-hidden="true" alt="TokenyTab 水墨主题，山水壁纸和自定义配色卡片">
+          <span aria-hidden="true"><svg class="icon"><use href="/TokenyTab/compare/assets/icons.svg#expand"/></svg></span>
+        </button>
+        <div class="theme-controls" hidden>
+          <button type="button" aria-pressed="true">晴天</button>
+          <button type="button" aria-pressed="false">晨曦</button>
+          <button type="button" aria-pressed="false">水墨</button>
+          <button type="button" class="icon-btn" aria-label="暂停轮播"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#pause"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="try" class="wrap try-quotes" aria-labelledby="try-title">
+      <div>
+        <h2 id="try-title">五个人用，哪家月费更低？</h2>
+        <p>打开下面三份虚构报价，试试把人均价换算成团队价。松林每月 120 元，海湾 99 元。麦田只写了起价，暂时无法比较。</p>
+        <div class="samples">
+          <a href="/TokenyTab/compare/assets/quotes/pine.html" target="_blank" rel="noopener">松林 · 按人付 ↗</a>
+          <a href="/TokenyTab/compare/assets/quotes/bay.html" target="_blank" rel="noopener">海湾 · 整队付 ↗</a>
+          <a href="/TokenyTab/compare/assets/quotes/wheat.html" target="_blank" rel="noopener">麦田 · 起价 ↗</a>
+        </div>
+      </div>
+      <div class="try-prompt">
+        <strong>连接支持工具调用的模型后，按 Alt+K</strong>
+        <p>输入 @ 逐个引用三页，再发送这段指令。完成后点开读取记录，回原页核对。</p>
+        <blockquote id="quote-prompt">请读取引用的三页，按 5 人团队月付列出原价、计价单位、人数上限、计算式、月费和原链接。条件不全写“待确认”。</blockquote>
+        <button type="button" class="btn primary compact" id="copy-quote" aria-live="polite">复制指令</button>
+      </div>
+    </section>
+
+    <section class="wrap tour section-pad" id="features" aria-labelledby="feature-heading">
+      <div class="tour-copy">
+        <h2 class="section-title" id="feature-heading">看看它怎么用</h2>
+        <div class="features" role="group" aria-label="选择要预览的功能">
+          <button type="button" data-image="home" aria-pressed="true">
+            <strong>新标签页</strong>
+            <span>把常用网站分组，在同一页看天气、勾选待办，接着上次的工作。</span>
+          </button>
+          <button type="button" data-image="chat" aria-pressed="false">
+            <strong>AI 对话</strong>
+            <span>输入 @ 引用标签页，让 AI 对比几篇文章。浏览网页时按 Alt + K 也能打开侧边栏。</span>
+          </button>
+          <button type="button" data-image="cards-light" aria-pressed="false">
+            <strong>自定义卡片</strong>
+            <span>把简报、热榜和专注时钟拖到顺手的位置，按自己的习惯调整大小与主题。</span>
+          </button>
+          <button type="button" data-image="tools" aria-pressed="false">
+            <strong>网站工具</strong>
+            <span>选好想用的网站，AI 就能借助已有的登录状态查资料、画图表、处理文件。</span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="tour-image" aria-label="放大当前扩展截图">
+        <img id="shot" src="/TokenyTab/compare/assets/shots/home.webp" alt="TokenyTab 新标签页实际截图" loading="lazy" width="1600" height="1000">
+        <span><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#expand"/></svg></span>
+      </button>
+    </section>
+    <dialog id="zoom" aria-label="扩展截图">
+      <button class="icon-btn close" type="button" data-close aria-label="关闭截图"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#close"/></svg></button>
+      <div class="zoom-viewport" tabindex="0"><img id="large-shot" alt=""></div>
+    </dialog>
+
+    <section id="tools" class="catalog section-pad" aria-labelledby="tools-heading">
+      <div class="wrap">
+        <h2 class="section-title" id="tools-heading">144 个网站工具，能做什么？</h2>
+        <p class="lead">选一个工具，复制示例到 TokenyTab 对话框里试试。</p>
+        <div class="searchbar">
+          <label class="search"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#search"/></svg><input type="search" id="query" placeholder="搜索网站或任务" aria-label="搜索网站工具"></label>
+          <label class="filter"><select id="category" aria-label="按类别筛选"><option value="">全部分类</option></select><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#chevron"/></svg></label>
+        </div>
+        <div id="results"><p class="status">正在读取工具库…</p></div>
+        <div id="pagination" hidden>
+          <button type="button" class="icon-btn" id="prev" aria-label="上一页"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#chevron"/></svg></button>
+          <span id="page-info" aria-live="polite"></span>
+          <button type="button" class="icon-btn" id="next" aria-label="下一页"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#chevron"/></svg></button>
+        </div>
+        <noscript><a href="https://github.com/tokeny-ai/TokenyTab#网站工具">在 GitHub 查看网站工具介绍</a></noscript>
+      </div>
+    </section>
+    <template id="tool-entry">
+      <button type="button" class="tool">
+        <span class="tool-logo"></span>
+        <span class="tool-label"><strong></strong><small></small></span>
+        <svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#chevron"/></svg>
+      </button>
+    </template>
+    <dialog id="detail" aria-labelledby="tool-heading">
+      <button type="button" class="icon-btn close" data-close aria-label="关闭示例"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#close"/></svg></button>
+      <div class="tool-meta"><span class="tool-logo"></span><h2 id="tool-heading"></h2></div>
+      <p>试试这条指令</p>
+      <blockquote id="sample"></blockquote>
+      <div class="copy-row">
+        <button type="button" class="btn primary compact" id="copy"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#copy"/></svg><span aria-live="polite">复制指令</span></button>
+        <a href="#install" data-install>安装扩展 <svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#arrow"/></svg></a>
+      </div>
+      <small>在扩展中启用对应工具后使用。部分网站需要先登录。</small>
+    </dialog>
+
+    <section class="wrap section-pad" id="sync" aria-labelledby="sync-heading">
+      <div class="sync-panel">
+        <div class="sync-art" aria-hidden="true">
+          <div class="device back"><i></i><i></i><i></i></div>
+          <div class="device front"><i></i><i></i><i></i><img src="/TokenyTab/compare/assets/icon.svg" alt="" width="56" height="56"></div>
+          <div class="cloud"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#cloud"/></svg><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#check"/></svg></div>
+        </div>
+        <div class="sync-info">
+          <h2 class="section-title" id="sync-heading">换台电脑，接着做</h2>
+          <p>默认保存在本机。需要跨设备使用时，登录 Tokeny 账号，在设置里开启云同步。</p>
+          <ul>
+            <li><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#check"/></svg> 同步导航、卡片、笔记、任务和对话</li>
+            <li><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#check"/></svg> 保留最近 5 份云端快照，可以随时回滚</li>
+            <li><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#check"/></svg> API Key 和第三方授权凭据不同步</li>
+          </ul>
+          <a class="text-link" href="https://github.com/tokeny-ai/TokenyTab/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">阅读隐私政策 <svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#arrow-up-right"/></svg></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section-pad" id="faq" aria-labelledby="faq-heading">
+      <h2 class="section-title" id="faq-heading">常见问题</h2>
+      <div class="questions">
+        <details>
+          <summary>TokenyTab 收费吗？需要注册吗？<svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#plus"/></svg></summary>
+          <p>扩展免费，按 MIT 协议开源。使用导航、卡片和本地任务无需注册 Tokeny 账号。跨设备云同步需要登录，第三方模型和网站可能按各自的规则收费。</p>
+        </details>
+        <details>
+          <summary>怎么开始用 AI？需要 API Key 吗？<svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#plus"/></svg></summary>
+          <p>导航、卡片和本地练习无需模型。要让 AI 读取网页或调用工具，请在「设置 → 模型」连接支持工具调用的模型。可选择支持的账号授权、自己的 API Key 或本地模型。部分网站工具能复用登录状态，模型仍需单独连接。</p>
+        </details>
+        <details>
+          <summary>AI 能看到哪些网页内容？<svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#plus"/></svg></summary>
+          <p>使用 AI 时，你的问题和完成任务所需的内容（如你引用的网页正文）会发送给所选模型服务商。网站工具会访问对应的网站。浏览历史和书签权限默认关闭，按需开启。</p>
+        </details>
+        <details id="edge-help">
+          <summary>Edge 安装后没变化，如何启用？<svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#plus"/></svg></summary>
+          <p>在 Edge 地址栏输入 <code>edge://extensions</code>，找到 TokenyTab，确认开关已打开。按 Ctrl + T 新建标签页。如果你希望使用 TokenyTab 作为新标签页，请在浏览器询问时选择「保留更改」。若公司策略禁止启用，请联系管理员。</p>
+        </details>
+        <details>
+          <summary>安装后怎么打开工作台？<svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#plus"/></svg></summary>
+          <p>在桌面版 Chrome 或 Edge 中安装扩展并打开新标签页。如果浏览器询问是否保留新的标签页设置，请选择保留。浏览网页时也可以按 Alt + K 打开侧边栏。</p>
+        </details>
+        <details>
+          <summary>无法访问应用商店，如何手动安装？<svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#plus"/></svg></summary>
+          <p>从 <a class="text-link" href="https://github.com/tokeny-ai/TokenyTab/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 下载扩展 ZIP 包并解压。打开 <code>chrome://extensions</code> 或 <code>edge://extensions</code>，开启开发者模式，点击「加载已解压的扩展程序」，选中包含 manifest.json 的目录。</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="install" aria-labelledby="install-heading">
+      <h2 class="section-title" id="install-heading">从下一个新标签页开始</h2>
+      <div class="install-actions">
+          <a class="btn primary" href="https://chromewebstore.google.com/detail/tokenytab/dohjggcaeldigijembfbbjdiaackhbdm" target="_blank" rel="noopener noreferrer"><img src="/TokenyTab/compare/assets/chrome.webp" alt="" width="23" height="23">添加至 Chrome</a>
+          <a class="btn secondary" href="https://microsoftedge.microsoft.com/addons/detail/ongkldekhcipedilejibnbjbeialaclb" target="_blank" rel="noopener noreferrer"><img src="/TokenyTab/compare/assets/edge.webp" alt="" width="23" height="23">添加至 Edge</a>
+        </div>
+      <div class="quick-help"><a href="#edge-help" data-edge-help>Edge 安装后没变化？检查扩展开关和新标签页设置</a></div>
+      <a class="offline" href="https://github.com/tokeny-ai/TokenyTab/releases" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#download"/></svg> 下载离线安装包</a>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="/TokenyTab/compare/assets/icon.svg" alt="" width="36" height="36">TokenyTab</a>
+    <nav aria-label="页脚">
+      <a href="https://tokeny-ai.com/" target="_blank" rel="noopener noreferrer">Tokeny 官网 <svg class="icon" aria-hidden="true"><use href="/TokenyTab/compare/assets/icons.svg#arrow-up-right"/></svg></a>
+      <a href="https://github.com/tokeny-ai/TokenyTab" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://github.com/tokeny-ai/TokenyTab/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">隐私政策</a>
+      <a href="https://github.com/tokeny-ai/TokenyTab/issues" target="_blank" rel="noopener noreferrer">反馈问题</a>
+    </nav>
+  </footer>
+</body>
+</html>
